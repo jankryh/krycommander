@@ -518,3 +518,6 @@
 "network.late.open" = "Otevřít";
 "network.late.eject" = "Vysunout";
 "network.eject.failed" = "„%@“ se nepodařilo vysunout: %@";
+"rail.network" = "SÍŤ";
+"rail.volumes" = "DISKY";
+"rail.eject" = "Vysunout";

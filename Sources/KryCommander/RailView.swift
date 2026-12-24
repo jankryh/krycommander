@@ -10,6 +10,13 @@ struct RailView: View {
     let rename: (String, String) -> Void
     let remove: (String) -> Void
     let setExpanded: (RailSection, Bool) -> Void
+    // Network and Volumes (V13-AC-59); the facts were read off the main thread.
+    let network: NetworkState
+    let volumes: [VolumeFacts]
+    let discovered: [ServerURL]
+    let openServer: (ServerURL) -> Void
+    let removeServer: (String) -> Void
+    let eject: (URL) -> Void
     @State private var renaming: String?
     @State private var newName = ""
 
@@ -43,6 +50,18 @@ struct RailView: View {
         .accessibilityLabel(title).accessibilityValue(b.wrappedValue ? "expanded" : "collapsed")
     }
 
+    private func volumeRow(_ v: VolumeFacts) -> some View {
+        HStack {
+            Image(systemName: v.isNetwork ? "network" : v.isEjectable ? "externaldrive" : "internaldrive")
+            Text(v.name).lineLimit(1); Spacer()
+            if v.canEject {
+                Button { eject(v.url) } label: { Image(systemName: "eject.fill") }
+                    .buttonStyle(.plain).help(L("rail.eject")).accessibilityLabel(L("rail.eject"))
+            }
+        }
+        .contentShape(Rectangle()).onTapGesture { open(v.url) }
+    }
+
     var body: some View {
         List {
             Section { if expanded(.places).wrappedValue {
@@ -60,6 +79,25 @@ struct RailView: View {
                     }
                 }
             } } header: { header(L("rail.places"), .places) }
+            Section { if expanded(.network).wrappedValue {
+                ForEach(network.saved) { s in
+                    HStack {
+                        Image(systemName: VolumeList.mounted(s.server, in: volumes) != nil ? "externaldrive.connected.to.line.below.fill" : "server.rack")
+                        Text(s.name).lineLimit(1); Spacer()
+                    }
+                    .contentShape(Rectangle()).onTapGesture { openServer(s.server) }
+                    .contextMenu { Button(L("rail.remove")) { removeServer(s.id) } }
+                }
+                ForEach(volumes.filter(\.isNetwork), id: \.url) { v in volumeRow(v) }
+                // Found by Bonjour and not saved yet (V13-AC-61).
+                ForEach(discovered.filter { d in !network.saved.contains { $0.server == d } }, id: \.string) { d in
+                    HStack { Image(systemName: "wifi"); Text(d.display).lineLimit(1); Spacer() }
+                        .foregroundStyle(.secondary).contentShape(Rectangle()).onTapGesture { openServer(d) }
+                }
+            } } header: { header(L("rail.network"), .network) }
+            Section { if expanded(.volumes).wrappedValue {
+                ForEach(volumes, id: \.url) { v in volumeRow(v) }
+            } } header: { header(L("rail.volumes"), .volumes) }
             Section { if expanded(.recentFolders).wrappedValue {
                 ForEach(recent.items(Array(recent.folders.prefix(15))), id: \.url) { r in
                     Text(r.url.lastPathComponent.isEmpty ? "/" : r.url.lastPathComponent)

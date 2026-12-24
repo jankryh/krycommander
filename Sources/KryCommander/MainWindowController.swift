@@ -27,6 +27,7 @@ import KryCommanderCore
     let mounter = NetworkMounter()
     var connectModel: ConnectModel?
     var volumeFacts: [VolumeFacts] = []
+    var discoveredServers: [ServerURL] = []
     let volumeQueue = DispatchQueue(label: "volumes", qos: .utility)
     var volumeObservers: [any NSObjectProtocol] = []
     private(set) var active: PaneViewController

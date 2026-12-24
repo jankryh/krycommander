@@ -518,3 +518,6 @@
 "network.late.open" = "Open";
 "network.late.eject" = "Eject";
 "network.eject.failed" = "Could not eject “%@”: %@";
+"rail.network" = "NETWORK";
+"rail.volumes" = "VOLUMES";
+"rail.eject" = "Eject";
