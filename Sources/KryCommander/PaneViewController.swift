@@ -1,0 +1,469 @@
+import AppKit
+import KryCommanderCore
+
+/// NSTableView that forwards keys to the pane (all decisions are in Core's PaneState).
+final class PaneTableView: NSTableView {
+    weak var pane: PaneViewController?
+    override var acceptsFirstResponder: Bool { true }
+    override func keyDown(with event: NSEvent) {
+        if pane?.handleKey(event) != true { pane?.reportUnhandled(event); super.keyDown(with: event) }
+    }
+    override func becomeFirstResponder() -> Bool { pane?.setActive(true); return super.becomeFirstResponder() }
+    /// Mouse buttons 4/5 = back/forward (M2-AC-02).
+    override func otherMouseDown(with event: NSEvent) {
+        switch event.buttonNumber { case 3: pane?.goBack(); case 4: pane?.goForward(); default: super.otherMouseDown(with: event) }
+    }
+}
+
+@MainActor final class PaneViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
+    var state: PaneState
+    var showHidden = false
+    var onActivate: ((PaneViewController) -> Void)?
+    var onSwitchPane: (() -> Void)?
+    var onCursorChange: (() -> Void)?
+    var onDrop: (([URL], OperationKind) -> Void)?   // sources, kind -> review sheet
+    var onError: ((CoreError) -> Void)?
+    var isActive = false { didSet { updateChrome() } }
+
+    let table = PaneTableView()
+    private let pathLabel = CrumbBar()   // clickable mono breadcrumbs: each component navigates the pane
+    private let filterField = NSTextField()
+    private let titleLabel = themedLabel(font: Theme.monoBold)
+    private let accentBar = BoxView(), header = BoxView(), footer = BoxView(), filterBox = BoxView()
+    let footerLabel = themedLabel(color: Theme.secondary), tagLabel = themedLabel(font: Theme.monoBold)
+    let isLeft: Bool
+    private let watcher = DirectoryWatcher()
+    private let lister = DirectoryLister()
+
+    private static let dragType = NSPasteboard.PasteboardType("dev.kryhut.krycommander.pane")
+
+    init(tabs: PaneTabs, isLeft: Bool) {
+        self.isLeft = isLeft
+        self.tabs = tabs
+        state = PaneState(folder: tabs.current.folder, sort: tabs.current.sort)
+        state.filter = tabs.current.filter
+        super.init(nibName: nil, bundle: nil)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    // MARK: tabs and history (all rules in Core: PaneTabs, NavigationHistory)
+
+    private(set) var tabs: PaneTabs
+    var onUnhandledKey: ((String) -> Void)?   // modifier chords nothing handled (usage log)
+    var onNavigate: ((URL) -> Void)?       // every folder entered (Recent)
+    var onTabsChanged: (() -> Void)?       // persistence
+    var onRename: ((String, URL) -> Void)? // inline rename confirmed: new name, item
+    var onStatus: ((String) -> Void)?
+    // folder sizes (PaneFeatures.swift)
+    let sizer = FolderSizer()
+    var sizeTask: Task<Void, Never>?
+    var sizing: Set<String> = [], partialSizes: Set<String> = []
+    var renameEditing: Entry?
+    /// Name to put the cursor on at the next reload that contains it (after a rename).
+    var pendingFocus: String?
+    // ZIP browsing (ZipPane.swift)
+    var zip: ZipView?
+    var promiseDelegates: [ZipPromiseDelegate] = []
+    var onZipOpen: ((URL, String) -> Void)?              // archive, member: extract to temp and open
+    var onZipDrop: (([URL], URL) -> Void)?               // files dropped onto a browsed ZIP -> insert review
+    var onOpenFile: ((URL) -> Void)?                     // Recent files
+    var loadGeneration = 0
+    func syncTableCursorPublic() { syncTableCursor() }
+    private let tabBar = BoxView(), tabStack = NSStackView()
+    private var tabBarHeight: NSLayoutConstraint?
+
+    /// Copy the live sort/filter back into the tab before leaving it.
+    private func syncTab() { tabs.current.sort = state.sort; tabs.current.filter = state.filter }
+
+    private func loadTab() {
+        state = PaneState(folder: tabs.current.folder, sort: tabs.current.sort)
+        state.filter = tabs.current.filter
+        table.reloadData(); reload(); updateTabBar(); onTabsChanged?()
+    }
+    func newTab() { syncTab(); tabs.open(); loadTab() }
+    func closeTab() { syncTab(); if tabs.close() { loadTab() } }
+    func cycleTab(_ delta: Int) { syncTab(); tabs.cycle(delta); loadTab() }
+    func goBack() { if let u = tabs.current.history.back() { go(to: u, record: false) } }
+    func goForward() { if let u = tabs.current.history.forward() { go(to: u, record: false) } }
+    /// Snapshot for persistence.
+    func snapshot() -> PaneTabs { syncTab(); return tabs }
+
+    private func updateTabBar() {
+        tabStack.arrangedSubviews.forEach { tabStack.removeArrangedSubview($0); $0.removeFromSuperview() }
+        tabBarHeight?.constant = 24          // always visible, also with one tab
+        let labels = tabs.labels
+        for i in tabs.tabs.indices {
+            let b = NSButton(title: "", target: self, action: #selector(tabClicked(_:)))
+            b.isBordered = false; b.tag = i; b.focusRingType = .none; b.refusesFirstResponder = true
+            let on = i == tabs.active
+            b.attributedTitle = NSAttributedString(string: " \(labels[i]) ", attributes: [
+                .font: on ? Theme.monoBold : Theme.mono, .foregroundColor: on ? Theme.accent : Theme.muted,
+                .underlineStyle: on ? NSUnderlineStyle.thick.rawValue : 0, .underlineColor: Theme.accent])
+            tabStack.addArrangedSubview(b)
+        }
+        let plus = NSButton(title: "", target: self, action: #selector(plusClicked))
+        plus.isBordered = false; plus.focusRingType = .none; plus.refusesFirstResponder = true
+        plus.attributedTitle = NSAttributedString(string: " + ", attributes: [.font: Theme.monoBold, .foregroundColor: Theme.secondary])
+        tabStack.addArrangedSubview(plus)
+    }
+    @objc private func plusClicked() { newTab(); focus() }
+    @objc private func tabClicked(_ b: NSButton) { syncTab(); tabs.select(b.tag); loadTab(); focus() }
+
+    override func loadView() {
+        // Fixed columns are measured from the mono font (+12 pt cell padding); only Name flexes.
+        func fit(_ s: String) -> CGFloat { ceil((s as NSString).size(withAttributes: [.font: Theme.mono]).width) + 12 }
+        for (id, key, w, mn) in [("glyph", "", fit("[/]"), fit("[/]")), ("name", "col.name", 260.0, 120.0),
+                                 ("size", "col.size", Theme.columnWidth(9), Theme.columnWidth(9)), ("date", "col.date", Theme.columnWidth(16), Theme.columnWidth(16))] {
+            let c = NSTableColumn(identifier: .init(id)); c.width = w; c.minWidth = mn
+            if id != "name" { c.maxWidth = w }
+            let h = ThemedHeaderCell(); h.set(title: key.isEmpty ? "" : L(key), right: id == "size" || id == "date")
+            c.headerCell = h
+            c.resizingMask = id == "name" ? [.autoresizingMask, .userResizingMask] : []
+            table.addTableColumn(c)
+        }
+        table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle   // Name absorbs the width
+        table.pane = self
+        table.dataSource = self; table.delegate = self
+        table.allowsMultipleSelection = false      // selection lives in PaneState (marks), not in the table
+        table.usesAlternatingRowBackgroundColors = false; table.style = .plain   // ThemedRowView draws the stripes, none below the last row
+        table.backgroundColor = Theme.paneBg; table.gridStyleMask = []; table.rowHeight = Theme.rowHeight
+        table.intercellSpacing = NSSize(width: 0, height: 0); table.focusRingType = .none
+        table.headerView?.frame.size.height = Theme.rowHeight
+        table.registerForDraggedTypes([.fileURL])
+        table.setDraggingSourceOperationMask([.copy, .move], forLocal: true)
+        table.setDraggingSourceOperationMask([.copy, .move], forLocal: false)
+        table.target = self; table.doubleAction = #selector(activateCursor)
+        table.action = #selector(rowClicked)
+        let scroll = NSScrollView(); scroll.documentView = table; scroll.hasVerticalScroller = true
+        scroll.drawsBackground = true; scroll.backgroundColor = Theme.paneBg
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        pathLabel.onPick = { [weak self] url in self?.pathClicked(url) }
+        pathLabel.translatesAutoresizingMaskIntoConstraints = false
+        filterField.placeholderString = L("filter.placeholder"); filterField.font = Theme.mono
+        filterField.textColor = Theme.text; filterField.drawsBackground = true; filterField.backgroundColor = Theme.paneBg
+        filterField.isBordered = false; filterField.drawsBackground = false; filterField.focusRingType = .none
+        filterField.delegate = self; filterField.translatesAutoresizingMaskIntoConstraints = false
+        titleLabel.stringValue = L(isLeft ? "pane.left" : "pane.right")
+        accentBar.fill = Theme.accent; accentBar.translatesAutoresizingMaskIntoConstraints = false
+        header.fill = Theme.headerBg; header.edges = [.bottom]; header.translatesAutoresizingMaskIntoConstraints = false
+        footer.fill = Theme.headerBg; footer.edges = [.top]; footer.translatesAutoresizingMaskIntoConstraints = false
+        filterBox.fill = Theme.paneBg; filterBox.edges = [.top, .bottom, .left, .right]; filterBox.line = Theme.controlBorder
+        filterBox.translatesAutoresizingMaskIntoConstraints = false; filterBox.addSubview(filterField)
+        for v in [accentBar, titleLabel, pathLabel, filterBox] { header.addSubview(v) }
+        for v in [footerLabel, tagLabel] { footer.addSubview(v) }
+        let root = BoxView(); root.fill = Theme.paneBg
+        tabBar.fill = Theme.headerBg; tabBar.edges = [.bottom]; tabBar.translatesAutoresizingMaskIntoConstraints = false
+        tabStack.spacing = 2; tabStack.translatesAutoresizingMaskIntoConstraints = false; tabBar.addSubview(tabStack)
+        tabBar.clipsToBounds = true
+        for v in [header, scroll, footer] { root.addSubview(v) }
+        header.addSubview(tabBar)
+        let tbh = tabBar.heightAnchor.constraint(equalToConstant: 0); tabBarHeight = tbh
+        NSLayoutConstraint.activate([
+            tabBar.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 2), tbh,
+            tabBar.leadingAnchor.constraint(equalTo: header.leadingAnchor), tabBar.trailingAnchor.constraint(equalTo: header.trailingAnchor),
+            tabStack.leadingAnchor.constraint(equalTo: tabBar.leadingAnchor, constant: 6), tabStack.centerYAnchor.constraint(equalTo: tabBar.centerYAnchor),
+            header.topAnchor.constraint(equalTo: root.topAnchor), header.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            header.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            accentBar.leadingAnchor.constraint(equalTo: header.leadingAnchor), accentBar.topAnchor.constraint(equalTo: header.topAnchor),
+            accentBar.trailingAnchor.constraint(equalTo: header.trailingAnchor), accentBar.heightAnchor.constraint(equalToConstant: 2),
+            titleLabel.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 12),
+            titleLabel.topAnchor.constraint(equalTo: header.topAnchor, constant: 6),
+            pathLabel.topAnchor.constraint(equalTo: tabBar.bottomAnchor, constant: 4),
+            pathLabel.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 10),
+            pathLabel.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -8),
+            filterBox.topAnchor.constraint(equalTo: pathLabel.bottomAnchor, constant: 4),
+            filterBox.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 10),
+            filterBox.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -8),
+            filterBox.bottomAnchor.constraint(equalTo: header.bottomAnchor, constant: -8),
+            filterBox.heightAnchor.constraint(equalToConstant: 24),
+            filterField.leadingAnchor.constraint(equalTo: filterBox.leadingAnchor, constant: 6),
+            filterField.trailingAnchor.constraint(equalTo: filterBox.trailingAnchor, constant: -6),
+            filterField.centerYAnchor.constraint(equalTo: filterBox.centerYAnchor),
+            scroll.topAnchor.constraint(equalTo: header.bottomAnchor),
+            scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor), scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            scroll.bottomAnchor.constraint(equalTo: footer.topAnchor),
+            footer.leadingAnchor.constraint(equalTo: root.leadingAnchor), footer.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            footer.bottomAnchor.constraint(equalTo: root.bottomAnchor), footer.heightAnchor.constraint(equalToConstant: 24),
+            footerLabel.leadingAnchor.constraint(equalTo: footer.leadingAnchor, constant: 10),
+            footerLabel.centerYAnchor.constraint(equalTo: footer.centerYAnchor),
+            tagLabel.trailingAnchor.constraint(equalTo: footer.trailingAnchor, constant: -10),
+            tagLabel.centerYAnchor.constraint(equalTo: footer.centerYAnchor),
+            footerLabel.trailingAnchor.constraint(lessThanOrEqualTo: tagLabel.leadingAnchor, constant: -8),
+            root.widthAnchor.constraint(greaterThanOrEqualToConstant: 320),
+        ])
+        view = root
+        updateChrome(); updateTabBar()
+    }
+
+    var window: NSWindow? { view.window }
+    func focus() { view.window?.makeFirstResponder(table) }
+    func setActive(_ a: Bool) { if a { onActivate?(self) } }
+
+    // MARK: loading (off the main thread; generation guards stale results)
+
+    func reload(focus name: String? = nil) {
+        if zip != nil { reloadZip(); return }
+        loadGeneration += 1
+        let gen = loadGeneration, folder = state.folder, hidden = showHidden, lister = lister
+        Task { [weak self] in
+            let result = await Task.detached { () -> Result<[Entry], CoreError> in
+                do throws(CoreError) { return .success(try lister.list(folder, showHidden: hidden)) } catch { return .failure(error) }
+            }.value
+            guard let self, gen == self.loadGeneration else { return }
+            switch result {
+            case .success(let entries):
+                self.state.load(entries)
+                if let name = name ?? self.pendingFocus { self.state.focus(name) }
+                if self.pendingFocus.map({ n in entries.contains { $0.name == n } }) == true { self.pendingFocus = nil }
+                self.table.reloadData(); self.syncTableCursor(); self.updateChrome()
+            case .failure(let e): self.onError?(e)
+            }
+            self.watcher.watch(self.state.folder) { [weak self] in self?.reload() }
+        }
+    }
+
+    func go(to folder: URL, focus name: String? = nil, record: Bool = true) {
+        zip = nil
+        sizeTask?.cancel(); sizing = []; partialSizes = []      // navigating away cancels the computation (M2-AC-23)
+        if record { tabs.current.history.visit(folder.standardizedFileURL) }
+        state.enter(folder); table.reloadData(); reload(focus: name)
+        updateTabBar(); onNavigate?(folder); onTabsChanged?()
+    }
+
+    func refreshView() { table.reloadData(); syncTableCursor(); updateChrome(); onCursorChange?() }
+
+    private func syncTableCursor() {
+        if let c = state.cursor { table.selectRowIndexes([c], byExtendingSelection: false); table.scrollRowToVisible(c) }
+        else { table.deselectAll(nil) }
+    }
+
+    func updateChrome() {
+        pathLabel.show(state.folder)
+        if filterField.stringValue != state.filter { filterField.stringValue = state.filter }
+        accentBar.isHidden = !isActive
+        titleLabel.textColor = isActive ? Theme.accent : Theme.muted
+        footerLabel.stringValue = L("pane.footer", state.visibleCount, state.selection.count, formatBytes(state.selectionBytes))
+        tagLabel.stringValue = L(isActive ? "pane.tag.focused" : "pane.tag.ready")   // inactive pane: muted READY (symmetry)
+        tagLabel.textColor = isActive ? Theme.accent : Theme.muted
+        for c in table.tableColumns {
+            let key = SortKey(rawValue: c.identifier.rawValue)
+            // Indicator sits right after the title (`Name ▲`), drawn as part of the header text.
+            let arrow = key != nil && key == state.sort.key ? (state.sort.ascending ? " ▲" : " ▼") : ""
+            let id = c.identifier.rawValue
+            (c.headerCell as? ThemedHeaderCell)?.set(title: id == "glyph" ? "" : L("col." + id) + arrow, right: id == "size" || id == "date")
+        }
+        table.headerView?.needsDisplay = true
+        table.enumerateAvailableRowViews { v, _ in (v as? ThemedRowView)?.paneActive = self.isActive }
+    }
+
+    func focusFilter() { view.window?.makeFirstResponder(filterField) }
+    func controlTextDidBeginEditing(_ n: Notification) { setActive(true) }
+    func controlTextDidChange(_ n: Notification) { state.filter = filterField.stringValue; refreshView() }
+    /// Return / Escape / Down in the filter field hand the keyboard back to the list.
+    func controlTextDidEndEditing(_ n: Notification) {
+        if let tf = n.object as? NSTextField, tf !== filterField { renameDidEndEditing(tf) }
+    }
+
+    func control(_ c: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
+        if let tf = c as? NSTextField, tf !== filterField { return renameCommand(tf, sel) }
+        switch sel {
+        case #selector(NSResponder.cancelOperation(_:)): state.filter = ""; refreshView(); focus(); return true
+        case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.moveDown(_:)): focus(); return true
+        default: return false
+        }
+    }
+
+    // MARK: table
+
+    func numberOfRows(in tableView: NSTableView) -> Int { state.visible.count }
+
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        let v = ThemedRowView(); v.index = row; v.paneActive = isActive
+        v.marked = state.selection.contains(state.visible[row].name)
+        return v
+    }
+
+    func tableView(_ tableView: NSTableView, viewFor col: NSTableColumn?, row: Int) -> NSView? {
+        let e = state.visible[row], id = col?.identifier.rawValue ?? ""
+        let cell = NSTableCellView(); let text = themedLabel(font: Theme.paneFont)
+        text.lineBreakMode = .byTruncatingMiddle
+        text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        cell.addSubview(text); cell.textField = text
+        NSLayoutConstraint.activate([text.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 6),
+                                     text.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -6),
+                                     text.centerYAnchor.constraint(equalTo: cell.centerYAnchor)])
+        let isUp = e.name == PaneState.parentRowName, marked = state.selection.contains(e.name)
+        switch id {
+        case "glyph":
+            // Brackets muted, the type char in secondary (files) or accent (folders, links).
+            let inner = Display.glyph(e).dropFirst().dropLast()
+            let s = NSMutableAttributedString(string: "[", attributes: [.font: Theme.paneFont, .foregroundColor: Theme.muted])
+            s.append(NSAttributedString(string: String(inner), attributes: [.font: Theme.paneFont, .foregroundColor: e.kind == .file ? Theme.secondary : Theme.accent]))
+            s.append(NSAttributedString(string: "]", attributes: [.font: Theme.paneFont, .foregroundColor: Theme.muted]))
+            text.attributedStringValue = s
+        case "date":
+            text.stringValue = isUp ? "" : Display.date(e.modified); text.alignment = .right; text.textColor = Theme.secondary
+        case "size":
+            text.stringValue = isUp ? "" : sizeText(e); text.alignment = .right; text.textColor = Theme.secondary
+        default:
+            let color = marked ? Theme.accent : Theme.text
+            let s = NSMutableAttributedString(string: e.name, attributes: [.font: Theme.paneFont, .foregroundColor: color])
+            if e.kind == .symlink {
+                let target = (try? FileManager.default.destinationOfSymbolicLink(atPath: e.url.path)) ?? "?"
+                s.append(NSAttributedString(string: " → " + target, attributes: [.font: Theme.paneFont, .foregroundColor: Theme.muted]))
+            }
+            text.attributedStringValue = s
+            text.lineBreakMode = .byTruncatingMiddle   // attributed value resets it; keep long names on one line
+            text.toolTip = e.name
+        }
+        return cell
+    }
+
+    func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { true }
+    func tableViewSelectionDidChange(_ n: Notification) {
+        let r = table.selectedRow
+        if r >= 0, r < state.visible.count, state.cursor != r { state.focus(state.visible[r].name); onCursorChange?() }
+    }
+    func tableView(_ tableView: NSTableView, didClick tableColumn: NSTableColumn) {
+        if let k = SortKey(rawValue: tableColumn.identifier.rawValue) { sort(k) }
+    }
+
+    func sort(_ k: SortKey) { state.sort = state.sort.toggled(k); refreshView() }
+
+    // MARK: keys
+
+    @objc func activateCursor() {
+        if zip != nil { zipActivate(); return }
+        if state.isOnParentRow { goParent(); return }
+        guard let e = state.cursorEntry else { return }
+        if let dir = DirectoryLister.folderTarget(of: e) { go(to: dir) }   // folders and symlinks to folders
+        else if e.url.pathExtension.lowercased() == "zip" { enterZip(e.url) }       // browse like a folder (M2-AC-18)
+        else { onOpenFile?(e.url); Launchers.open(e.url) }
+    }
+
+    func enterAsFolder() {
+        if zip != nil { zipActivate(); return }
+        if state.isOnParentRow { goParent() }
+        else if let e = state.cursorEntry, e.kind == .directory || DirectoryLister.folderTarget(of: e) != nil { go(to: e.url) }
+    }
+
+    func goParent() {
+        if zip != nil { zipUp(); return }
+        if let p = state.parent() { go(to: p.folder, focus: p.focus) }
+    }
+
+    private func pathClicked(_ url: URL) {
+        guard url.standardizedFileURL != state.folder.standardizedFileURL else { return }
+        let child = state.folder.standardizedFileURL.pathComponents.dropFirst(url.standardizedFileURL.pathComponents.count).first
+        go(to: url, focus: child); focus()
+    }
+
+    func handleKey(_ event: NSEvent) -> Bool {
+        let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        let shift = mods == .shift
+        switch event.keyCode {
+        case 48 where mods.isEmpty || shift:                    // Tab / Shift+Tab: switch pane (Ctrl+Tab is the tab menu item)
+            onSwitchPane?(); return true
+        case 126 where mods.isEmpty || mods == .option: state.move(.up)
+        case 125 where mods.isEmpty || mods == .option: state.move(.down)
+        case 126 where shift: state.extend(.up)
+        case 125 where shift: state.extend(.down)
+        case 116: state.move(.pageUp(pageSize))
+        case 121: state.move(.pageDown(pageSize))
+        case 115: state.move(.home)
+        case 119: state.move(.end)
+        case 36, 76:                                            // Return
+            if shift { openWithMenu() } else if mods.isEmpty { activateCursor() } else { return false }
+            return true
+        case 49 where mods.isEmpty && state.filter.isEmpty: state.toggleMark(advance: true)
+        case 51 where mods.isEmpty:                             // Backspace
+            if state.filter.isEmpty { goParent(); return true }
+            state.filter.removeLast()
+        case 53:                                                // Escape: sizes, filter, then selection
+            if !sizing.isEmpty { cancelSizes(); return true }
+            if !state.filter.isEmpty { state.filter = "" } else { state.deselectAll() }
+        default:
+            guard mods.isEmpty || shift, let c = event.characters, c.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) && !(0xF700...0xF8FF).contains($0.value) }),
+                  !c.isEmpty, event.keyCode != 49 || !state.filter.isEmpty else { return false }
+            state.filter += c
+        }
+        refreshView(); return true
+    }
+
+    private var pageSize: Int { max(1, Int(table.visibleRect.height / max(table.rowHeight + 2, 1)) - 1) }
+
+    func openWithMenu() {
+        guard let c = state.cursor, let url = state.cursorEntry?.url else { return }
+        let menu = Launchers.openWithMenu(for: url, target: self, action: #selector(openWithPicked(_:)))
+        menu.popUp(positioning: nil, at: NSPoint(x: 20, y: table.rect(ofRow: c).maxY), in: table)
+    }
+    @objc private func openWithPicked(_ item: NSMenuItem) {
+        if let a = item.representedObject as? [URL], a.count == 2 { Launchers.open(a[0], with: a[1]) }
+    }
+
+    // MARK: drag & drop (rules in Core: DropRules)
+
+    func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> (any NSPasteboardWriting)? {
+        if zip != nil { return zipPromise(for: row) }       // members are delivered as file promises (M2-AC-28)
+        guard row < state.visible.count, state.visible[row].name != PaneState.parentRowName else { return nil }
+        // The marked set is written in draggingSession(willBeginAt:); this just lets the drag start on a row.
+        return state.visible[row].url as NSURL
+    }
+
+    /// AC-05 rule: dragging a marked row drags every marked entry, otherwise only that row.
+    func tableView(_ tableView: NSTableView, draggingSession s: NSDraggingSession, willBeginAt p: NSPoint,
+                   forRowIndexes rows: IndexSet) {
+        guard zip == nil, let r = rows.first, r < state.visible.count, state.selection.contains(state.visible[r].name) else { return }
+        s.draggingPasteboard.clearContents()
+        s.draggingPasteboard.writeObjects(state.targets.map { $0.url as NSURL })
+    }
+
+    func tableView(_ tableView: NSTableView, validateDrop info: any NSDraggingInfo, proposedRow row: Int,
+                   proposedDropOperation op: NSTableView.DropOperation) -> NSDragOperation {
+        tableView.setDropRow(-1, dropOperation: .on)
+        return info.draggingSourceOperationMask.contains(.copy) || info.draggingSourceOperationMask.contains(.move) ? .copy : []
+    }
+
+    func tableView(_ tableView: NSTableView, acceptDrop info: any NSDraggingInfo, row: Int,
+                   dropOperation op: NSTableView.DropOperation) -> Bool {
+        guard let urls = info.draggingPasteboard.readObjects(forClasses: [NSURL.self],
+                                                             options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty
+        else { return false }
+        if let z = zip { onZipDrop?(urls, z.archive); return true }      // dropping onto a browsed ZIP = insert review
+        let fromPane = (info.draggingSource as? NSTableView) is PaneTableView
+        let flags = NSEvent.modifierFlags
+        let vols = DeviceVolumeResolver()
+        let same = (try? vols.volume(of: urls[0])) == (try? vols.volume(of: state.folder))
+        let kind = DropRules.operation(from: fromPane ? .otherPane : .finder, sameVolume: same,
+                                       command: flags.contains(.command), option: flags.contains(.option))
+        onDrop?(urls, kind)
+        return true
+    }
+
+    func tableView(_ tableView: NSTableView, draggingSession s: NSDraggingSession, endedAt p: NSPoint,
+                   operation: NSDragOperation) { reload() }
+
+    // MARK: pasteboard
+
+    func copyToPasteboard() {
+        let pb = NSPasteboard.general; pb.clearContents()
+        pb.writeObjects(state.targets.map { $0.url as NSURL })
+    }
+    func copyPathToPasteboard() {
+        let pb = NSPasteboard.general; pb.clearContents()
+        pb.setString(state.targets.map(\.url.path).joined(separator: "\n"), forType: .string)
+    }
+    func pasteboardURLs() -> [URL] {
+        NSPasteboard.general.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+    }
+}
+
+extension PaneViewController {
+    /// Only chords with Cmd/Ctrl/Option are reported (never typed characters, so no text leaks into the log).
+    func reportUnhandled(_ e: NSEvent) {
+        let m = e.modifierFlags.intersection([.command, .control, .option, .shift])
+        guard !m.isDisjoint(with: [.command, .control, .option]), let c = e.charactersIgnoringModifiers?.uppercased(), c.count == 1 else { return }
+        let mods = (m.contains(.control) ? "⌃" : "") + (m.contains(.option) ? "⌥" : "") + (m.contains(.shift) ? "⇧" : "") + (m.contains(.command) ? "⌘" : "")
+        onUnhandledKey?(mods + c)
+    }
+}

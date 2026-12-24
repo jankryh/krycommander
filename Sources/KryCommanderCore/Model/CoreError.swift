@@ -1,0 +1,101 @@
+import Foundation
+
+/// Typed errors of the Core. Payloads are paths/names; UI text comes from `localizationKey`.
+public enum CoreError: Error, Sendable, Codable, Equatable {
+    case notFound(String)
+    case permissionDenied(String)
+    case alreadyExists(String)
+    case destinationInsideSource(String)
+    case noOp
+    case typeMismatch(String)
+    case symlinkAtDestination(String)
+    case conflictExists(String)
+    case changedSinceReview(String)
+    case invalidName(String)
+    case verifyFailed(String)
+    case unsupported(String)
+    case io(path: String, message: String)
+    // M2: undo and archives
+    case changedSince(String)
+    case originalOccupied(String)
+    case missingInTrash(String)
+    case alreadyUndone(String)
+    case notUndoable(String)
+    case unsupportedArchive(String)
+    case corruptArchive(String)
+    // M3: guarded editing
+    case notEditable(String)
+    case changedOnDisk(String)
+    case invalidContent(String)
+    // M1-AC-34: copy into the folder the source already lives in under stopOnConflict (payload = suggested name)
+    case selfTarget(String)
+
+    public var localizationKey: String {
+        switch self {
+        case .notFound: "error.notFound"
+        case .permissionDenied: "error.permissionDenied"
+        case .alreadyExists: "error.alreadyExists"
+        case .destinationInsideSource: "error.destinationInsideSource"
+        case .noOp: "error.noOp"
+        case .typeMismatch: "error.typeMismatch"
+        case .symlinkAtDestination: "error.symlinkAtDestination"
+        case .conflictExists: "error.conflictExists"
+        case .changedSinceReview: "error.changedSinceReview"
+        case .invalidName: "error.invalidName"
+        case .verifyFailed: "error.verifyFailed"
+        case .unsupported: "error.unsupported"
+        case .io: "error.io"
+        case .changedSince: "error.changedSince"
+        case .originalOccupied: "error.originalOccupied"
+        case .missingInTrash: "error.missingInTrash"
+        case .alreadyUndone: "error.alreadyUndone"
+        case .notUndoable: "error.notUndoable"
+        case .unsupportedArchive: "error.unsupportedArchive"
+        case .corruptArchive: "error.corruptArchive"
+        case .notEditable: "error.notEditable"
+        case .changedOnDisk: "error.changedOnDisk"
+        case .invalidContent: "error.invalidContent"
+        case .selfTarget: "error.selfTarget"
+        }
+    }
+
+    /// Every key `localizationKey` can return (used by the localization coverage test).
+    public static let allLocalizationKeys: [String] = [
+        "error.notFound", "error.permissionDenied", "error.alreadyExists", "error.destinationInsideSource",
+        "error.noOp", "error.typeMismatch", "error.symlinkAtDestination", "error.conflictExists",
+        "error.changedSinceReview", "error.invalidName", "error.verifyFailed", "error.unsupported", "error.io",
+        "error.changedSince", "error.originalOccupied", "error.missingInTrash", "error.alreadyUndone", "error.notUndoable",
+        "error.unsupportedArchive", "error.corruptArchive",
+        "error.notEditable", "error.changedOnDisk", "error.invalidContent", "error.selfTarget",
+    ]
+
+    /// Path or name the error is about (nil for `.noOp`).
+    public var subject: String? {
+        switch self {
+        case .noOp: nil
+        case .notFound(let p), .permissionDenied(let p), .alreadyExists(let p), .destinationInsideSource(let p),
+             .typeMismatch(let p), .symlinkAtDestination(let p), .conflictExists(let p),
+             .changedSinceReview(let p), .invalidName(let p), .verifyFailed(let p), .unsupported(let p),
+             .changedSince(let p), .originalOccupied(let p), .missingInTrash(let p), .alreadyUndone(let p),
+             .notUndoable(let p), .unsupportedArchive(let p), .corruptArchive(let p),
+             .notEditable(let p), .changedOnDisk(let p), .invalidContent(let p), .selfTarget(let p): p
+        case .io(let p, _): p
+        }
+    }
+
+    static func from(_ error: any Error, path: String) -> CoreError {
+        if let e = error as? CoreError { return e }
+        let ns = error as NSError
+        switch ns.code {
+        case 4, 260: return .notFound(path)
+        case 257, 513: return .permissionDenied(path)
+        case 516: return .alreadyExists(path)
+        default: return .io(path: path, message: ns.localizedDescription)
+        }
+    }
+}
+
+/// Runs a throwing Foundation call and maps its error to `CoreError`.
+func fs<T>(_ path: String, _ body: () throws -> T) throws(CoreError) -> T {
+    do { return try body() } catch { throw CoreError.from(error, path: path) }
+}

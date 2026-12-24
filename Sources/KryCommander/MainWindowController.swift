@@ -1,0 +1,606 @@
+import AppKit
+import SwiftUI
+import KryCommanderCore
+@preconcurrency import QuickLookUI
+
+/// Runs reviewed plans with the Core Executor and maps progress to the status line. Decides nothing.
+@MainActor final class OperationsController {
+    var onStatus: ((String) -> Void)?
+    var onFinished: (() -> Void)?
+    var onError: ((String) -> Void)?
+    var journal: Journal?
+    private var task: Task<Void, Never>?
+    private var lastUpdate = Date.distantPast
+    var isRunning: Bool { task != nil }
+
+    func run(_ plan: OperationPlan) {
+        guard task == nil else { return }
+        let exec = Executor(trash: WorkspaceTrash(), journal: journal)
+        task = Task { [weak self] in
+            let outcome = await exec.run(plan) { p in
+                Task { @MainActor in self?.show(p) }      // throttled to ~10/s in show()
+            }
+            self?.finish(outcome)
+        }
+    }
+
+    /// ZIP plans: Core stages and verifies, the app only runs the tool (`ZipTool`).
+    func run(zip plan: ZipPlan) {
+        guard task == nil else { return }
+        let exec = ZipExecutor(run: ZipTool.run, trash: WorkspaceTrash(), journal: journal)
+        onStatus?(L("status.working"))
+        task = Task { [weak self] in self?.finish(await exec.execute(plan)) }
+    }
+
+    /// Reviewed undo (the plan was shown and confirmed before this call).
+    func run(undo plan: UndoPlan) {
+        guard task == nil else { return }
+        let exec = UndoExecutor(trash: WorkspaceTrash(), journal: journal)
+        onStatus?(L("status.working"))
+        task = Task { [weak self] in
+            let r = await exec.run(plan)
+            self?.task = nil
+            if let e = r.error { self?.onError?(L("undo.partial", r.done.count, r.notDone.count, message(for: e))) }
+            else { self?.onStatus?(L("status.done")) }
+            self?.onFinished?()
+        }
+    }
+
+    /// Batch undo (AI proposals): the plans were shown and confirmed before this call.
+    func run(undoBatch plans: [UndoPlan]) {
+        guard task == nil else { return }
+        let exec = UndoExecutor(trash: WorkspaceTrash(), journal: journal)
+        onStatus?(L("status.working"))
+        task = Task { [weak self] in
+            let reports = await exec.run(batch: plans)
+            self?.task = nil
+            if let e = reports.last(where: { !$0.completed })?.error {
+                let done = reports.filter(\.completed).count
+                self?.onError?(L("undo.partial", done, plans.count - done, message(for: e)))
+            } else { self?.onStatus?(L("status.done")) }
+            self?.onFinished?()
+        }
+    }
+
+    private func finish(_ outcome: Outcome) {
+        task = nil
+        switch outcome.status {
+        case .completed: onStatus?(L("status.done"))
+        case .cancelled: onStatus?(L("status.cancelled"))
+        case .failed: onStatus?(L("status.failed")); if let e = outcome.error { onError?(message(for: e)) }
+        }
+        onFinished?()
+    }
+
+    func cancel() { task?.cancel() }
+
+    private func show(_ p: OperationProgress) {
+        let now = Date()
+        guard now.timeIntervalSince(lastUpdate) > 0.1 || p.doneItems == p.totalItems else { return }
+        lastUpdate = now
+        let eta = p.eta(now: now).map { Duration.seconds($0).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .narrow)) } ?? "…"
+        onStatus?(L("status.progress", p.doneItems, p.totalItems, formatBytes(p.doneBytes), formatBytes(p.totalBytes), eta))
+    }
+}
+
+@MainActor final class QuickLookController: NSObject, @preconcurrency QLPreviewPanelDataSource {
+    var currentURL: () -> URL? = { nil }
+    func toggle() {
+        guard let panel = QLPreviewPanel.shared() else { return }
+        if panel.isVisible { panel.orderOut(nil) } else { panel.dataSource = self; panel.makeKeyAndOrderFront(nil) }
+    }
+    func refresh() { if QLPreviewPanel.shared()?.isVisible == true { QLPreviewPanel.shared()?.reloadData() } }
+    func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int { currentURL() == nil ? 0 : 1 }
+    func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> (any QLPreviewItem)! { currentURL() as NSURL? }
+}
+
+@MainActor final class MainWindowController: NSWindowController, NSWindowDelegate {
+    let left: PaneViewController, right: PaneViewController
+    let ops = OperationsController()
+    let ql = QuickLookController()
+    let status = themedLabel("", color: Theme.secondary)
+    private let freeSpace = themedLabel(color: Theme.muted)
+    private(set) var active: PaneViewController
+    var other: PaneViewController { active === left ? right : left }
+    let split = NSSplitView()
+    private let planner = Planner()
+    let preview = PreviewPane()
+    var previewOn = false
+    var editors: [EditorWindowController] = []
+    let usage: Usage
+    let ai = AIController()
+    private var showHidden = false
+    let store = WorkspaceStore()
+    let journal: Journal?
+    private(set) var workspace: WorkspaceState
+
+    init() {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let ws = store.load(home: home)
+        workspace = ws
+        left = PaneViewController(tabs: ws.left, isLeft: true); right = PaneViewController(tabs: ws.right, isLeft: false)
+        journal = try? Journal(directory: store.directory)
+        usage = Usage(base: store.directory)
+        active = left
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 650),
+                         styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        w.title = "KryCommander"; w.center(); w.setFrameAutosaveName("main")
+        w.titlebarAppearsTransparent = true   // flat title bar; content runs under it (the 28 pt top inset in the layout)
+        super.init(window: w)
+        split.isVertical = true; split.dividerStyle = .thin
+        split.translatesAutoresizingMaskIntoConstraints = false
+        split.addArrangedSubview(left.view); split.addArrangedSubview(right.view)
+        split.setHoldingPriority(.defaultLow, forSubviewAt: 0); split.setHoldingPriority(.defaultLow, forSubviewAt: 1)
+        status.translatesAutoresizingMaskIntoConstraints = false
+        let root = BoxView(); root.fill = Theme.appBg; w.contentView = root
+        let actions = Self.actionBar(target: self)
+        let bar = BoxView(); bar.fill = Theme.headerBg; bar.edges = [.top]; bar.translatesAutoresizingMaskIntoConstraints = false
+        bar.addSubview(status); bar.addSubview(freeSpace)
+        for v in [split, actions, bar, railHost] { root.addSubview(v) }
+        railHost.translatesAutoresizingMaskIntoConstraints = false
+        railWidth = railHost.widthAnchor.constraint(equalToConstant: 0)
+        railHost.addSubview(railBox); railBox.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            railHost.topAnchor.constraint(equalTo: root.topAnchor, constant: 28), railHost.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            railHost.bottomAnchor.constraint(equalTo: actions.topAnchor), railWidth!,
+            railBox.topAnchor.constraint(equalTo: railHost.topAnchor), railBox.bottomAnchor.constraint(equalTo: railHost.bottomAnchor),
+            railBox.leadingAnchor.constraint(equalTo: railHost.leadingAnchor), railBox.trailingAnchor.constraint(equalTo: railHost.trailingAnchor),
+            split.topAnchor.constraint(equalTo: root.topAnchor, constant: 28), split.leadingAnchor.constraint(equalTo: railHost.trailingAnchor),
+            split.trailingAnchor.constraint(equalTo: root.trailingAnchor), split.bottomAnchor.constraint(equalTo: actions.topAnchor),
+            actions.leadingAnchor.constraint(equalTo: root.leadingAnchor), actions.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            actions.bottomAnchor.constraint(equalTo: bar.topAnchor),
+            bar.leadingAnchor.constraint(equalTo: root.leadingAnchor), bar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            bar.bottomAnchor.constraint(equalTo: root.bottomAnchor), bar.heightAnchor.constraint(equalToConstant: 24),
+            status.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 10), status.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
+            freeSpace.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -10), freeSpace.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
+            status.trailingAnchor.constraint(lessThanOrEqualTo: freeSpace.leadingAnchor, constant: -8),
+        ])
+        root.layoutSubtreeIfNeeded()
+        split.setPosition(root.bounds.width / 2, ofDividerAt: 0)   // equal halves at start
+        w.delegate = self
+        for p in [left, right] {
+            p.onActivate = { [weak self] in self?.activate($0) }
+            p.onSwitchPane = { [weak self] in self?.switchPane() }
+            p.onCursorChange = { [weak self] in self?.ql.refresh(); self?.syncPreview() }
+            p.onUnhandledKey = { [weak self] k in self?.usage.log(.unhandledKey(k)) }
+            p.onDrop = { [weak self, weak p] urls, kind in if let p { self?.review(kind, urls, into: p.state.folder) } }
+            p.onError = { [weak self] e in self?.alert(message(for: e)) }
+            p.onNavigate = { [weak self] url in self?.workspace.recent.visitFolder(url) }
+            p.onTabsChanged = { [weak self] in self?.persist() }
+            p.onStatus = { [weak self] in self?.status.stringValue = $0 }
+            p.onRename = { [weak self] name, url in self?.renameTo(name, url) }
+            p.onZipOpen = { [weak self] a, m in self?.openZipMember(a, m) }
+            p.onZipDrop = { [weak self] urls, archive in self?.reviewInsert(urls, into: archive) }
+            p.onOpenFile = { [weak self] url in self?.workspace.recent.touchFile(url); self?.persist() }
+        }
+        Theme.applyZoom(workspace.zoom); Theme.applyAccent(workspace.accent)
+        applyAppearance(); for p in [left, right] { p.applyZoom() }
+        applyRail()
+        ops.onStatus = { [weak self] in self?.status.stringValue = $0 }
+        ops.journal = journal
+        ops.onFinished = { [weak self] in self?.left.reload(); self?.right.reload(); self?.updateFreeSpace() }
+        ops.onError = { [weak self] in self?.alert($0) }
+        ql.currentURL = { [weak self] in self?.active.state.cursorEntry?.url }
+        errorReporter = { [weak self] key in Task { @MainActor in self?.usage.log(.error(key: key)) } }
+        KryApplication.onAction = { [weak self] sel, sender in self?.logAction(sel, sender: sender) }
+        left.reload(); right.reload()
+        left.isActive = true; updateFreeSpace()
+        DispatchQueue.main.async { self.left.focus() }
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    func activate(_ p: PaneViewController) { active = p; left.isActive = p === left; right.isActive = p === right; updateFreeSpace(); layoutPreview() }
+    func switchPane() { let n = other; activate(n); n.focus() }
+
+    func alert(_ text: String) { showAlert(text) }
+    private func showAlert(_ text: String) { let a = NSAlert(); a.messageText = text; a.beginSheetModal(for: window!) }
+
+    // MARK: reviewed operations
+
+    func review(_ kind: OperationKind, _ sources: [URL], into folder: URL) {
+        // M1-AC-34: one source copied into its own folder asks (Core probe under stopOnConflict) instead of silently duplicating.
+        if kind == .copy, sources.count == 1, FileIdentity.isSelfCopy(source: sources[0], into: folder) {
+            do throws(CoreError) { _ = try planner.copy(sources, into: folder, policy: .stopOnConflict) }
+            catch { if case .selfTarget(let suggested) = error { askSelfCopyName(sources[0], suggested); return } }
+        }
+        do { present(try DropRules.plan(kind, sources, into: folder, planner: planner)) }
+        catch { alert(message(for: error)) }
+    }
+
+    /// Rename (continues through the normal review) or Cancel (nothing was planned or written).
+    private func askSelfCopyName(_ source: URL, _ suggested: String) {
+        showSheet { close in
+            SelfCopySheet(name: suggested, rename: { [weak self] n in
+                close()
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    do throws(CoreError) { self.present(try self.planner.copy(source, intoItsFolderAs: n)) } catch { self.alert(message(for: error)) }
+                }
+            }, cancel: close)
+        }
+    }
+
+    func present(_ plan: OperationPlan) {
+        var sheet: NSWindow?
+        let view = ReviewSheet(plan: plan, replan: { [planner] in try? planner.replan(plan, policy: $0) },
+                               confirm: { [weak self] p in self?.window?.endSheet(sheet!); self?.ops.run(p) },
+                               cancel: { [weak self] in self?.window?.endSheet(sheet!) })
+        let host = NSHostingController(rootView: view)
+        sheet = NSWindow(contentViewController: host)
+        window?.beginSheet(sheet!)
+    }
+
+    @objc func copyToOther() { transfer(.copy) }
+    @objc func moveToOther() { transfer(.move) }
+    /// Cmd+Shift+C/M: into a browsed ZIP = insert review (M2-AC-28); out of one = extract review; else the normal copy/move review.
+    private func transfer(_ kind: OperationKind) {
+        if let z = other.zip { reviewInsert(active.state.targets.map(\.url), into: z.archive); return }
+        if let z = active.zip { reviewExtract(z.archive, members: active.zipMemberTargets(), into: other.state.folder); return }
+        review(kind, active.state.targets.map(\.url), into: other.state.folder)
+    }
+    @objc func paste() { review(.copy, active.pasteboardURLs(), into: active.state.folder) }
+    @objc func pasteMove() { review(.move, active.pasteboardURLs(), into: active.state.folder) }
+    @objc func trashTargets() {
+        do { present(try planner.trash(active.state.targets.map(\.url))) } catch { alert(message(for: error)) }
+    }
+
+    private func prompt(_ title: String, initial: String = "", _ done: @escaping (String) -> Void) {
+        let a = NSAlert(); a.messageText = title
+        let f = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24)); f.stringValue = initial
+        a.accessoryView = f; a.addButton(withTitle: L("review.confirm")); a.addButton(withTitle: L("review.cancel"))
+        a.beginSheetModal(for: window!) { if $0 == .alertFirstButtonReturn { done(f.stringValue) } }
+    }
+    private func runDirect(_ build: () throws(CoreError) -> OperationPlan) {
+        do { ops.run(try build()) } catch { alert(message(for: error)) }   // the name sheet is the approval
+    }
+    @objc func newFolder() {
+        prompt(L("prompt.newFolder")) { [self] n in makeFolder(named: n) }
+    }
+    func makeFolder(named n: String) {
+        let folder = active.state.folder
+        runDirect { () throws(CoreError) in try planner.newFolder(in: folder, name: n) }
+    }
+    /// Rename sheet (the palette's `/rename` without argument).
+    func renameSheet() {
+        guard let e = active.state.cursorEntry else { return }
+        prompt(L("prompt.rename"), initial: e.name) { [self] n in renameTo(n, e.url) }
+    }
+    func renameTo(_ n: String, _ url: URL? = nil) {
+        guard let url = url ?? active.state.cursorEntry?.url else { return }
+        let pane = [left, right].first { $0.state.folder.standardizedFileURL == url.deletingLastPathComponent().standardizedFileURL } ?? active
+        pane.pendingFocus = n   // keep the cursor on the renamed item after the reload
+        runDirect { () throws(CoreError) in try planner.rename(url, to: n) }
+    }
+    @objc func rename() {
+        if workspace.renameInline, active.state.cursorEntry != nil { active.beginInlineRename() } else { renameSheet() }
+    }
+
+    // MARK: folder sizes, zoom, appearance (Core: FolderSizer, ZoomLevel, WorkspaceState)
+
+    @objc func folderSizes() { active.computeSizes() }
+    /// `/sizes`: every folder in the active pane.
+    func allFolderSizes() { active.computeSizes(active.state.visible.filter { $0.kind == .directory }) }
+
+    func setZoom(_ z: ZoomLevel) {
+        workspace.zoom = z; Theme.applyZoom(z)
+        for p in [left, right] { p.applyZoom() }
+        persist()
+    }
+    @objc func zoomIn() { setZoom(workspace.zoom.zoomedIn()) }
+    @objc func zoomOut() { setZoom(workspace.zoom.zoomedOut()) }
+    @objc func zoomReset() { setZoom(.reset) }
+
+    func applyAppearance() {
+        switch workspace.mode {
+        case .system: NSApp.appearance = nil
+        case .light: NSApp.appearance = NSAppearance(named: .aqua)
+        case .dark: NSApp.appearance = NSAppearance(named: .darkAqua)
+        }
+        Theme.applyAccent(workspace.accent)
+        for p in [left, right] { p.table.reloadData(); p.updateChrome() }
+    }
+
+    @objc func showSettings() {
+        showSheet { close in
+            SettingsView(initial: workspace, usage: usage, ai: ai, exportReport: { [weak self] in self?.exportUsage() }, change: { [weak self] s in
+                guard let self else { return }
+                let zoomChanged = s.zoom != self.workspace.zoom
+                self.workspace.mode = s.mode; self.workspace.accent = s.accent; self.workspace.renameInline = s.renameInline
+                self.applyAppearance()
+                if zoomChanged { self.setZoom(s.zoom) } else { self.persist() }
+            }, close: close)
+        }
+    }
+    @objc func clone() {
+        guard let e = active.state.cursorEntry else { return }
+        do { present(try planner.clone(e.url, as: nil)) } catch { alert(message(for: error)) }   // Copy plan: review sheet like every Copy
+    }
+    @objc func cancelOperation() { ops.cancel(); ai.cancel() }
+
+    // MARK: sheets and the command palette
+
+    private var activeSheet: NSWindow?
+    /// Hosts a SwiftUI view as a sheet; the view gets a `close` closure.
+    func showSheet<V: View>(_ make: (_ close: @escaping () -> Void) -> V) {
+        let close: () -> Void = { [weak self] in
+            if let s = self?.activeSheet { self?.window?.endSheet(s); self?.activeSheet = nil }
+        }
+        let s = NSWindow(contentViewController: NSHostingController(rootView: make(close)))
+        activeSheet = s
+        window?.beginSheet(s)
+    }
+
+    @objc func palette() {
+        showSheet { close in
+            PaletteView(run: { [weak self] spec, arg in
+                close()
+                DispatchQueue.main.async { self?.run(command: spec.id, argument: arg) }   // after the sheet is gone
+            }, ask: { [weak self] text in
+                close()
+                DispatchQueue.main.async { self?.run(command: "ask", argument: text) }
+            }, close: close)
+        }
+    }
+
+    /// One entry point for the palette and `/slash` commands; every case calls the same action as its menu item.
+    func run(command id: String, argument arg: String) {
+        usage.log(.command(id: id, via: .palette))
+        switch id {
+        case "copy": copyToOther()
+        case "move": moveToOther()
+        case "rename": if arg.isEmpty { rename() } else { renameTo(arg) }
+        case "newFolder": if arg.isEmpty { newFolder() } else { makeFolder(named: arg) }
+        case "clone": clone()
+        case "trash": trashTargets()
+        case "refresh": refresh()
+        case "hidden": toggleHidden()
+        case "home": goHome()
+        case "quickLook": quickLook()
+        case "newTab": newTab()
+        case "closeTab": closeTab()
+        case "back": goBack()
+        case "forward": goForward()
+        case "goTo": goToFolder()
+        case "undo": undoLast()
+        case "operations": showOperations()
+        case "sizes": allFolderSizes()
+        case "zip": zipAction()
+        case "search": search()
+        case "toggleRail": toggleRail()
+        case "addPlace": addPlace()
+        case "zoomIn": zoomIn()
+        case "zoomOut": zoomOut()
+        case "zoomReset": zoomReset()
+        case "togglePreview": togglePreview()
+        case "edit": editFile()
+        case "openVSCode": openVSCode()
+        case "openTerminal": openTerminal()
+        case "openClaude": openClaude()
+        case "openCodex": openCodex()
+        case "usageReport": exportUsage()
+        case "ask": askAI(arg)
+        case "aiProposal": showProposal()
+        default: break
+        }
+    }
+
+    // MARK: workspace (tabs, history, go to folder) — rules in Core
+
+    /// Saves tabs of both panes plus the rest of the workspace (places, recent, appearance, zoom).
+    func persist() {
+        store.save { [weak self] in
+            guard let self else { return WorkspaceState(home: FileManager.default.homeDirectoryForCurrentUser) }
+            var s = self.workspace
+            s.left = self.left.snapshot(); s.right = self.right.snapshot()
+            return s
+        }
+    }
+    func windowWillClose(_ n: Notification) { persist() }
+
+    @objc func newTab() { active.newTab() }
+    @objc func closeTab() { active.closeTab() }
+    @objc func nextTab() { active.cycleTab(1) }
+    @objc func prevTab() { active.cycleTab(-1) }
+    @objc func goBack() { active.goBack() }
+    @objc func goForward() { active.goForward() }
+
+    /// Cmd+Shift+G: `~`, absolute and relative paths; Tab completes (Core: `PathInput`).
+    @objc func goToFolder() {
+        let a = NSAlert(); a.messageText = L("prompt.goTo")
+        let f = GoToField(frame: NSRect(x: 0, y: 0, width: 360, height: 24)); f.stringValue = active.state.folder.path + "/"
+        f.font = Theme.mono; a.accessoryView = f
+        a.addButton(withTitle: L("review.confirm")); a.addButton(withTitle: L("review.cancel"))
+        a.beginSheetModal(for: window!) { [self] r in
+            guard r == .alertFirstButtonReturn else { return }
+            let home = FileManager.default.homeDirectoryForCurrentUser
+            let url = PathInput.expand(f.stringValue, home: home, base: active.state.folder)
+            var isDir: ObjCBool = false
+            if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue { active.go(to: url) }
+            else { alert(message(for: .notFound(url.path))) }
+        }
+        a.window.initialFirstResponder = f
+    }
+
+    // MARK: ZIP (Core: ZipReader, ZipPlanner, ZipExecutor; the app runs the tool and shows the review)
+
+    private func presentZip(_ plan: ZipPlan, replan: ((ConflictPolicy) -> ZipPlan?)? = nil) {
+        showSheet { close in
+            ZipReviewSheet(plan: plan, replan: replan,
+                           confirm: { [weak self] p in close(); self?.ops.run(zip: p) }, cancel: close)
+        }
+    }
+
+    func reviewInsert(_ files: [URL], into archive: URL) {
+        do {
+            let p = try ZipPlanner().insert(files, into: archive, policy: .skip)
+            presentZip(p, replan: { try? ZipPlanner().insert(files, into: archive, policy: $0) })
+        } catch { alert(message(for: error)) }
+    }
+
+    func reviewExtract(_ archive: URL, members: [String]?, into folder: URL) {
+        do { presentZip(try ZipPlanner().extract(archive, members: members, into: folder)) } catch { alert(message(for: error)) }
+    }
+
+    /// Cmd+Shift+A: in a browsed ZIP or with a ZIP under the cursor = extract to the other pane; otherwise create a ZIP of the targets in the other pane.
+    @objc func zipAction() {
+        do {
+            if let z = active.zip { presentZip(try ZipPlanner().extract(z.archive, members: active.zipMemberTargets(), into: other.state.folder)); return }
+            let t = active.state.targets
+            if t.count == 1, t[0].url.pathExtension.lowercased() == "zip" { reviewExtract(t[0].url, members: nil, into: other.state.folder); return }
+            presentZip(try ZipPlanner().create(t.map(\.url), in: other.state.folder))
+        } catch { alert(message(for: error)) }
+    }
+
+    /// Return on a member: extract it to a temp folder through the planner (unsafe members excluded), then open it.
+    func openZipMember(_ archive: URL, _ member: String) {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("krycommander-open-\(UUID().uuidString)")
+        do {
+            try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+            let plan = try ZipPlanner().extract(archive, members: [member], into: tmp)
+            let exec = ZipExecutor(run: ZipTool.run, trash: WorkspaceTrash(), journal: nil)   // temp extraction is not an undoable user operation
+            status.stringValue = L("status.working")
+            Task { @MainActor in
+                let out = await exec.execute(plan)
+                if let e = out.error { alert(message(for: e)); return }
+                status.stringValue = L("status.done")
+                if let first = out.created.first { Launchers.open(first) }
+            }
+        } catch let e as CoreError { alert(message(for: e)) } catch { alert(error.localizedDescription) }   // createDirectory throws untyped
+    }
+
+    // MARK: search and the Places/Recent rail (Core: FilenameSearch, Places, RecentActivity)
+
+    private let railHost = NSView()
+    private let railBox = BoxView()
+    private var railWidth: NSLayoutConstraint?
+    private var railView: NSHostingView<RailView>?
+
+    func refreshRail() {
+        railView?.removeFromSuperview()
+        let v = NSHostingView(rootView: RailView(
+            places: workspace.places, recent: workspace.recent,
+            open: { [weak self] url in self?.active.go(to: url); self?.active.focus() },
+            rename: { [weak self] id, name in self?.workspace.places.rename(id, to: name); self?.refreshRail(); self?.persist() },
+            remove: { [weak self] id in self?.workspace.places.remove(id); self?.refreshRail(); self?.persist() }))
+        v.translatesAutoresizingMaskIntoConstraints = false
+        v.sizingOptions = []   // do not let the List's ideal height override the box: it must scroll, not clip
+        railBox.fill = Theme.headerBg; railBox.edges = [.right]; railBox.addSubview(v)
+        NSLayoutConstraint.activate([v.topAnchor.constraint(equalTo: railBox.topAnchor), v.bottomAnchor.constraint(equalTo: railBox.bottomAnchor),
+                                     v.leadingAnchor.constraint(equalTo: railBox.leadingAnchor), v.trailingAnchor.constraint(equalTo: railBox.trailingAnchor, constant: -1)])
+        railView = v
+    }
+
+    @objc func toggleRail() {
+        workspace.railVisible.toggle()
+        applyRail(); persist()
+    }
+    func applyRail() {
+        if workspace.railVisible { refreshRail() }
+        railWidth?.constant = workspace.railVisible ? 180 : 0
+        railHost.isHidden = !workspace.railVisible
+    }
+    @objc func addPlace() {
+        workspace.places.add(active.state.folder)
+        if workspace.railVisible { refreshRail() }
+        status.stringValue = L("status.placeAdded", active.state.folder.lastPathComponent); persist()
+    }
+
+    @objc func search() {
+        let root = active.state.folder
+        showSheet { close in
+            SearchSheet(root: root, reveal: { [weak self] url in
+                close()
+                DispatchQueue.main.async {      // Return reveals the hit in the active pane, cursor on it
+                    self?.active.go(to: url.deletingLastPathComponent(), focus: url.lastPathComponent); self?.active.focus()
+                }
+            }, close: close)
+        }
+    }
+
+    // MARK: reviewed undo (Core: Journal, UndoPlanner)
+
+    /// Cmd+Z: not while a text field has the keyboard (the field's own undo wins).
+    @objc func undoLast() {
+        if window?.firstResponder is NSTextView { window?.firstResponder?.tryToPerform(Selector(("undo:")), with: nil); return }
+        guard let j = journal else { return }
+        Task { @MainActor in
+            let all = await j.records()
+            guard let rec = UndoPlanner().latestUndoable(in: all) else { status.stringValue = L("undo.nothing"); return }
+            reviewUndo(rec, all)
+        }
+    }
+
+    private func reviewUndo(_ rec: OperationRecord, _ all: [OperationRecord]) {
+        do {
+            let plan = try UndoPlanner().plan(undo: rec, all: all)
+            showSheet { close in
+                UndoSheet(plan: plan, confirm: { [weak self] in close(); self?.ops.run(undo: plan) }, cancel: close)
+            }
+        } catch { alert(message(for: error)) }
+    }
+
+    @objc func showOperations() {
+        guard let j = journal else { return }
+        Task { @MainActor [weak self] in
+            let all = await j.records()
+            self?.showSheet { close in
+                OperationsListSheet(records: all, canUndo: { UndoPlanner().canUndo($0, in: all) },
+                                    undo: { [weak self] r in close(); DispatchQueue.main.async { self?.reviewUndo(r, all) } },
+                                    undoBatch: { [weak self] b in close(); DispatchQueue.main.async { self?.reviewUndoBatch(b, all) } },
+                                    close: close)
+            }
+        }
+    }
+
+    // MARK: view / go
+
+    @objc func quickLook() { ql.toggle() }
+    @objc func open() { active.activateCursor() }
+    @objc func openWith() { active.openWithMenu() }
+    @objc func enterPackage() { active.enterAsFolder() }
+    @objc func parent() { active.goParent() }
+    @objc func copyPB() { active.copyToPasteboard() }
+    @objc func copyPath() { active.copyPathToPasteboard() }
+    @objc func selectAll() { active.state.selectAll(); active.refreshView() }
+    @objc func deselectAll() { active.state.deselectAll(); active.refreshView() }
+    @objc func sortName() { active.sort(.name) }
+    @objc func sortDate() { active.sort(.date) }
+    @objc func sortSize() { active.sort(.size) }
+    @objc func toggleHidden() { showHidden.toggle(); for p in [left, right] { p.showHidden = showHidden; p.reload() } }
+    @objc func refresh() { active.reload() }
+    @objc func goHome() { active.go(to: FileManager.default.homeDirectoryForCurrentUser) }
+    @objc func goDesktop() { active.go(to: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop")) }
+    @objc func goDownloads() { active.go(to: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads")) }
+    @objc func focusFilter() { active.focusFilter() }
+
+    /// Window-wide action bar: every button runs the same @objc action as the menu item; the shortcut is shown under it.
+    private static func actionBar(target: MainWindowController) -> NSView {
+        let items: [(String, String, Selector)] = [
+            ("act.copy", "⇧⌘C", #selector(copyToOther)), ("act.move", "⇧⌘M", #selector(moveToOther)),
+            ("act.trash", "⌘⌫", #selector(trashTargets)), ("act.rename", "⇧⌘R", #selector(rename)),
+            ("act.newFolder", "⇧⌘N", #selector(newFolder)), ("act.clone", "⌘D", #selector(clone)),
+            ("act.refresh", "⌘R", #selector(refresh)), ("act.quickLook", "⌘Y", #selector(quickLook as (MainWindowController) -> () -> Void)),
+            ("act.openWith", "⇧↩", #selector(openWith)), ("act.palette", "⇧⌘P", #selector(palette))]
+        let row = NSStackView(views: items.map { key, hint, sel in
+            let b = ActionButton(title: L(key), target: target, action: sel)
+            b.hint = hint
+            b.isBordered = false; b.bezelStyle = .regularSquare; b.focusRingType = .none
+            b.refusesFirstResponder = true   // keys stay in the pane
+            b.translatesAutoresizingMaskIntoConstraints = false; b.heightAnchor.constraint(equalToConstant: 28).isActive = true
+            return b
+        })
+        row.distribution = .fillEqually; row.spacing = 8; row.translatesAutoresizingMaskIntoConstraints = false
+        let box = BoxView(); box.fill = Theme.appBg; box.edges = [.top]; box.translatesAutoresizingMaskIntoConstraints = false
+        box.addSubview(row)
+        NSLayoutConstraint.activate([
+            row.topAnchor.constraint(equalTo: box.topAnchor, constant: 8), row.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -6),
+            row.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 10), row.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -10)])
+        return box
+    }
+
+    /// Free space of the active pane's volume (right side of the status bar).
+    private func updateFreeSpace() {
+        let v = try? active.state.folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        freeSpace.stringValue = v?.volumeAvailableCapacityForImportantUsage.map { L("status.free", formatBytes($0)) } ?? ""
+    }
+}

@@ -1,0 +1,23 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    container: swift:latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift build
+      - run: swift test
+  core-nonroot:   # runs the permission tests that are skipped as root (M1-AC-02 unreadable folder)
+    runs-on: ubuntu-latest
+    container:
+      image: swift:latest
+      options: --user 1001
+    env:
+      HOME: /tmp/home
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test --scratch-path /tmp/build

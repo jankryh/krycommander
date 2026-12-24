@@ -1,0 +1,125 @@
+# KryCommander
+
+A keyboard-first, two-pane file manager for macOS, inspired by Total Commander.
+
+<p align="center"><img src="docs/images/icon.png" width="160" alt="KryCommander icon"></p>
+
+KryCommander shows two folders side by side and lets you copy, move, rename and organise files without leaving the keyboard. Every operation is shown for review before it runs, nothing is ever deleted permanently (it goes to the Trash), and every change can be undone.
+
+**Requirements:** macOS 14 Sonoma or later, Apple Silicon.
+
+## Install
+
+1. Download `KryCommander-<version>.dmg` from [Releases](../../releases/latest).
+2. Open it and drag **KryCommander** to **Applications**.
+
+The app is signed with a Developer ID and notarized by Apple, so it opens without a Gatekeeper warning.
+
+## Features
+
+- **Two panes, keyboard first.** Tab switches panes, Return opens, Cmd+↑ goes up, typing filters the list. A `..` row and a clickable path bar take you anywhere with the mouse too.
+- **Safe file operations.** Copy, move, clone, rename, new folder and Move to Trash. Each operation is planned first and shown for review, with a conflict policy (stop and ask, skip, keep both, replace older, replace all). Files are never overwritten in place: a replaced file goes to the Trash.
+- **Undo.** Every operation is recorded in a journal. Cmd+Z shows what undo will do and then reverses it, including Trash restores.
+- **Tabs, history and places.** Tabs in each pane, back and forward history, a rail with saved places and recent folders.
+- **Command palette.** Shift+Cmd+P runs any command by name or with a `/slash` command (`/zip`, `/sizes`, `/terminal`, …).
+- **Search.** Recursive filename search (Shift+Cmd+F) and folder sizes (Cmd+L).
+- **ZIP.** Browse a ZIP like a folder, create and extract archives with the tools built into macOS.
+- **Preview and editor.** A preview pane (Option+Cmd+P) for text with syntax highlighting, JSON, images and PDF. A built-in text editor (Cmd+E) for quick fixes.
+- **AI assistant (optional, off by default).** Ask questions about your files and let the AI propose renames or moves. See [AI and privacy](#ai-and-privacy).
+- **Look.** Dark and light mode, an orange accent (blue, green, purple or the system accent in Settings), zoom (Cmd+= / Cmd+-).
+- **English and Czech.** The app follows your macOS language; pick another one in **Settings → Language**.
+
+## Keyboard shortcuts
+
+Every command is in the menu bar with its shortcut, and **Help → Keyboard Shortcuts** lists them in the app. The most used ones:
+
+| Action | Shortcut |
+|---|---|
+| Switch pane | Tab |
+| Open file / enter folder | Return |
+| Parent folder | Cmd+↑ |
+| Mark item and move down | Space |
+| Filter the list | type, or Cmd+F |
+| Copy / move to the other pane | Shift+Cmd+C / Shift+Cmd+M |
+| Rename | Shift+Cmd+R, or click the name of the selected item again |
+| New folder | Shift+Cmd+N |
+| Clone (duplicate) | Cmd+D |
+| Move to Trash | Cmd+Backspace |
+| Undo | Cmd+Z |
+| Quick Look | Cmd+Y |
+| Preview pane / edit file | Option+Cmd+P / Cmd+E |
+| Command palette | Shift+Cmd+P |
+| Search file names | Shift+Cmd+F |
+| Folder sizes | Cmd+L |
+| Create or extract ZIP | Shift+Cmd+A |
+| New tab / close tab | Cmd+T / Cmd+W |
+| Back / forward | Cmd+[ / Cmd+] |
+| Go to folder | Shift+Cmd+G |
+| Show hidden files | Shift+Cmd+. |
+| Sort by name / date / size | Cmd+1 / Cmd+2 / Cmd+3 |
+| Open Terminal here | Option+Cmd+T |
+| Settings | Cmd+, |
+
+KryCommander never takes over system shortcuts (Spotlight, Mission Control, screenshots).
+
+## AI and privacy
+
+The AI assistant is **off by default**. While it is off, KryCommander makes no network requests at all.
+
+To turn it on, open **Settings → AI**, choose a provider (any OpenAI-compatible endpoint or Anthropic), enter the model and your API key, and add the folders the AI may look at.
+
+- The **API key** is stored only in the macOS Keychain (item `KryCommander AI`). It is never written to settings, logs or the journal.
+- The AI can only **read**: list folders, search names and contents, and read files, and only inside the folders you approved. Credential files (SSH keys, `.env` files and similar) are always excluded.
+- The AI cannot change anything directly. It can only **propose** renames or moves. You review the list, untick what you don't want, and KryCommander runs the rest through the same safe file operations, all undoable as one batch.
+- Your prompts and the file contents the AI reads are sent to the provider you chose, under that provider's terms.
+
+## Your data
+
+KryCommander keeps its data in `~/Library/Application Support/KryCommander/`:
+
+| File | What it is |
+|---|---|
+| `workspace.json` | Open folders, tabs, places, appearance settings |
+| `journal.jsonl` | Record of file operations, used for undo (last 1,000 operations) |
+| `usage/` | Local usage log: which commands you use, errors, and AI prompts. Kept for 90 days, never sent anywhere. Turn it off or delete it in **Settings → Usage log**. `/usage` in the palette writes a readable report. |
+
+To remove everything, quit the app, delete that folder, and delete the `KryCommander AI` item in Keychain Access.
+
+## Build from source
+
+You need Xcode 26 or later (for `swift`, `actool` and `codesign`) and [ImageMagick](https://imagemagick.org) for the icon (`brew install imagemagick`).
+
+```bash
+git clone https://github.com/jankryh/krycommander.git
+cd krycommander
+./build.sh                    # builds build/KryCommander.app
+open build/KryCommander.app
+```
+
+`build.sh` signs with your Developer ID if one is in the Keychain, otherwise ad-hoc. `release.sh` additionally builds a notarized DMG and needs a notarytool profile (see the comment at the top of the script).
+
+Run the tests:
+
+```bash
+swift test
+```
+
+The logic lives in `KryCommanderCore`, which uses only Foundation, so the tests also run on Linux (for example in the `swift` Docker image). The AppKit app in `Sources/KryCommander` only renders state and calls Core.
+
+## Project layout
+
+| Path | Contents |
+|---|---|
+| `Sources/KryCommanderCore` | All behaviour: listing, sorting, planning and running operations, journal and undo, ZIP, previews, AI loop |
+| `Sources/KryCommander` | The macOS app (AppKit, a little SwiftUI for settings and dialogs) |
+| `Tests/KryCommanderCoreTests` | Swift Testing suite for Core |
+| `Resources` | Localizations (en, cs) and the app icon sources |
+| `docs/adr` | Architecture decisions |
+
+## Contributing
+
+Bug reports and pull requests are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE) © Jan Kryhut
