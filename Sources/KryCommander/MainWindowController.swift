@@ -103,17 +103,18 @@ import KryCommanderCore
     private(set) var active: PaneViewController
     var other: PaneViewController { active === left ? right : left }
     let split = NSSplitView()
-    private let planner = Planner()
+    let planner = Planner()
     let preview = PreviewPane()
     var previewOn = false
     var editors: [EditorWindowController] = []
     let usage: Usage
     let ai = AIController()
-    private var showHidden = false
+    var showHidden = false
     let store = WorkspaceStore()
     let journal: Journal?
-    private(set) var workspace: WorkspaceState
-
+    var workspace: WorkspaceState
+    /// Set by the app delegate: re-arms the automatic update check when the Settings toggle changes.
+    var onUpdatesChanged: (() -> Void)?
     init() {
         let home = FileManager.default.homeDirectoryForCurrentUser
         let ws = store.load(home: home)
@@ -136,13 +137,16 @@ import KryCommanderCore
         let actions = Self.actionBar(target: self)
         let bar = BoxView(); bar.fill = Theme.headerBg; bar.edges = [.top]; bar.translatesAutoresizingMaskIntoConstraints = false
         bar.addSubview(status); bar.addSubview(freeSpace)
-        for v in [split, actions, bar, railHost] { root.addSubview(v) }
+        let titleBand = TitleBarBand(); titleBand.translatesAutoresizingMaskIntoConstraints = false
+        for v in [titleBand, split, actions, bar, railHost] { root.addSubview(v) }
+        NSLayoutConstraint.activate([titleBand.topAnchor.constraint(equalTo: root.topAnchor), titleBand.heightAnchor.constraint(equalToConstant: 28),
+                                     titleBand.leadingAnchor.constraint(equalTo: root.leadingAnchor), titleBand.trailingAnchor.constraint(equalTo: root.trailingAnchor)])
         railHost.translatesAutoresizingMaskIntoConstraints = false
-        railWidth = railHost.widthAnchor.constraint(equalToConstant: 0)
+        railWidthConstraint = railHost.widthAnchor.constraint(equalToConstant: 0)
         railHost.addSubview(railBox); railBox.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
             railHost.topAnchor.constraint(equalTo: root.topAnchor, constant: 28), railHost.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            railHost.bottomAnchor.constraint(equalTo: actions.topAnchor), railWidth!,
+            railHost.bottomAnchor.constraint(equalTo: actions.topAnchor), railWidthConstraint!,
             railBox.topAnchor.constraint(equalTo: railHost.topAnchor), railBox.bottomAnchor.constraint(equalTo: railHost.bottomAnchor),
             railBox.leadingAnchor.constraint(equalTo: railHost.leadingAnchor), railBox.trailingAnchor.constraint(equalTo: railHost.trailingAnchor),
             split.topAnchor.constraint(equalTo: root.topAnchor, constant: 28), split.leadingAnchor.constraint(equalTo: railHost.trailingAnchor),
@@ -160,6 +164,7 @@ import KryCommanderCore
         w.delegate = self
         for p in [left, right] {
             p.onActivate = { [weak self] in self?.activate($0) }
+            p.host = self
             p.onSwitchPane = { [weak self] in self?.switchPane() }
             p.onCursorChange = { [weak self] in self?.ql.refresh(); self?.syncPreview() }
             p.onUnhandledKey = { [weak self] k in self?.usage.log(.unhandledKey(k)) }
@@ -175,7 +180,7 @@ import KryCommanderCore
         }
         Theme.applyZoom(workspace.zoom); Theme.applyAccent(workspace.accent)
         applyAppearance(); for p in [left, right] { p.applyZoom() }
-        applyRail()
+        applyRail(); installRailControls()
         ops.onStatus = { [weak self] in self?.status.stringValue = $0 }
         ops.journal = journal
         ops.onFinished = { [weak self] in self?.left.reload(); self?.right.reload(); self?.updateFreeSpace() }
@@ -233,15 +238,17 @@ import KryCommanderCore
     @objc func copyToOther() { transfer(.copy) }
     @objc func moveToOther() { transfer(.move) }
     /// Cmd+Shift+C/M: into a browsed ZIP = insert review (M2-AC-28); out of one = extract review; else the normal copy/move review.
-    private func transfer(_ kind: OperationKind) {
-        if let z = other.zip { reviewInsert(active.state.targets.map(\.url), into: z.archive); return }
+    func transfer(_ kind: OperationKind, _ urls: [URL]? = nil) {
+        let urls = urls ?? active.state.targets.map(\.url)
+        if let z = other.zip { reviewInsert(urls, into: z.archive); return }
         if let z = active.zip { reviewExtract(z.archive, members: active.zipMemberTargets(), into: other.state.folder); return }
-        review(kind, active.state.targets.map(\.url), into: other.state.folder)
+        review(kind, urls, into: other.state.folder)
     }
     @objc func paste() { review(.copy, active.pasteboardURLs(), into: active.state.folder) }
     @objc func pasteMove() { review(.move, active.pasteboardURLs(), into: active.state.folder) }
-    @objc func trashTargets() {
-        do { present(try planner.trash(active.state.targets.map(\.url))) } catch { alert(message(for: error)) }
+    @objc func trashTargets() { trash(active.state.targets.map(\.url)) }
+    func trash(_ urls: [URL]) {
+        do { present(try planner.trash(urls)) } catch { alert(message(for: error)) }
     }
 
     private func prompt(_ title: String, initial: String = "", _ done: @escaping (String) -> Void) {
@@ -306,6 +313,9 @@ import KryCommanderCore
                 guard let self else { return }
                 let zoomChanged = s.zoom != self.workspace.zoom
                 self.workspace.mode = s.mode; self.workspace.accent = s.accent; self.workspace.renameInline = s.renameInline
+                if s.updates.autoCheck != self.workspace.updates.autoCheck {
+                    self.workspace.updates.autoCheck = s.updates.autoCheck; self.onUpdatesChanged?()
+                }
                 self.applyAppearance()
                 if zoomChanged { self.setZoom(s.zoom) } else { self.persist() }
             }, close: close)
@@ -358,6 +368,7 @@ import KryCommanderCore
         case "quickLook": quickLook()
         case "newTab": newTab()
         case "closeTab": closeTab()
+        case "reopenTab": reopenTab()
         case "back": goBack()
         case "forward": goForward()
         case "goTo": goToFolder()
@@ -399,6 +410,7 @@ import KryCommanderCore
 
     @objc func newTab() { active.newTab() }
     @objc func closeTab() { active.closeTab() }
+    @objc func reopenTab() { active.reopenTab() }
     @objc func nextTab() { active.cycleTab(1) }
     @objc func prevTab() { active.cycleTab(-1) }
     @objc func goBack() { active.goBack() }
@@ -423,7 +435,7 @@ import KryCommanderCore
 
     // MARK: ZIP (Core: ZipReader, ZipPlanner, ZipExecutor; the app runs the tool and shows the review)
 
-    private func presentZip(_ plan: ZipPlan, replan: ((ConflictPolicy) -> ZipPlan?)? = nil) {
+    func presentZip(_ plan: ZipPlan, replan: ((ConflictPolicy) -> ZipPlan?)? = nil) {
         showSheet { close in
             ZipReviewSheet(plan: plan, replan: replan,
                            confirm: { [weak self] p in close(); self?.ops.run(zip: p) }, cancel: close)
@@ -442,14 +454,18 @@ import KryCommanderCore
     }
 
     /// Cmd+Shift+A: in a browsed ZIP or with a ZIP under the cursor = extract to the other pane; otherwise create a ZIP of the targets in the other pane.
-    @objc func zipAction() {
+    @objc func zipAction() { zip(active.state.targets) }
+    /// Shared by ⇧⌘A and the context menu: same target, the other pane's folder.
+    func zip(_ t: [Entry]) {
         do {
             if let z = active.zip { presentZip(try ZipPlanner().extract(z.archive, members: active.zipMemberTargets(), into: other.state.folder)); return }
-            let t = active.state.targets
             if t.count == 1, t[0].url.pathExtension.lowercased() == "zip" { reviewExtract(t[0].url, members: nil, into: other.state.folder); return }
-            presentZip(try ZipPlanner().create(t.map(\.url), in: other.state.folder))
+            try compress(t)
         } catch { alert(message(for: error)) }
     }
+
+    /// ZIP of `t` in the other pane's folder (⇧⌘A and the context menu share this).
+    func compress(_ t: [Entry]) throws(CoreError) { presentZip(try ZipPlanner().create(t.map(\.url), in: other.state.folder)) }
 
     /// Return on a member: extract it to a temp folder through the planner (unsafe members excluded), then open it.
     func openZipMember(_ archive: URL, _ member: String) {
@@ -470,35 +486,11 @@ import KryCommanderCore
 
     // MARK: search and the Places/Recent rail (Core: FilenameSearch, Places, RecentActivity)
 
-    private let railHost = NSView()
-    private let railBox = BoxView()
-    private var railWidth: NSLayoutConstraint?
-    private var railView: NSHostingView<RailView>?
+    let railHost = NSView()
+    let railBox = BoxView()
+    var railWidthConstraint: NSLayoutConstraint?
+    var railView: NSHostingView<RailView>?
 
-    func refreshRail() {
-        railView?.removeFromSuperview()
-        let v = NSHostingView(rootView: RailView(
-            places: workspace.places, recent: workspace.recent,
-            open: { [weak self] url in self?.active.go(to: url); self?.active.focus() },
-            rename: { [weak self] id, name in self?.workspace.places.rename(id, to: name); self?.refreshRail(); self?.persist() },
-            remove: { [weak self] id in self?.workspace.places.remove(id); self?.refreshRail(); self?.persist() }))
-        v.translatesAutoresizingMaskIntoConstraints = false
-        v.sizingOptions = []   // do not let the List's ideal height override the box: it must scroll, not clip
-        railBox.fill = Theme.headerBg; railBox.edges = [.right]; railBox.addSubview(v)
-        NSLayoutConstraint.activate([v.topAnchor.constraint(equalTo: railBox.topAnchor), v.bottomAnchor.constraint(equalTo: railBox.bottomAnchor),
-                                     v.leadingAnchor.constraint(equalTo: railBox.leadingAnchor), v.trailingAnchor.constraint(equalTo: railBox.trailingAnchor, constant: -1)])
-        railView = v
-    }
-
-    @objc func toggleRail() {
-        workspace.railVisible.toggle()
-        applyRail(); persist()
-    }
-    func applyRail() {
-        if workspace.railVisible { refreshRail() }
-        railWidth?.constant = workspace.railVisible ? 180 : 0
-        railHost.isHidden = !workspace.railVisible
-    }
     @objc func addPlace() {
         workspace.places.add(active.state.folder)
         if workspace.railVisible { refreshRail() }
@@ -602,5 +594,24 @@ import KryCommanderCore
     private func updateFreeSpace() {
         let v = try? active.state.folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
         freeSpace.stringValue = v?.volumeAvailableCapacityForImportantUsage.map { L("status.free", formatBytes($0)) } ?? ""
+    }
+}
+
+/// The content runs under the transparent title bar, so outside the title text a click lands in the content view.
+/// This band over the top 28 pt behaves like a real title bar: drag moves the window, double-click follows
+/// System Settings > Desktop & Dock > "Double-click a window's title bar to" (zoom, minimise or nothing).
+@MainActor final class TitleBarBand: NSView {
+    override var mouseDownCanMoveWindow: Bool { true }
+    override func mouseDown(with event: NSEvent) {
+        guard let w = window else { return }
+        if event.clickCount == 2 {
+            switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") ?? "Maximize" {
+            case "Minimize": w.performMiniaturize(nil)
+            case "None": break
+            default: w.performZoom(nil)
+            }
+        } else {
+            w.performDrag(with: event)
+        }
     }
 }

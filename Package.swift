@@ -1,4 +1,4 @@
-// swift-tools-version: 6.0
+// swift-tools-version: 6.2
 import PackageDescription
 
 var targets: [Target] = [
@@ -11,4 +11,4 @@ targets.append(.executableTarget(name: "KryCommander", dependencies: ["KryComman
                                  path: "Sources/KryCommander"))
 #endif
 
-let package = Package(name: "KryCommander", platforms: [.macOS(.v14)], targets: targets)
+let package = Package(name: "KryCommander", platforms: [.macOS(.v26)], targets: targets)

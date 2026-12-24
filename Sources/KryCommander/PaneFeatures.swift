@@ -39,17 +39,22 @@ extension PaneViewController {
 
     // MARK: zoom — ZoomLevel in Core, Theme.applyZoom in the app
 
+    /// Longest date in the UI language at the current zoom, plus the cell's 6 pt padding on each side and slack.
+    static func dateColumnWidth() -> CGFloat {
+        let sample = DateComponents(calendar: .current, year: 2026, month: 12, day: 24, hour: 23, minute: 59).date ?? Date()
+        return ceil((formatDate(sample) as NSString).size(withAttributes: [.font: Theme.paneFont]).width) + 24
+    }
+
     func applyZoom() {
         func fit(_ s: String) -> CGFloat { ceil((s as NSString).size(withAttributes: [.font: Theme.paneFont]).width) + 12 }
         for c in table.tableColumns {
-            let w: CGFloat
             switch c.identifier.rawValue {
-            case "glyph": w = fit("[/]")
-            case "size": w = Theme.columnWidth(9)
-            case "date": w = Theme.columnWidth(16)
+            case "glyph": let w = fit("[/]"); c.minWidth = w; c.maxWidth = w; c.width = w
+            // Size and Date stay user-resizable: zoom only raises the minimum (a full date always fits).
+            case "size": c.minWidth = fit("0 B"); c.width = max(c.width, c.minWidth)
+            case "date": c.minWidth = Self.dateColumnWidth(); c.width = max(c.width, c.minWidth)
             default: continue
             }
-            c.minWidth = w; c.maxWidth = w; c.width = w
         }
         table.rowHeight = Theme.rowHeight
         table.headerView?.frame.size.height = Theme.rowHeight

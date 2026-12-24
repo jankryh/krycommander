@@ -13,7 +13,7 @@ Please don't attach private files or API keys.
 
 ## Development setup
 
-- macOS 14+ with Xcode 26+ to build and run the app (`./build.sh`).
+- macOS 26+ with Xcode 26+ to build and run the app (`./build.sh`).
 - `swift test` runs the Core test suite. It also runs on Linux, so you can work on Core without a Mac:
   ```bash
   docker run --rm -v "$PWD":/src -w /src swift:latest swift test

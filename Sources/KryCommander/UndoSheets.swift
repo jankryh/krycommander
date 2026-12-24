@@ -46,7 +46,7 @@ struct OperationsListSheet: View {
             Text(L("operations.title")).font(.headline)
             List(records.reversed().prefix(100).map { $0 }, id: \.id) { r in
                 HStack {
-                    Text(Display.date(r.started)).foregroundStyle(.secondary)
+                    Text(formatDate(r.started)).foregroundStyle(.secondary)
                     Text(r.kind.rawValue)
                     if r.batchID != nil { Text(L("operations.batch")).foregroundStyle(.secondary) }
                     Text(r.items.first.map { ($0 as NSString).lastPathComponent } ?? "").lineLimit(1)

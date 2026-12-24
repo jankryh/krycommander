@@ -12,7 +12,7 @@ rm -rf "$OUT"; mkdir -p "$OUT"
 
 xcrun actool "$PWD/Resources/AppIcon.icon" --compile "$OUT" --app-icon AppIcon \
   --enable-on-demand-resources NO --development-region en --target-device mac --platform macosx \
-  --minimum-deployment-target 14.0 --output-partial-info-plist "$OUT/partial.plist" >/dev/null
+  --minimum-deployment-target 26.0 --output-partial-info-plist "$OUT/partial.plist" >/dev/null
 
 SET="$OUT/AppIcon.iconset"; mkdir -p "$SET"
 png() { magick -background none -density 384 "Resources/icon-src/$1.svg" -resize "$2x$2" "$SET/$3"; }

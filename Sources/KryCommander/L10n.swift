@@ -16,7 +16,10 @@ func message(for error: CoreError) -> String {
     return L(error.localizationKey, error.subject ?? "")
 }
 
-func formatBytes(_ n: Int64) -> String { Display.size(n) }
+/// Language the UI strings resolve to ("en" or "cs"); sizes and dates follow it.
+let uiLocale = Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en")
+func formatBytes(_ n: Int64) -> String { Display.size(n, locale: uiLocale) }
+func formatDate(_ d: Date) -> String { Display.date(d, locale: uiLocale) }
 
 /// UI language override. macOS reads the app's `AppleLanguages` default at launch, so a change applies after a relaunch;
 /// "" removes the override and the app follows the system language again.

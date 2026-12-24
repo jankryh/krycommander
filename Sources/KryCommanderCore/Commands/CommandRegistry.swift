@@ -32,7 +32,7 @@ public struct CommandRegistry: Sendable {
         .init("rename", slash: "rename", shortcut: "⇧⌘R"), .init("newFolder", slash: "mkdir", shortcut: "⇧⌘N"),
         .init("clone", slash: "clone", shortcut: "⌘D"), .init("trash", slash: "trash", shortcut: "⌘⌫"),
         .init("refresh", slash: "refresh", shortcut: "⌘R"), .init("hidden", slash: "hidden", shortcut: "⇧⌘."),
-        .init("newTab", slash: "tab", shortcut: "⌘T"), .init("closeTab", slash: "closetab", shortcut: "⌘W"),
+        .init("newTab", slash: "tab", shortcut: "⌘T"), .init("reopenTab", slash: "reopen", shortcut: "⇧⌘T"), .init("closeTab", slash: "closetab", shortcut: "⌘W"),
         .init("back", slash: "back", shortcut: "⌘["), .init("forward", slash: "forward", shortcut: "⌘]"),
         .init("goTo", slash: "goto", shortcut: "⇧⌘G"), .init("search", slash: "search", shortcut: "⇧⌘F"),
         .init("undo", slash: "undo", shortcut: "⌘Z"), .init("operations", slash: "operations"),

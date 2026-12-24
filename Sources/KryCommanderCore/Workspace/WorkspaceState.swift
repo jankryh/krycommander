@@ -17,18 +17,25 @@ public struct TabState: Sendable, Codable, Equatable {
 public struct PaneTabs: Sendable, Codable, Equatable {
     public internal(set) var tabs: [TabState]
     public private(set) var active: Int
+    struct ClosedTab: Sendable, Equatable { let index: Int; let tab: TabState }
+    static let closedLimit = 10
+    /// Reopen stack; not encoded (1.2 keeps it for the session only).
+    private var closed: [ClosedTab] = []
+    private enum CodingKeys: String, CodingKey { case tabs, active }
     public init(folder: URL) { tabs = [TabState(folder: folder)]; active = 0 }
 
     public var current: TabState {
         get { tabs[active] }
         set { tabs[active] = newValue }
     }
-    /// Tab titles: folder name; duplicates get the parent prefixed (`Users/alice`).
+    /// Tab titles: folder name; only different folders sharing a name get the parent prefixed (`tmp/x`, `other/x`).
+    /// Two tabs on the same folder keep the plain name: a prefix would not tell them apart.
     public var labels: [String] {
         func name(_ u: URL) -> String { u.path == "/" ? "/" : u.lastPathComponent }
         let base = tabs.map { name($0.folder) }
         return tabs.indices.map { i in
-            guard base.filter({ $0 == base[i] }).count > 1 else { return base[i] }
+            let clash = Set(tabs.indices.filter { base[$0] == base[i] }.map { tabs[$0].folder.standardizedFileURL.path })
+            guard clash.count > 1 else { return base[i] }
             let f = tabs[i].folder
             return f.path == "/" ? "/" : name(f.deletingLastPathComponent()) + "/" + base[i]
         }
@@ -39,9 +46,38 @@ public struct PaneTabs: Sendable, Codable, Equatable {
         t.filter = ""
         tabs.insert(t, at: active + 1); active += 1
     }
-    @discardableResult public mutating func close() -> Bool {
-        guard tabs.count > 1 else { return false }
-        tabs.remove(at: active); active = min(active, tabs.count - 1); return true
+    /// Closes any tab (the last one is kept). The active tab stays the same tab unless it is the one closed.
+    /// The closed tab and its index go on the reopen stack (session only, newest last, at most 10).
+    @discardableResult public mutating func close(at i: Int) -> Bool {
+        guard tabs.count > 1, tabs.indices.contains(i) else { return false }
+        remember(i)
+        tabs.remove(at: i)
+        if i < active { active -= 1 } else if i == active { active = min(active, tabs.count - 1) }
+        return true
+    }
+    @discardableResult public mutating func close() -> Bool { close(at: active) }
+    /// Closes every tab except `i`, which becomes active. The closest ones are pushed last (reopened first).
+    public mutating func closeOthers(keeping i: Int) {
+        guard tabs.indices.contains(i), tabs.count > 1 else { return }
+        for o in tabs.indices.filter({ $0 != i }).sorted(by: { (abs($0 - i), $0) > (abs($1 - i), $1) }) { remember(o) }
+        tabs = [tabs[i]]; active = 0
+    }
+    /// Copy of tab `i` (folder, history, sort, filter) inserted to its right and activated.
+    public mutating func duplicate(at i: Int) {
+        guard tabs.indices.contains(i) else { return }
+        tabs.insert(tabs[i], at: i + 1); active = i + 1
+    }
+    /// Reopens the most recently closed tab at its old index (clamped) and activates it.
+    @discardableResult public mutating func reopenClosed() -> Bool {
+        guard let c = closed.popLast() else { return false }
+        let at = min(c.index, tabs.count)
+        tabs.insert(c.tab, at: at); active = at
+        return true
+    }
+    public var canReopen: Bool { !closed.isEmpty }
+    private mutating func remember(_ i: Int) {
+        closed.append(ClosedTab(index: i, tab: tabs[i]))
+        if closed.count > Self.closedLimit { closed.removeFirst() }
     }
     public mutating func cycle(_ delta: Int) { active = ((active + delta) % tabs.count + tabs.count) % tabs.count }
     public mutating func select(_ i: Int) { if tabs.indices.contains(i) { active = i } }
@@ -56,6 +92,9 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
     public var zoom = ZoomLevel()
     public var renameInline = true
     public var railVisible = true       // discoverable by default (M2 design r3)
+    public var railWidth: Double = RailLayout.defaultWidth
+    public var railCollapsed: Set<RailSection> = []
+    public var updates = UpdaterState()
     /// False only in files saved before seeding existed: places are then seeded once on restore.
     /// A seeded list the user emptied stays empty.
     public private(set) var placesSeeded = true
@@ -65,7 +104,7 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
         places = .defaults(home: home, volumes: volumes)
     }
 
-    private enum CodingKeys: String, CodingKey { case left, right, places, recent, mode, accent, zoom, renameInline, railVisible, placesSeeded }
+    private enum CodingKeys: String, CodingKey { case left, right, places, recent, mode, accent, zoom, renameInline, railVisible, railWidth, railCollapsed, placesSeeded, updates }
     public init(from d: any Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         left = try c.decode(PaneTabs.self, forKey: .left); right = try c.decode(PaneTabs.self, forKey: .right)
@@ -73,7 +112,10 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
         mode = try c.decode(AppearanceMode.self, forKey: .mode); accent = try c.decode(AccentChoice.self, forKey: .accent)
         zoom = try c.decode(ZoomLevel.self, forKey: .zoom); renameInline = try c.decode(Bool.self, forKey: .renameInline)
         railVisible = try c.decode(Bool.self, forKey: .railVisible)
+        railWidth = RailLayout.clampWidth(try c.decodeIfPresent(Double.self, forKey: .railWidth) ?? RailLayout.defaultWidth)
+        railCollapsed = try c.decodeIfPresent(Set<RailSection>.self, forKey: .railCollapsed) ?? []
         placesSeeded = try c.decodeIfPresent(Bool.self, forKey: .placesSeeded) ?? false
+        updates = try c.decodeIfPresent(UpdaterState.self, forKey: .updates) ?? UpdaterState()
     }
 
     public func encoded() throws -> Data {
@@ -106,5 +148,16 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
             if c.path == "/" { return home }
             c = c.deletingLastPathComponent()
         }
+    }
+}
+
+public enum RailSection: String, Sendable, Codable, CaseIterable { case places, recentFolders, recentFiles }
+
+public enum RailLayout {
+    public static let defaultWidth = 180.0, range = 140.0...400.0
+    /// Width kept inside 140…400 pt; NaN, infinite or negative → the default.
+    public static func clampWidth(_ w: Double) -> Double {
+        guard w.isFinite, w >= 0 else { return defaultWidth }
+        return min(max(w, range.lowerBound), range.upperBound)
     }
 }

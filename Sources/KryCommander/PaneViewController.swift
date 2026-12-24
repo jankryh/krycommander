@@ -4,7 +4,21 @@ import KryCommanderCore
 /// NSTableView that forwards keys to the pane (all decisions are in Core's PaneState).
 final class PaneTableView: NSTableView {
     weak var pane: PaneViewController?
+    /// Faint vertical lines where columns start, full height also below the last row (skip glyph column and last edge).
+    override func drawGrid(inClipRect clipRect: NSRect) {
+        Theme.border.withAlphaComponent(0.6).setFill()
+        for i in 1..<max(1, numberOfColumns - 1) { NSRect(x: rect(ofColumn: i).maxX - 1, y: clipRect.minY, width: 1, height: clipRect.height).fill() }
+    }
     override var acceptsFirstResponder: Bool { true }
+    override func menu(for event: NSEvent) -> NSMenu? {
+        pane?.contextMenu(forRow: row(at: convert(event.locationInWindow, from: nil)))
+    }
+    override func mouseDown(with event: NSEvent) {
+        let row = row(at: convert(event.locationInWindow, from: nil))
+        if pane?.handleMouseDown(event, row: row) == true { return }
+        super.mouseDown(with: event)
+        if row >= 0, pane?.zip == nil, event.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty { pane?.state.click(row: row) }
+    }
     override func keyDown(with event: NSEvent) {
         if pane?.handleKey(event) != true { pane?.reportUnhandled(event); super.keyDown(with: event) }
     }
@@ -48,7 +62,7 @@ final class PaneTableView: NSTableView {
 
     // MARK: tabs and history (all rules in Core: PaneTabs, NavigationHistory)
 
-    private(set) var tabs: PaneTabs
+    var tabs: PaneTabs   // TabBar.swift mutates it via the extension in another file
     var onUnhandledKey: ((String) -> Void)?   // modifier chords nothing handled (usage log)
     var onNavigate: ((URL) -> Void)?       // every folder entered (Recent)
     var onTabsChanged: (() -> Void)?       // persistence
@@ -67,15 +81,16 @@ final class PaneTableView: NSTableView {
     var onZipOpen: ((URL, String) -> Void)?              // archive, member: extract to temp and open
     var onZipDrop: (([URL], URL) -> Void)?               // files dropped onto a browsed ZIP -> insert review
     var onOpenFile: ((URL) -> Void)?                     // Recent files
+    weak var host: MainWindowController?                 // context menus act through the window controller (ContextMenus.swift)
     var loadGeneration = 0
     func syncTableCursorPublic() { syncTableCursor() }
     private let tabBar = BoxView(), tabStack = NSStackView()
     private var tabBarHeight: NSLayoutConstraint?
 
     /// Copy the live sort/filter back into the tab before leaving it.
-    private func syncTab() { tabs.current.sort = state.sort; tabs.current.filter = state.filter }
+    func syncTab() { tabs.current.sort = state.sort; tabs.current.filter = state.filter }
 
-    private func loadTab() {
+    func loadTab() {
         state = PaneState(folder: tabs.current.folder, sort: tabs.current.sort)
         state.filter = tabs.current.filter
         table.reloadData(); reload(); updateTabBar(); onTabsChanged?()
@@ -93,13 +108,12 @@ final class PaneTableView: NSTableView {
         tabBarHeight?.constant = 24          // always visible, also with one tab
         let labels = tabs.labels
         for i in tabs.tabs.indices {
-            let b = NSButton(title: "", target: self, action: #selector(tabClicked(_:)))
-            b.isBordered = false; b.tag = i; b.focusRingType = .none; b.refusesFirstResponder = true
-            let on = i == tabs.active
-            b.attributedTitle = NSAttributedString(string: " \(labels[i]) ", attributes: [
-                .font: on ? Theme.monoBold : Theme.mono, .foregroundColor: on ? Theme.accent : Theme.muted,
-                .underlineStyle: on ? NSUnderlineStyle.thick.rawValue : 0, .underlineColor: Theme.accent])
-            tabStack.addArrangedSubview(b)
+            let v = TabItemView(label: labels[i], active: i == tabs.active, canClose: tabs.tabs.count > 1)
+            v.onSelect = { [weak self] in self?.selectTab(i) }
+            v.onClose = { [weak self] in self?.closeTab(at: i) }
+            v.onCloseOthers = { [weak self] in self?.closeOtherTabs(keeping: i) }
+            v.onDuplicate = { [weak self] in self?.duplicateTab(at: i) }
+            tabStack.addArrangedSubview(v)
         }
         let plus = NSButton(title: "", target: self, action: #selector(plusClicked))
         plus.isBordered = false; plus.focusRingType = .none; plus.refusesFirstResponder = true
@@ -107,26 +121,36 @@ final class PaneTableView: NSTableView {
         tabStack.addArrangedSubview(plus)
     }
     @objc private func plusClicked() { newTab(); focus() }
-    @objc private func tabClicked(_ b: NSButton) { syncTab(); tabs.select(b.tag); loadTab(); focus() }
+    private func selectTab(_ i: Int) { syncTab(); tabs.select(i); loadTab(); focus() }
+
+    /// Keep every column inside the pane: Name gives back whatever the others take (saved widths can exceed the pane).
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        guard let name = table.tableColumn(withIdentifier: .init("name")), let clip = table.enclosingScrollView?.contentView else { return }
+        let others = table.tableColumns.filter { $0 !== name }.reduce(0) { $0 + $1.width }
+        let w = max(name.minWidth, clip.bounds.width - others)
+        if abs(name.width - w) > 0.5 { name.width = w }
+    }
 
     override func loadView() {
         // Fixed columns are measured from the mono font (+12 pt cell padding); only Name flexes.
         func fit(_ s: String) -> CGFloat { ceil((s as NSString).size(withAttributes: [.font: Theme.mono]).width) + 12 }
-        for (id, key, w, mn) in [("glyph", "", fit("[/]"), fit("[/]")), ("name", "col.name", 260.0, 120.0),
-                                 ("size", "col.size", Theme.columnWidth(9), Theme.columnWidth(9)), ("date", "col.date", Theme.columnWidth(16), Theme.columnWidth(16))] {
+        let dateW = Self.dateColumnWidth()   // cs "24.12.2026 23:59"
+        for (id, key, w, mn) in [("glyph", "", fit("[/]"), fit("[/]")), ("name", "col.name", 260.0, 80.0),
+                                 ("size", "col.size", Theme.columnWidth(9), fit("0 B")), ("date", "col.date", dateW, dateW)] {   // date never narrower than a full date: no truncated years
             let c = NSTableColumn(identifier: .init(id)); c.width = w; c.minWidth = mn
-            if id != "name" { c.maxWidth = w }
             let h = ThemedHeaderCell(); h.set(title: key.isEmpty ? "" : L(key), right: id == "size" || id == "date")
             c.headerCell = h
-            c.resizingMask = id == "name" ? [.autoresizingMask, .userResizingMask] : []
+            c.resizingMask = id == "glyph" ? [] : [.autoresizingMask, .userResizingMask]
             table.addTableColumn(c)
         }
-        table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle   // Name absorbs the width
+        table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle   // Name absorbs window resizes and gives way when another column is dragged wider
+        table.autosaveName = isLeft ? "pane.left.columns" : "pane.right.columns"; table.autosaveTableColumns = true   // user widths survive restarts
         table.pane = self
         table.dataSource = self; table.delegate = self
         table.allowsMultipleSelection = false      // selection lives in PaneState (marks), not in the table
         table.usesAlternatingRowBackgroundColors = false; table.style = .plain   // ThemedRowView draws the stripes, none below the last row
-        table.backgroundColor = Theme.paneBg; table.gridStyleMask = []; table.rowHeight = Theme.rowHeight
+        table.backgroundColor = Theme.paneBg; table.gridStyleMask = [.solidVerticalGridLineMask]   // turns on drawGrid; our override draws the lines; table.rowHeight = Theme.rowHeight
         table.intercellSpacing = NSSize(width: 0, height: 0); table.focusRingType = .none
         table.headerView?.frame.size.height = Theme.rowHeight
         table.registerForDraggedTypes([.fileURL])
@@ -300,9 +324,10 @@ final class PaneTableView: NSTableView {
             let s = NSMutableAttributedString(string: "[", attributes: [.font: Theme.paneFont, .foregroundColor: Theme.muted])
             s.append(NSAttributedString(string: String(inner), attributes: [.font: Theme.paneFont, .foregroundColor: e.kind == .file ? Theme.secondary : Theme.accent]))
             s.append(NSAttributedString(string: "]", attributes: [.font: Theme.paneFont, .foregroundColor: Theme.muted]))
+            if !isUp { s.append(TagStore.dots(for: e.url, font: Theme.paneFont)) }
             text.attributedStringValue = s
         case "date":
-            text.stringValue = isUp ? "" : Display.date(e.modified); text.alignment = .right; text.textColor = Theme.secondary
+            text.stringValue = isUp ? "" : formatDate(e.modified); text.alignment = .right; text.textColor = Theme.secondary
         case "size":
             text.stringValue = isUp ? "" : sizeText(e); text.alignment = .right; text.textColor = Theme.secondary
         default:
@@ -312,6 +337,7 @@ final class PaneTableView: NSTableView {
                 let target = (try? FileManager.default.destinationOfSymbolicLink(atPath: e.url.path)) ?? "?"
                 s.append(NSAttributedString(string: " → " + target, attributes: [.font: Theme.paneFont, .foregroundColor: Theme.muted]))
             }
+            if !isUp { s.append(TagStore.dots(for: e.url, font: Theme.paneFont)) }
             text.attributedStringValue = s
             text.lineBreakMode = .byTruncatingMiddle   // attributed value resets it; keep long names on one line
             text.toolTip = e.name
@@ -324,6 +350,13 @@ final class PaneTableView: NSTableView {
         let r = table.selectedRow
         if r >= 0, r < state.visible.count, state.cursor != r { state.focus(state.visible[r].name); onCursorChange?() }
     }
+    // The table draws the column lines, so redraw them while a column is dragged wider or narrower.
+    func tableViewColumnDidResize(_ notification: Notification) {
+        table.needsDisplay = true
+        // Another column was dragged: let Name absorb it so the table stays inside the pane.
+        if (notification.userInfo?["NSTableColumn"] as? NSTableColumn)?.identifier.rawValue != "name" { view.needsLayout = true }
+    }
+
     func tableView(_ tableView: NSTableView, didClick tableColumn: NSTableColumn) {
         if let k = SortKey(rawValue: tableColumn.identifier.rawValue) { sort(k) }
     }
@@ -383,6 +416,11 @@ final class PaneTableView: NSTableView {
             if !sizing.isEmpty { cancelSizes(); return true }
             if !state.filter.isEmpty { state.filter = "" } else { state.deselectAll() }
         default:
+            // Empty filter: + / - open the pattern field, * inverts (a filter that starts with those is typed via ⌘F).
+            if state.filter.isEmpty, mods.isEmpty || shift, let ch = event.characters, ch == "+" || ch == "-" || ch == "*" {
+                if ch != "*" { selectByPattern(select: ch == "+"); return true }
+                state.invertMarks(); break
+            }
             guard mods.isEmpty || shift, let c = event.characters, c.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) && !(0xF700...0xF8FF).contains($0.value) }),
                   !c.isEmpty, event.keyCode != 49 || !state.filter.isEmpty else { return false }
             state.filter += c
@@ -397,7 +435,7 @@ final class PaneTableView: NSTableView {
         let menu = Launchers.openWithMenu(for: url, target: self, action: #selector(openWithPicked(_:)))
         menu.popUp(positioning: nil, at: NSPoint(x: 20, y: table.rect(ofRow: c).maxY), in: table)
     }
-    @objc private func openWithPicked(_ item: NSMenuItem) {
+    @objc func openWithPicked(_ item: NSMenuItem) {
         if let a = item.representedObject as? [URL], a.count == 2 { Launchers.open(a[0], with: a[1]) }
     }
 
@@ -449,9 +487,9 @@ final class PaneTableView: NSTableView {
         let pb = NSPasteboard.general; pb.clearContents()
         pb.writeObjects(state.targets.map { $0.url as NSURL })
     }
-    func copyPathToPasteboard() {
+    func copyPathToPasteboard(_ urls: [URL]? = nil) {
         let pb = NSPasteboard.general; pb.clearContents()
-        pb.setString(state.targets.map(\.url.path).joined(separator: "\n"), forType: .string)
+        pb.setString((urls ?? state.targets.map(\.url)).map(\.path).joined(separator: "\n"), forType: .string)
     }
     func pasteboardURLs() -> [URL] {
         NSPasteboard.general.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []

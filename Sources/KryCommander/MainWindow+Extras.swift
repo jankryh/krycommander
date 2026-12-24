@@ -54,7 +54,7 @@ extension MainWindowController {
     }
     static let commandIDs: [String: String] = [
         "copyToOther": "copy", "moveToOther": "move", "rename": "rename", "newFolder": "newFolder", "clone": "clone",
-        "trashTargets": "trash", "refresh": "refresh", "toggleHidden": "hidden", "newTab": "newTab", "closeTab": "closeTab",
+        "trashTargets": "trash", "refresh": "refresh", "toggleHidden": "hidden", "newTab": "newTab", "closeTab": "closeTab", "reopenTab": "reopenTab",
         "goBack": "back", "goForward": "forward", "goToFolder": "goTo", "search": "search", "undoLast": "undo",
         "showOperations": "operations", "folderSizes": "sizes", "zoomIn": "zoomIn", "zoomOut": "zoomOut", "zoomReset": "zoomReset",
         "toggleRail": "toggleRail", "addPlace": "addPlace", "zipAction": "zip", "goHome": "home", "quickLook": "quickLook",
