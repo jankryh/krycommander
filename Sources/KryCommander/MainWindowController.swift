@@ -113,7 +113,8 @@ import KryCommanderCore
     let store = WorkspaceStore()
     let journal: Journal?
     var workspace: WorkspaceState
-
+    /// Set by the app delegate: re-arms the automatic update check when the Settings toggle changes.
+    var onUpdatesChanged: (() -> Void)?
     init() {
         let home = FileManager.default.homeDirectoryForCurrentUser
         let ws = store.load(home: home)
@@ -312,6 +313,9 @@ import KryCommanderCore
                 guard let self else { return }
                 let zoomChanged = s.zoom != self.workspace.zoom
                 self.workspace.mode = s.mode; self.workspace.accent = s.accent; self.workspace.renameInline = s.renameInline
+                if s.updates.autoCheck != self.workspace.updates.autoCheck {
+                    self.workspace.updates.autoCheck = s.updates.autoCheck; self.onUpdatesChanged?()
+                }
                 self.applyAppearance()
                 if zoomChanged { self.setZoom(s.zoom) } else { self.persist() }
             }, close: close)

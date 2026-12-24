@@ -10,14 +10,19 @@ import AppKit
         wc = MainWindowController()
         NSApp.mainMenu = buildMenu()
         wc.showWindow(nil)
+        updater = Updater(wc)
+        wc.onUpdatesChanged = { [weak self] in self?.updater?.schedule() }
+        updater?.start()
         NSApp.activate()
     }
+    var updater: Updater?
+    @objc func checkForUpdates() { Task { await updater?.check(manual: true) } }
     func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
 
     private func item(_ title: String, _ sel: Selector, _ key: String = "", _ mods: NSEvent.ModifierFlags = [.command]) -> NSMenuItem {
         let i = NSMenuItem(title: L(title), action: sel, keyEquivalent: key)
         i.keyEquivalentModifierMask = key.isEmpty ? [] : mods
-        i.target = sel == #selector(AppDelegate.about) || sel == #selector(AppDelegate.shortcuts) ? self : wc
+        i.target = sel == #selector(AppDelegate.about) || sel == #selector(AppDelegate.shortcuts) || sel == #selector(AppDelegate.checkForUpdates) ? self : wc
         return i
     }
 
@@ -30,7 +35,7 @@ import AppKit
         }
         let quit = NSMenuItem(title: L("menu.quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quit.target = NSApp
-        add(nil, [item("menu.about", #selector(about)), .separator(),
+        add(nil, [item("menu.about", #selector(about)), item("menu.checkUpdates", #selector(checkForUpdates)), .separator(),
                   item("menu.settings", #selector(MainWindowController.showSettings), ","), .separator(), quit])
         let back = "\u{8}"          // Backspace key equivalent
         let up = String(UnicodeScalar(NSUpArrowFunctionKey)!), down = String(UnicodeScalar(NSDownArrowFunctionKey)!)
