@@ -112,7 +112,7 @@ import KryCommanderCore
     private var showHidden = false
     let store = WorkspaceStore()
     let journal: Journal?
-    private(set) var workspace: WorkspaceState
+    var workspace: WorkspaceState
 
     init() {
         let home = FileManager.default.homeDirectoryForCurrentUser
@@ -138,11 +138,11 @@ import KryCommanderCore
         bar.addSubview(status); bar.addSubview(freeSpace)
         for v in [split, actions, bar, railHost] { root.addSubview(v) }
         railHost.translatesAutoresizingMaskIntoConstraints = false
-        railWidth = railHost.widthAnchor.constraint(equalToConstant: 0)
+        railWidthConstraint = railHost.widthAnchor.constraint(equalToConstant: 0)
         railHost.addSubview(railBox); railBox.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
             railHost.topAnchor.constraint(equalTo: root.topAnchor, constant: 28), railHost.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            railHost.bottomAnchor.constraint(equalTo: actions.topAnchor), railWidth!,
+            railHost.bottomAnchor.constraint(equalTo: actions.topAnchor), railWidthConstraint!,
             railBox.topAnchor.constraint(equalTo: railHost.topAnchor), railBox.bottomAnchor.constraint(equalTo: railHost.bottomAnchor),
             railBox.leadingAnchor.constraint(equalTo: railHost.leadingAnchor), railBox.trailingAnchor.constraint(equalTo: railHost.trailingAnchor),
             split.topAnchor.constraint(equalTo: root.topAnchor, constant: 28), split.leadingAnchor.constraint(equalTo: railHost.trailingAnchor),
@@ -175,7 +175,7 @@ import KryCommanderCore
         }
         Theme.applyZoom(workspace.zoom); Theme.applyAccent(workspace.accent)
         applyAppearance(); for p in [left, right] { p.applyZoom() }
-        applyRail()
+        applyRail(); installRailControls()
         ops.onStatus = { [weak self] in self?.status.stringValue = $0 }
         ops.journal = journal
         ops.onFinished = { [weak self] in self?.left.reload(); self?.right.reload(); self?.updateFreeSpace() }
@@ -472,35 +472,11 @@ import KryCommanderCore
 
     // MARK: search and the Places/Recent rail (Core: FilenameSearch, Places, RecentActivity)
 
-    private let railHost = NSView()
-    private let railBox = BoxView()
-    private var railWidth: NSLayoutConstraint?
-    private var railView: NSHostingView<RailView>?
+    let railHost = NSView()
+    let railBox = BoxView()
+    var railWidthConstraint: NSLayoutConstraint?
+    var railView: NSHostingView<RailView>?
 
-    func refreshRail() {
-        railView?.removeFromSuperview()
-        let v = NSHostingView(rootView: RailView(
-            places: workspace.places, recent: workspace.recent,
-            open: { [weak self] url in self?.active.go(to: url); self?.active.focus() },
-            rename: { [weak self] id, name in self?.workspace.places.rename(id, to: name); self?.refreshRail(); self?.persist() },
-            remove: { [weak self] id in self?.workspace.places.remove(id); self?.refreshRail(); self?.persist() }))
-        v.translatesAutoresizingMaskIntoConstraints = false
-        v.sizingOptions = []   // do not let the List's ideal height override the box: it must scroll, not clip
-        railBox.fill = Theme.headerBg; railBox.edges = [.right]; railBox.addSubview(v)
-        NSLayoutConstraint.activate([v.topAnchor.constraint(equalTo: railBox.topAnchor), v.bottomAnchor.constraint(equalTo: railBox.bottomAnchor),
-                                     v.leadingAnchor.constraint(equalTo: railBox.leadingAnchor), v.trailingAnchor.constraint(equalTo: railBox.trailingAnchor, constant: -1)])
-        railView = v
-    }
-
-    @objc func toggleRail() {
-        workspace.railVisible.toggle()
-        applyRail(); persist()
-    }
-    func applyRail() {
-        if workspace.railVisible { refreshRail() }
-        railWidth?.constant = workspace.railVisible ? 180 : 0
-        railHost.isHidden = !workspace.railVisible
-    }
     @objc func addPlace() {
         workspace.places.add(active.state.folder)
         if workspace.railVisible { refreshRail() }

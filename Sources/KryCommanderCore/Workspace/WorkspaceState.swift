@@ -90,6 +90,8 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
     public var zoom = ZoomLevel()
     public var renameInline = true
     public var railVisible = true       // discoverable by default (M2 design r3)
+    public var railWidth: Double = RailLayout.defaultWidth
+    public var railCollapsed: Set<RailSection> = []
     /// False only in files saved before seeding existed: places are then seeded once on restore.
     /// A seeded list the user emptied stays empty.
     public private(set) var placesSeeded = true
@@ -99,7 +101,7 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
         places = .defaults(home: home, volumes: volumes)
     }
 
-    private enum CodingKeys: String, CodingKey { case left, right, places, recent, mode, accent, zoom, renameInline, railVisible, placesSeeded }
+    private enum CodingKeys: String, CodingKey { case left, right, places, recent, mode, accent, zoom, renameInline, railVisible, railWidth, railCollapsed, placesSeeded }
     public init(from d: any Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         left = try c.decode(PaneTabs.self, forKey: .left); right = try c.decode(PaneTabs.self, forKey: .right)
@@ -107,6 +109,8 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
         mode = try c.decode(AppearanceMode.self, forKey: .mode); accent = try c.decode(AccentChoice.self, forKey: .accent)
         zoom = try c.decode(ZoomLevel.self, forKey: .zoom); renameInline = try c.decode(Bool.self, forKey: .renameInline)
         railVisible = try c.decode(Bool.self, forKey: .railVisible)
+        railWidth = RailLayout.clampWidth(try c.decodeIfPresent(Double.self, forKey: .railWidth) ?? RailLayout.defaultWidth)
+        railCollapsed = try c.decodeIfPresent(Set<RailSection>.self, forKey: .railCollapsed) ?? []
         placesSeeded = try c.decodeIfPresent(Bool.self, forKey: .placesSeeded) ?? false
     }
 
@@ -140,5 +144,16 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
             if c.path == "/" { return home }
             c = c.deletingLastPathComponent()
         }
+    }
+}
+
+public enum RailSection: String, Sendable, Codable, CaseIterable { case places, recentFolders, recentFiles }
+
+public enum RailLayout {
+    public static let defaultWidth = 180.0, range = 140.0...400.0
+    /// Width kept inside 140…400 pt; NaN, infinite or negative → the default.
+    public static func clampWidth(_ w: Double) -> Double {
+        guard w.isFinite, w >= 0 else { return defaultWidth }
+        return min(max(w, range.lowerBound), range.upperBound)
     }
 }

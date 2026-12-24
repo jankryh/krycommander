@@ -362,3 +362,4 @@
 "tab.closeOthers" = "Zavřít ostatní záložky";
 "tab.duplicate" = "Duplikovat záložku";
 "tab.closeHelp" = "Zavřít záložku";
+"rail.toggle" = "Zobrazit nebo skrýt boční panel";

@@ -362,3 +362,4 @@
 "tab.closeOthers" = "Close Other Tabs";
 "tab.duplicate" = "Duplicate Tab";
 "tab.closeHelp" = "Close tab";
+"rail.toggle" = "Show or hide the side rail";

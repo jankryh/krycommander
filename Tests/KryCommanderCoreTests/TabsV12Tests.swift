@@ -60,3 +60,29 @@ import Foundation
         #expect(Set(CommandRegistry.all.map(\.id)).count == CommandRegistry.all.count)
     }
 }
+
+@Suite struct RailV12Tests {
+    @Test("V12-AC-03 clampWidth: 140…400, NaN/negative → 180")
+    func clamp() {
+        #expect(RailLayout.clampWidth(100) == 140 && RailLayout.clampWidth(500) == 400 && RailLayout.clampWidth(250) == 250)
+        #expect(RailLayout.clampWidth(.nan) == 180 && RailLayout.clampWidth(-5) == 180 && RailLayout.clampWidth(.infinity) == 180)
+        #expect(RailLayout.clampWidth(140) == 140 && RailLayout.clampWidth(400) == 400)
+    }
+
+    @Test("V12-AC-02 railWidth and railCollapsed round-trip; a 1.1 file decodes with the defaults")
+    func persist() throws {
+        let home = URL(fileURLWithPath: "/h")
+        var s = WorkspaceState(home: home, volumes: [])
+        #expect(s.railWidth == 180 && s.railCollapsed.isEmpty)
+        s.railWidth = 260; s.railCollapsed = [.recentFiles, .places]
+        let back = try JSONDecoder().decode(WorkspaceState.self, from: s.encoded())
+        #expect(back.railWidth == 260 && back.railCollapsed == [.recentFiles, .places] && back == s)
+        // a file saved by 1.1: no such keys
+        var obj = try JSONSerialization.jsonObject(with: s.encoded()) as! [String: Any]
+        obj["railWidth"] = nil; obj["railCollapsed"] = nil
+        let old = try JSONDecoder().decode(WorkspaceState.self, from: JSONSerialization.data(withJSONObject: obj))
+        #expect(old.railWidth == 180 && old.railCollapsed.isEmpty)
+        obj["railWidth"] = 9999.0
+        #expect(try JSONDecoder().decode(WorkspaceState.self, from: JSONSerialization.data(withJSONObject: obj)).railWidth == 400)
+    }
+}
