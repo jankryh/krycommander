@@ -22,6 +22,21 @@ extension Job {
         }
     }
 
+    /// An approved AI proposal: its steps run one after another inside one queue job, so they never overlap a user's copy (ADR 0007).
+    /// `report` receives the step-by-step result for the window.
+    public static func proposal(_ steps: [ProposalStep], runner: BatchRunner, title: String,
+                                report: @escaping @Sendable (BatchReport) -> Void) -> Job {
+        Job(title: title) { gate, progress in
+            gate.waitIfPaused()
+            progress(OperationProgress(totalItems: steps.count, totalBytes: 0, started: Date()))
+            let r = await runner.run(steps)
+            report(r)
+            // The window shows the per-step report itself, so the outcome carries no error (no second alert).
+            let failed = r.precheck != nil || r.steps.contains { if case .failed = $0.status { return true }; return false }
+            return Outcome(planID: r.batchID, status: failed ? .failed : r.completed ? .completed : .cancelled)
+        }
+    }
+
     /// ZIP / archive plan through `ZipExecutor`.
     public static func zip(_ plan: ZipPlan, title: String, run: @escaping ZipRunner, trash: any Trash, journal: Journal?) -> Job {
         Job(title: title) { gate, progress in

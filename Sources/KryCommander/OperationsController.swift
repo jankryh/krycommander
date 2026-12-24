@@ -37,6 +37,10 @@ import KryCommanderCore
         Task { [weak self] in self?.report(await exec.run(plan) { _ in }, title: "") }
     }
 
+    func run(proposal steps: [ProposalStep], runner: BatchRunner, report: @escaping @Sendable (BatchReport) -> Void) {
+        queue.enqueueLater(.proposal(steps, runner: runner, title: L("job.proposal", steps.count), report: report))
+    }
+
     func run(zip plan: ZipPlan) {
         queue.enqueueLater(.zip(plan, title: title(plan.operation), run: ArchiveTool.run, trash: WorkspaceTrash(), journal: journal))
     }

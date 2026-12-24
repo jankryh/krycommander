@@ -423,6 +423,7 @@
 "job.newFolder" = "New folder";
 "job.newFolder.one" = "New folder %@";
 "job.undo" = "Undo (%d)";
+"job.proposal" = "AI proposal (%d steps)";
 "jobs.title" = "Operations";
 "jobs.clear" = "Clear finished";
 "jobs.empty" = "No operations in this session.";

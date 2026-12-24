@@ -329,3 +329,26 @@ final class CancelMidFileCopier: FileCopier, @unchecked Sendable {
         #expect(!rec.effects.contains { if case .created(let u, _) = $0 { u.lastPathComponent == "f1" } else { false } })
     }
 }
+
+@Suite struct ProposalJobTests {
+    @Test("V13 carry-over: an AI proposal is one queue job; it runs after a held copy job, never beside it")
+    func proposalWaitsInQueue() async throws {
+        let t = try TempDir.make(["root/a.txt": .file("A"), "root/b.txt": .file("B")])
+        let root = t.path("root").resolvingSymlinksInPath()
+        let src = root.appendingPathComponent("a.txt")
+        let step = ProposalStep(id: 0, kind: .rename, ref: nil, source: src, sourceMark: try FileMark.of(src),
+                                folder: nil, name: "a2.txt", plannedPath: nil)
+        let log = Log(), hold = Latch(), started = Latch()
+        let runner = BatchRunner(roots: [root], trash: FolderTrash(root: t.url), journal: nil)
+        let q = JobQueue()
+        await q.enqueue(okJob("copy", log: log, hold: hold, started: started))
+        await started.wait()
+        let id = await q.enqueue(.proposal([step], runner: runner, title: "ai") { _ in Task { await log.add("proposal report") } })
+        #expect(t.exists("root/a.txt") && !t.exists("root/a2.txt"))   // still queued behind the copy
+        #expect(await q.current().first { $0.id == id }?.state == .queued)
+        await hold.release()
+        await q.waitUntilIdle()
+        #expect(t.exists("root/a2.txt") && !t.exists("root/a.txt"))
+        #expect(await q.current().first { $0.id == id }?.state == .completed)
+    }
+}

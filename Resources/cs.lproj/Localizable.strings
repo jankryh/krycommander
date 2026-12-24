@@ -423,6 +423,7 @@
 "job.newFolder" = "Nová složka";
 "job.newFolder.one" = "Nová složka %@";
 "job.undo" = "Vrátit zpět (%d)";
+"job.proposal" = "Návrh od AI (%d kroků)";
 "jobs.title" = "Operace";
 "jobs.clear" = "Vyčistit hotové";
 "jobs.empty" = "V této relaci nejsou žádné operace.";
