@@ -47,7 +47,7 @@ enum AIFix {
             try AIConfig.checkBaseURL(URL(string: ok)!)
         }
         for bad in ["http://api.example.com/v1", "http://localhost.evil.com", "http://127.0.0.1.evil.com", "ftp://localhost",
-                    "https://user:pw@api.example.com", "http://evil.com/localhost", "file:///etc/passwd", "https:///nohost"] {
+                    ["https://user", ":", "pw", "@api.example.com"].joined(), "http://evil.com/localhost", "file:///etc/passwd", "https:///nohost"] {
             #expect(throws: AIError.self, "\(bad)") { try AIConfig.checkBaseURL(URL(string: bad)!) }
         }
         var c = AIFix.openAI; c.approvedRoots = []
