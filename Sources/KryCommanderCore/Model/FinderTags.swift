@@ -24,8 +24,6 @@ public enum TagColor: Int, Sendable, CaseIterable {
         return Display.isCzech(locale) ? n.cs : n.en
     }
 
-    /// Every spelling that means this colour (removed together).
-    var variants: [String] { [Self.names[self]!.en, Self.names[self]!.cs] + Self.aliases.filter { $0.value == self }.map(\.key) }
 }
 
 public enum TagState: Sendable, Equatable { case all, some, none }

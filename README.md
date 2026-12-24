@@ -27,7 +27,8 @@ The app is signed with a Developer ID and notarized by Apple, so it opens withou
 - **Two panes, keyboard first.** Tab switches panes, Return opens, Cmd+↑ goes up, typing filters the list. A `..` row and a clickable path bar take you anywhere with the mouse too.
 - **Safe file operations.** Copy, move, clone, rename, new folder and Move to Trash. Each operation is planned first and shown for review, with a conflict policy (stop and ask, skip, keep both, replace older, replace all). Files are never overwritten in place: a replaced file goes to the Trash.
 - **Undo.** Every operation is recorded in a journal. Cmd+Z shows what undo will do and then reverses it, including Trash restores.
-- **Tabs, history and places.** Tabs in each pane, back and forward history, a rail with saved places and recent folders.
+- **Tabs, history and places.** Tabs in each pane (close with ×, middle-click or the tab menu; Shift+Cmd+T reopens one), back and forward history, a resizable side rail with saved places and recent folders.
+- **Mouse and patterns.** Total Commander style marking (Cmd+click, Shift+click), select or deselect by pattern such as `*.jpg;*.png`, right-click menus for items and empty space, Finder tag dots and a Tags menu. Sizes and dates follow the UI language.
 - **Command palette.** Shift+Cmd+P runs any command by name or with a `/slash` command (`/zip`, `/sizes`, `/terminal`, …).
 - **Search.** Recursive filename search (Shift+Cmd+F) and folder sizes (Cmd+L).
 - **ZIP.** Browse a ZIP like a folder, create and extract archives with the tools built into macOS.
@@ -46,6 +47,7 @@ Every command is in the menu bar with its shortcut, and **Help → Keyboard Shor
 | Open file / enter folder | Return |
 | Parent folder | Cmd+↑ |
 | Mark item and move down | Space |
+| Mark with the mouse | Cmd+click toggles, Shift+click marks a range |
 | Filter the list | type, or Cmd+F |
 | Copy / move to the other pane | Shift+Cmd+C / Shift+Cmd+M |
 | Rename | Shift+Cmd+R, or click the name of the selected item again |
@@ -59,7 +61,8 @@ Every command is in the menu bar with its shortcut, and **Help → Keyboard Shor
 | Search file names | Shift+Cmd+F |
 | Folder sizes | Cmd+L |
 | Create or extract ZIP | Shift+Cmd+A |
-| New tab / close tab | Cmd+T / Cmd+W |
+| New tab / close tab / reopen closed tab | Cmd+T / Cmd+W / Shift+Cmd+T |
+| Select / deselect files by pattern, invert | + / - / * (with an empty filter) |
 | Back / forward | Cmd+[ / Cmd+] |
 | Go to folder | Shift+Cmd+G |
 | Show hidden files | Shift+Cmd+. |
