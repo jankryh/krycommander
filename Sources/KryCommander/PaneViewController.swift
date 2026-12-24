@@ -4,6 +4,11 @@ import KryCommanderCore
 /// NSTableView that forwards keys to the pane (all decisions are in Core's PaneState).
 final class PaneTableView: NSTableView {
     weak var pane: PaneViewController?
+    /// Faint vertical lines where columns start, full height also below the last row (skip glyph column and last edge).
+    override func drawGrid(inClipRect clipRect: NSRect) {
+        Theme.border.withAlphaComponent(0.6).setFill()
+        for i in 1..<max(1, numberOfColumns - 1) { NSRect(x: rect(ofColumn: i).maxX - 1, y: clipRect.minY, width: 1, height: clipRect.height).fill() }
+    }
     override var acceptsFirstResponder: Bool { true }
     override func menu(for event: NSEvent) -> NSMenu? {
         pane?.contextMenu(forRow: row(at: convert(event.locationInWindow, from: nil)))
@@ -118,26 +123,34 @@ final class PaneTableView: NSTableView {
     @objc private func plusClicked() { newTab(); focus() }
     private func selectTab(_ i: Int) { syncTab(); tabs.select(i); loadTab(); focus() }
 
+    /// Keep every column inside the pane: Name gives back whatever the others take (saved widths can exceed the pane).
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        guard let name = table.tableColumn(withIdentifier: .init("name")), let clip = table.enclosingScrollView?.contentView else { return }
+        let others = table.tableColumns.filter { $0 !== name }.reduce(0) { $0 + $1.width }
+        let w = max(name.minWidth, clip.bounds.width - others)
+        if abs(name.width - w) > 0.5 { name.width = w }
+    }
+
     override func loadView() {
         // Fixed columns are measured from the mono font (+12 pt cell padding); only Name flexes.
         func fit(_ s: String) -> CGFloat { ceil((s as NSString).size(withAttributes: [.font: Theme.mono]).width) + 12 }
-        // Longest sample in the active locale (2-digit day, month and hour; cs "31. 12. 2026 23:59").
-        let dateW = Theme.columnWidth(formatDate(Date(timeIntervalSince1970: 1_798_000_000)).count)
-        for (id, key, w, mn) in [("glyph", "", fit("[/]"), fit("[/]")), ("name", "col.name", 260.0, 120.0),
-                                 ("size", "col.size", Theme.columnWidth(9), Theme.columnWidth(9)), ("date", "col.date", dateW, dateW)] {
+        let dateW = Self.dateColumnWidth()   // cs "24. 12. 2026 23:59" is longer than en
+        for (id, key, w, mn) in [("glyph", "", fit("[/]"), fit("[/]")), ("name", "col.name", 260.0, 80.0),
+                                 ("size", "col.size", Theme.columnWidth(9), fit("0 B")), ("date", "col.date", dateW, dateW)] {   // date never narrower than a full date: no truncated years
             let c = NSTableColumn(identifier: .init(id)); c.width = w; c.minWidth = mn
-            if id != "name" { c.maxWidth = w }
             let h = ThemedHeaderCell(); h.set(title: key.isEmpty ? "" : L(key), right: id == "size" || id == "date")
             c.headerCell = h
-            c.resizingMask = id == "name" ? [.autoresizingMask, .userResizingMask] : []
+            c.resizingMask = id == "glyph" ? [] : [.autoresizingMask, .userResizingMask]
             table.addTableColumn(c)
         }
-        table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle   // Name absorbs the width
+        table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle   // Name absorbs window resizes and gives way when another column is dragged wider
+        table.autosaveName = isLeft ? "pane.left.columns" : "pane.right.columns"; table.autosaveTableColumns = true   // user widths survive restarts
         table.pane = self
         table.dataSource = self; table.delegate = self
         table.allowsMultipleSelection = false      // selection lives in PaneState (marks), not in the table
         table.usesAlternatingRowBackgroundColors = false; table.style = .plain   // ThemedRowView draws the stripes, none below the last row
-        table.backgroundColor = Theme.paneBg; table.gridStyleMask = []; table.rowHeight = Theme.rowHeight
+        table.backgroundColor = Theme.paneBg; table.gridStyleMask = [.solidVerticalGridLineMask]   // turns on drawGrid; our override draws the lines; table.rowHeight = Theme.rowHeight
         table.intercellSpacing = NSSize(width: 0, height: 0); table.focusRingType = .none
         table.headerView?.frame.size.height = Theme.rowHeight
         table.registerForDraggedTypes([.fileURL])
@@ -337,6 +350,13 @@ final class PaneTableView: NSTableView {
         let r = table.selectedRow
         if r >= 0, r < state.visible.count, state.cursor != r { state.focus(state.visible[r].name); onCursorChange?() }
     }
+    // The table draws the column lines, so redraw them while a column is dragged wider or narrower.
+    func tableViewColumnDidResize(_ notification: Notification) {
+        table.needsDisplay = true
+        // Another column was dragged: let Name absorb it so the table stays inside the pane.
+        if (notification.userInfo?["NSTableColumn"] as? NSTableColumn)?.identifier.rawValue != "name" { view.needsLayout = true }
+    }
+
     func tableView(_ tableView: NSTableView, didClick tableColumn: NSTableColumn) {
         if let k = SortKey(rawValue: tableColumn.identifier.rawValue) { sort(k) }
     }

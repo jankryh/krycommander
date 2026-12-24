@@ -108,6 +108,7 @@ final class ThemedHeaderCell: NSTableHeaderCell {
     override func draw(withFrame f: NSRect, in v: NSView) {
         Theme.headerBg.setFill(); f.fill()
         Theme.border.setFill(); NSRect(x: f.minX, y: f.maxY - 1, width: f.width, height: 1).fill()
+        NSRect(x: f.maxX - 1, y: f.minY + 4, width: 1, height: f.height - 8).fill()   // column boundary, also the resize grip
         drawInterior(withFrame: f.insetBy(dx: 4, dy: 0), in: v)
     }
     func set(title: String, right: Bool) {
