@@ -116,6 +116,7 @@ import AppKit
             item("menu.operations", #selector(MainWindowController.showOperations)),
             item("menu.jobs", #selector(MainWindowController.showJobs), "j", [.command, .option]),
             item("menu.zip", #selector(MainWindowController.zipAction), "A", [.command, .shift]),
+            item("menu.sync", #selector(MainWindowController.compareFolders)),
             item("menu.search", #selector(MainWindowController.search), "F", [.command, .shift]),
             item("menu.rail", #selector(MainWindowController.toggleRail), "s", [.command, .option]),
             item("menu.addPlace", #selector(MainWindowController.addPlace), "t", [.command, .control]),

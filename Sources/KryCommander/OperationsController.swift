@@ -41,6 +41,10 @@ import KryCommanderCore
         queue.enqueueLater(.proposal(steps, runner: runner, title: L("job.proposal", steps.count), report: report))
     }
 
+    func run(batch plans: [OperationPlan], title: String) {
+        Task { [queue, journal] in await queue.enqueue(batch: plans, title: title, trash: WorkspaceTrash(), journal: journal, copier: CopyfileCopier()) }
+    }
+
     func run(zip plan: ZipPlan) {
         queue.enqueueLater(.zip(plan, title: title(plan.operation), run: ArchiveTool.run, trash: WorkspaceTrash(), journal: journal))
     }

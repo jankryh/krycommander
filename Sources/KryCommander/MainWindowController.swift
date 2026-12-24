@@ -22,6 +22,7 @@ import KryCommanderCore
     private let freeSpace = themedLabel(color: Theme.muted)
     let jobsButton = NSButton(title: "", target: nil, action: nil)
     var jobsPopover: NSPopover?
+    var syncWindow: NSWindow?
     private(set) var active: PaneViewController
     var other: PaneViewController { active === left ? right : left }
     let split = NSSplitView()
@@ -285,6 +286,7 @@ import KryCommanderCore
         case "move": moveToOther()
         case "rename": if arg.isEmpty { rename() } else { renameTo(arg) }
         case "multiRename": multiRename()
+        case "sync": compareFolders()
         case "newFolder": if arg.isEmpty { newFolder() } else { makeFolder(named: arg) }
         case "clone": clone()
         case "trash": trashTargets()

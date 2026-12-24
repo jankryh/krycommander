@@ -29,7 +29,7 @@ import Foundation
     @Test("V13-AC-72 part B: multiRename and sync commands are registered with unique ids and slashes and are localized")
     func commands() throws {
         let en = try LocalizationTests.keys("en"), cs = try LocalizationTests.keys("cs")
-        for (id, slash) in [("multiRename", "multirename")] {
+        for (id, slash) in [("multiRename", "multirename"), ("sync", "sync")] {
             let c = try #require(CommandRegistry.byID(id))
             #expect(c.slash == slash && CommandRegistry.bySlash(slash)?.id == id && en.contains(c.titleKey) && cs.contains(c.titleKey))
         }
