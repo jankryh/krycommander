@@ -37,3 +37,21 @@ import Foundation
         #expect(s.selection == ["a", "b"] && s.selectionBytes == 2000)
     }
 }
+
+@Suite struct LocaleDisplayTests {
+    let en = Locale(identifier: "en"), cs = Locale(identifier: "cs_CZ")
+    @Test("V12-AC-29 sizes follow the locale; default is English")
+    func sizes() {
+        #expect(Display.size(776_900_000_000, locale: en) == "776.9 GB"); #expect(Display.size(776_900_000_000, locale: cs) == "776,9 GB")
+        #expect(Display.size(999, locale: cs) == "999 B"); #expect(Display.size(999, locale: en) == "999 B")
+        #expect(Display.size(3_700_000) == "3.7 MB")
+    }
+    @Test("V12-AC-30 dates follow the locale")
+    func dates() {
+        let d = Date(timeIntervalSince1970: 1_798_106_400), utc = TimeZone(identifier: "UTC")!   // 2026-12-24 10:00 UTC
+        #expect(Display.date(d, in: utc, locale: en) == "2026-12-24 10:00"); #expect(Display.date(d, in: utc) == "2026-12-24 10:00")
+        #expect(Display.date(d, in: TimeZone(identifier: "Europe/Prague")!, locale: cs) == "24. 12. 2026 11:00")
+        let j = Date(timeIntervalSince1970: 1_767_657_600)   // 2026-01-06 00:00 UTC
+        #expect(Display.date(j, in: utc, locale: cs) == "6. 1. 2026 00:00")
+    }
+}

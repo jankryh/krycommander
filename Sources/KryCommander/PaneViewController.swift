@@ -302,7 +302,7 @@ final class PaneTableView: NSTableView {
             s.append(NSAttributedString(string: "]", attributes: [.font: Theme.paneFont, .foregroundColor: Theme.muted]))
             text.attributedStringValue = s
         case "date":
-            text.stringValue = isUp ? "" : Display.date(e.modified); text.alignment = .right; text.textColor = Theme.secondary
+            text.stringValue = isUp ? "" : formatDate(e.modified); text.alignment = .right; text.textColor = Theme.secondary
         case "size":
             text.stringValue = isUp ? "" : sizeText(e); text.alignment = .right; text.textColor = Theme.secondary
         default:
