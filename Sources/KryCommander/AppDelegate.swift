@@ -19,6 +19,16 @@ import AppKit
     @objc func checkForUpdates() { Task { await updater?.check(manual: true) } }
     func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
 
+    /// Quit with running or queued jobs: ask, cancel on confirm and wait up to 5 s for the journal end lines (ADR 0007).
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard wc.ops.isRunning else { return .terminateNow }
+        let a = NSAlert(); a.messageText = L("jobs.quit.title"); a.informativeText = L("jobs.quit.text")
+        a.addButton(withTitle: L("jobs.quit.confirm")); a.addButton(withTitle: L("review.cancel"))
+        guard a.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
+        Task { @MainActor in await wc.ops.cancelAllAndWait(); NSApp.reply(toApplicationShouldTerminate: true) }
+        return .terminateLater
+    }
+
     private func item(_ title: String, _ sel: Selector, _ key: String = "", _ mods: NSEvent.ModifierFlags = [.command]) -> NSMenuItem {
         let i = NSMenuItem(title: L(title), action: sel, keyEquivalent: key)
         i.keyEquivalentModifierMask = key.isEmpty ? [] : mods
@@ -103,6 +113,7 @@ import AppKit
             item("menu.prevTab", #selector(MainWindowController.prevTab), "[", [.command, .shift]),
             .separator(),
             item("menu.operations", #selector(MainWindowController.showOperations)),
+            item("menu.jobs", #selector(MainWindowController.showJobs), "j", [.command, .option]),
             item("menu.zip", #selector(MainWindowController.zipAction), "A", [.command, .shift]),
             item("menu.search", #selector(MainWindowController.search), "F", [.command, .shift]),
             item("menu.rail", #selector(MainWindowController.toggleRail), "s", [.command, .option]),

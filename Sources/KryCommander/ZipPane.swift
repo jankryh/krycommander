@@ -26,7 +26,7 @@ final class ZipPromiseDelegate: NSObject, NSFilePromiseProviderDelegate, Sendabl
                 let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("krycommander-drag-\(UUID().uuidString)")
                 try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
                 let plan = try ZipPlanner().extract(archive, members: [member], into: tmp)
-                let out = await ZipExecutor(run: ZipTool.run, trash: WorkspaceTrash()).execute(plan)
+                let out = await OperationsController.runTemp(plan)
                 if let e = out.error { throw e }
                 try FileManager.default.moveItem(at: tmp.appendingPathComponent(name), to: url)
             } catch { box.error = error }

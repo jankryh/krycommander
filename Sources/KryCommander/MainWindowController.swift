@@ -3,86 +3,6 @@ import SwiftUI
 import KryCommanderCore
 @preconcurrency import QuickLookUI
 
-/// Runs reviewed plans with the Core Executor and maps progress to the status line. Decides nothing.
-@MainActor final class OperationsController {
-    var onStatus: ((String) -> Void)?
-    var onFinished: (() -> Void)?
-    var onError: ((String) -> Void)?
-    var journal: Journal?
-    private var task: Task<Void, Never>?
-    private var lastUpdate = Date.distantPast
-    var isRunning: Bool { task != nil }
-
-    func run(_ plan: OperationPlan) {
-        guard task == nil else { return }
-        let exec = Executor(trash: WorkspaceTrash(), journal: journal)
-        task = Task { [weak self] in
-            let outcome = await exec.run(plan) { p in
-                Task { @MainActor in self?.show(p) }      // throttled to ~10/s in show()
-            }
-            self?.finish(outcome)
-        }
-    }
-
-    /// ZIP plans: Core stages and verifies, the app only runs the tool (`ZipTool`).
-    func run(zip plan: ZipPlan) {
-        guard task == nil else { return }
-        let exec = ZipExecutor(run: ZipTool.run, trash: WorkspaceTrash(), journal: journal)
-        onStatus?(L("status.working"))
-        task = Task { [weak self] in self?.finish(await exec.execute(plan)) }
-    }
-
-    /// Reviewed undo (the plan was shown and confirmed before this call).
-    func run(undo plan: UndoPlan) {
-        guard task == nil else { return }
-        let exec = UndoExecutor(trash: WorkspaceTrash(), journal: journal)
-        onStatus?(L("status.working"))
-        task = Task { [weak self] in
-            let r = await exec.run(plan)
-            self?.task = nil
-            if let e = r.error { self?.onError?(L("undo.partial", r.done.count, r.notDone.count, message(for: e))) }
-            else { self?.onStatus?(L("status.done")) }
-            self?.onFinished?()
-        }
-    }
-
-    /// Batch undo (AI proposals): the plans were shown and confirmed before this call.
-    func run(undoBatch plans: [UndoPlan]) {
-        guard task == nil else { return }
-        let exec = UndoExecutor(trash: WorkspaceTrash(), journal: journal)
-        onStatus?(L("status.working"))
-        task = Task { [weak self] in
-            let reports = await exec.run(batch: plans)
-            self?.task = nil
-            if let e = reports.last(where: { !$0.completed })?.error {
-                let done = reports.filter(\.completed).count
-                self?.onError?(L("undo.partial", done, plans.count - done, message(for: e)))
-            } else { self?.onStatus?(L("status.done")) }
-            self?.onFinished?()
-        }
-    }
-
-    private func finish(_ outcome: Outcome) {
-        task = nil
-        switch outcome.status {
-        case .completed: onStatus?(L("status.done"))
-        case .cancelled: onStatus?(L("status.cancelled"))
-        case .failed: onStatus?(L("status.failed")); if let e = outcome.error { onError?(message(for: e)) }
-        }
-        onFinished?()
-    }
-
-    func cancel() { task?.cancel() }
-
-    private func show(_ p: OperationProgress) {
-        let now = Date()
-        guard now.timeIntervalSince(lastUpdate) > 0.1 || p.doneItems == p.totalItems else { return }
-        lastUpdate = now
-        let eta = p.eta(now: now).map { Duration.seconds($0).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .narrow)) } ?? "…"
-        onStatus?(L("status.progress", p.doneItems, p.totalItems, formatBytes(p.doneBytes), formatBytes(p.totalBytes), eta))
-    }
-}
-
 @MainActor final class QuickLookController: NSObject, @preconcurrency QLPreviewPanelDataSource {
     var currentURL: () -> URL? = { nil }
     func toggle() {
@@ -100,6 +20,8 @@ import KryCommanderCore
     let ql = QuickLookController()
     let status = themedLabel("", color: Theme.secondary)
     private let freeSpace = themedLabel(color: Theme.muted)
+    let jobsButton = NSButton(title: "", target: nil, action: nil)
+    var jobsPopover: NSPopover?
     private(set) var active: PaneViewController
     var other: PaneViewController { active === left ? right : left }
     let split = NSSplitView()
@@ -136,7 +58,7 @@ import KryCommanderCore
         let root = BoxView(); root.fill = Theme.appBg; w.contentView = root
         let actions = Self.actionBar(target: self)
         let bar = BoxView(); bar.fill = Theme.headerBg; bar.edges = [.top]; bar.translatesAutoresizingMaskIntoConstraints = false
-        bar.addSubview(status); bar.addSubview(freeSpace)
+        bar.addSubview(status); bar.addSubview(freeSpace); bar.addSubview(jobsButton); setupJobsButton()
         let titleBand = TitleBarBand(); titleBand.translatesAutoresizingMaskIntoConstraints = false
         for v in [titleBand, split, actions, bar, railHost] { root.addSubview(v) }
         NSLayoutConstraint.activate([titleBand.topAnchor.constraint(equalTo: root.topAnchor), titleBand.heightAnchor.constraint(equalToConstant: 28),
@@ -157,7 +79,8 @@ import KryCommanderCore
             bar.bottomAnchor.constraint(equalTo: root.bottomAnchor), bar.heightAnchor.constraint(equalToConstant: 24),
             status.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 10), status.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
             freeSpace.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -10), freeSpace.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
-            status.trailingAnchor.constraint(lessThanOrEqualTo: freeSpace.leadingAnchor, constant: -8),
+            jobsButton.trailingAnchor.constraint(equalTo: freeSpace.leadingAnchor, constant: -8), jobsButton.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
+            status.trailingAnchor.constraint(lessThanOrEqualTo: jobsButton.leadingAnchor, constant: -8),
         ])
         root.layoutSubtreeIfNeeded()
         split.setPosition(root.bounds.width / 2, ofDividerAt: 0)   // equal halves at start
@@ -183,6 +106,7 @@ import KryCommanderCore
         applyRail(); installRailControls()
         ops.onStatus = { [weak self] in self?.status.stringValue = $0 }
         ops.journal = journal
+        ops.onJobs = { [weak self] in self?.jobsChanged($0) }
         ops.onFinished = { [weak self] in self?.left.reload(); self?.right.reload(); self?.updateFreeSpace() }
         ops.onError = { [weak self] in self?.alert($0) }
         ql.currentURL = { [weak self] in self?.active.state.cursorEntry?.url }
@@ -258,7 +182,7 @@ import KryCommanderCore
         a.beginSheetModal(for: window!) { if $0 == .alertFirstButtonReturn { done(f.stringValue) } }
     }
     private func runDirect(_ build: () throws(CoreError) -> OperationPlan) {
-        do { ops.run(try build()) } catch { alert(message(for: error)) }   // the name sheet is the approval
+        do { ops.runImmediate(try build()) } catch { alert(message(for: error)) }   // the name sheet is the approval
     }
     @objc func newFolder() {
         prompt(L("prompt.newFolder")) { [self] n in makeFolder(named: n) }
@@ -374,6 +298,7 @@ import KryCommanderCore
         case "goTo": goToFolder()
         case "undo": undoLast()
         case "operations": showOperations()
+        case "jobs": showJobs()
         case "sizes": allFolderSizes()
         case "zip": zipAction()
         case "search": search()
@@ -473,10 +398,9 @@ import KryCommanderCore
         do {
             try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
             let plan = try ZipPlanner().extract(archive, members: [member], into: tmp)
-            let exec = ZipExecutor(run: ZipTool.run, trash: WorkspaceTrash(), journal: nil)   // temp extraction is not an undoable user operation
             status.stringValue = L("status.working")
             Task { @MainActor in
-                let out = await exec.execute(plan)
+                let out = await OperationsController.runTemp(plan)
                 if let e = out.error { alert(message(for: e)); return }
                 status.stringValue = L("status.done")
                 if let first = out.created.first { Launchers.open(first) }

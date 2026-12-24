@@ -36,6 +36,7 @@ public struct CommandRegistry: Sendable {
         .init("back", slash: "back", shortcut: "⌘["), .init("forward", slash: "forward", shortcut: "⌘]"),
         .init("goTo", slash: "goto", shortcut: "⇧⌘G"), .init("search", slash: "search", shortcut: "⇧⌘F"),
         .init("undo", slash: "undo", shortcut: "⌘Z"), .init("operations", slash: "operations"),
+        .init("jobs", slash: "jobs", shortcut: "⌥⌘J"),
         .init("sizes", slash: "sizes", shortcut: "⌘L"), .init("zoomIn", slash: "zoomin", shortcut: "⌘="),
         .init("zoomOut", slash: "zoomout", shortcut: "⌘-"), .init("zoomReset", slash: "zoom0", shortcut: "⌘0"),
         .init("toggleRail", slash: "rail", shortcut: "⌥⌘S"), .init("addPlace", slash: "place", shortcut: "^⌘T"),
