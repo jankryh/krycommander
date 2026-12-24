@@ -46,7 +46,7 @@ import Foundation
         #expect(p1.id != p2.id && p1.policy == .skip && p2.policy == .keepBoth)
         try "changed!".write(to: t.path("s/b"), atomically: true, encoding: .utf8)
         let out = await Executor(trash: FolderTrash(root: t.url)).run(p1) { _ in }
-        #expect(out.status == .failed && out.error == .changedSinceReview(t.path("s/b").path))
+        #expect(out.status == .completed && out.failures.first?.error == .changedSinceReview(t.path("s/b").path))
         #expect(t.exists("dst/a") && !t.exists("dst/b"))
     }
 
@@ -57,7 +57,7 @@ import Foundation
         try "tampered".write(to: t.path("dst/a"), atomically: true, encoding: .utf8)
         let tr = FolderTrash(root: t.url)
         let out = await Executor(trash: tr).run(p) { _ in }
-        #expect(out.error == .changedSinceReview(t.path("dst/a").path) && tr.calls.isEmpty)
+        #expect(out.failures.first?.error == .changedSinceReview(t.path("dst/a").path) && tr.calls.isEmpty)
         #expect(t.read("dst/a") == "tampered")
     }
 
@@ -94,7 +94,7 @@ import Foundation
         let pl = Planner(volumes: FakeVolumes(other: [t.path("dst").path]))
         let p = try pl.move([t.path("s/f")], into: t.path("dst"), policy: .skip)
         let out = await Executor(trash: FolderTrash(root: t.url, failing: [t.path("s/f").path])).run(p) { _ in }
-        #expect(out.status == .failed && out.kept == [t.path("s/f")])
+        #expect(out.status == .completed && out.failures.count == 1 && out.kept == [t.path("s/f")])
         #expect(t.exists("s/f") && t.exists("dst/f"))
     }
 
@@ -154,7 +154,7 @@ import Foundation
         let t2 = try TempDir.make(["a": .file("1")])
         let bad = await Executor(trash: FolderTrash(root: t2.url, failing: [t2.path("a").path]))
             .run(try planner.trash([t2.path("a")])) { _ in }
-        #expect(bad.status == .failed && bad.kept == [t2.path("a")] && t2.exists("a"))
+        #expect(bad.status == .completed && bad.failures.count == 1 && bad.kept == [t2.path("a")] && t2.exists("a"))
     }
 
     @Test("M1-AC-19 Core never calls removeItem")
@@ -218,6 +218,6 @@ import Foundation
         let t = try TempDir.make(["a": .file("1"), "b": .file("2"), "c": .file("3")])
         let out = await Executor(trash: FolderTrash(root: t.url, failing: [t.path("a").path]))
             .run(try planner.trash([t.path("a"), t.path("b"), t.path("c")])) { _ in }
-        #expect(out.status == .failed && out.kept == [t.path("a")] && out.trashed == [t.path("b"), t.path("c")])
+        #expect(out.status == .completed && out.failures.count == 1 && out.kept == [t.path("a")] && out.trashed == [t.path("b"), t.path("c")])
     }
 }

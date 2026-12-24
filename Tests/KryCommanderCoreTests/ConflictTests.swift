@@ -101,7 +101,7 @@ import Foundation
         let t = try TempDir.make(["s/a": .file("NEW", modified: tNew), "d/a": .file("OLD", modified: tOld)])
         let p = try planner.copy([t.path("s/a")], into: t.path("d"), policy: .replaceOlder)
         let (o, _) = await run(t, p, trash: FolderTrash(root: t.url, failing: [t.path("d/a").path]))
-        #expect(o.status == .failed && t.read("d/a") == "OLD")
+        #expect(o.status == .completed && o.failures.count == 1 && t.read("d/a") == "OLD")
     }
 }
 
