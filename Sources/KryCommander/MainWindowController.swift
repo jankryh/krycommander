@@ -136,7 +136,10 @@ import KryCommanderCore
         let actions = Self.actionBar(target: self)
         let bar = BoxView(); bar.fill = Theme.headerBg; bar.edges = [.top]; bar.translatesAutoresizingMaskIntoConstraints = false
         bar.addSubview(status); bar.addSubview(freeSpace)
-        for v in [split, actions, bar, railHost] { root.addSubview(v) }
+        let titleBand = TitleBarBand(); titleBand.translatesAutoresizingMaskIntoConstraints = false
+        for v in [titleBand, split, actions, bar, railHost] { root.addSubview(v) }
+        NSLayoutConstraint.activate([titleBand.topAnchor.constraint(equalTo: root.topAnchor), titleBand.heightAnchor.constraint(equalToConstant: 28),
+                                     titleBand.leadingAnchor.constraint(equalTo: root.leadingAnchor), titleBand.trailingAnchor.constraint(equalTo: root.trailingAnchor)])
         railHost.translatesAutoresizingMaskIntoConstraints = false
         railWidthConstraint = railHost.widthAnchor.constraint(equalToConstant: 0)
         railHost.addSubview(railBox); railBox.translatesAutoresizingMaskIntoConstraints = false
@@ -587,5 +590,24 @@ import KryCommanderCore
     private func updateFreeSpace() {
         let v = try? active.state.folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
         freeSpace.stringValue = v?.volumeAvailableCapacityForImportantUsage.map { L("status.free", formatBytes($0)) } ?? ""
+    }
+}
+
+/// The content runs under the transparent title bar, so outside the title text a click lands in the content view.
+/// This band over the top 28 pt behaves like a real title bar: drag moves the window, double-click follows
+/// System Settings > Desktop & Dock > "Double-click a window's title bar to" (zoom, minimise or nothing).
+@MainActor final class TitleBarBand: NSView {
+    override var mouseDownCanMoveWindow: Bool { true }
+    override func mouseDown(with event: NSEvent) {
+        guard let w = window else { return }
+        if event.clickCount == 2 {
+            switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") ?? "Maximize" {
+            case "Minimize": w.performMiniaturize(nil)
+            case "None": break
+            default: w.performZoom(nil)
+            }
+        } else {
+            w.performDrag(with: event)
+        }
     }
 }
