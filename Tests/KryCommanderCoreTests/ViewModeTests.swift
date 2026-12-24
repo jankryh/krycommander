@@ -173,6 +173,40 @@ import Foundation
         t.reroot(URL(fileURLWithPath: "/r/a")); #expect(t.rows.map(\.name) == ["a1", "a2"] && t.marks.isEmpty)
     }
 
+    @Test("V13-AC-67 a mark in a collapsed branch survives refresh(): targetEntries covers every target; contextTargets: marked row -> all marked, unmarked row -> that row, marks unchanged")
+    func marksSurviveRefresh() {
+        var t = TreeState(root: Self.root, children: Self.provider(Self.tree))
+        t.right(); t.move(.down); t.toggleMark()                    // a expanded, a1 marked
+        t.move(.end); t.toggleMark()                                // b marked
+        t.move(.home); t.left()                                     // collapse a
+        t.refresh()
+        #expect(t.targets.map(\.path) == ["/r/a/a1", "/r/b"])
+        #expect(t.targetEntries.map(\.url.path) == t.targets.map(\.path))
+        #expect(t.contextTargets(row: 1).map(\.url.path) == ["/r/a/a1", "/r/b"])      // b is marked -> all marked
+        #expect(t.contextTargets(row: 0).map(\.url.path) == ["/r/a"])                 // a is not -> only a
+        #expect(t.marks == ["/r/a/a1", "/r/b"])
+    }
+
+    @Test("V13-AC-58 owner-listed tree: nothing listed until needed, deliveries fill children, a stale delivery is ignored")
+    func supplied() {
+        var t = TreeState(root: Self.root)
+        #expect(t.rows.isEmpty && t.missing.map(\.path) == ["/r"])
+        let p = Self.provider(Self.tree)
+        t.supply(Self.root, p(Self.root))
+        #expect(t.rows.map(\.name) == ["a", "b"] && t.missing.isEmpty)       // /r/a not asked for: collapsed
+        t.right(); #expect(t.missing.map(\.path) == ["/r/a"] && t.rows.map(\.name) == ["a", "b"])
+        t.supply(URL(fileURLWithPath: "/r/b"), []); #expect(t.rows.map(\.name) == ["a", "b"])   // never asked for
+        t.supply(URL(fileURLWithPath: "/r/a"), p(URL(fileURLWithPath: "/r/a")))
+        #expect(t.rows.map(\.name) == ["a", "a1", "a2", "b"])
+        t.refresh()                                                  // old rows stay while the new listing is awaited
+        #expect(t.rows.map(\.name) == ["a", "a1", "a2", "b"] && t.missing.map(\.path) == ["/r", "/r/a"])
+        t.left(); t.supply(Self.root, p(Self.root))                  // a collapsed meanwhile
+        t.supply(URL(fileURLWithPath: "/r/a"), []); #expect(t.rows.map(\.name) == ["a", "b"])
+        t.right(); #expect(t.missing.map(\.path) == ["/r/a"])        // the ignored delivery left no trace: a is still unlisted
+        t.reroot(URL(fileURLWithPath: "/r/a"))
+        t.supply(URL(fileURLWithPath: "/r"), p(Self.root)); #expect(t.rows.isEmpty && t.missing.map(\.path) == ["/r/a"])   // late answer for the old root
+    }
+
     @Test("V13-AC-67 a 2000-level deep tree flattens iteratively on a 512 KiB stack")
     func deep() async {
         let n = 2000
