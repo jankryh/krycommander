@@ -58,6 +58,7 @@ private struct Run {
             switch plan.kind {
             case .newFolder: try await newFolder()
             case .rename: try await rename()
+            case .batchRename: try await batchRename()
             case .trash: try await trashAll()
             case .copy, .clone, .move:
                 for g in plan.topLevel.indices {
@@ -108,6 +109,21 @@ private struct Run {
         }
         created.append(n.destination)
         await journal?.record(plan.id, .moved(from: n.source, to: n.destination, n.sourceMark))
+    }
+
+    /// All renames of one folder together (swaps, cycles and case-only changes go through temporary names).
+    /// Marks are re-checked first; a failure rolls the moved items back, and what stays moved is journaled.
+    mutating func batchRename() async throws {
+        for n in plan.topLevel { try recheck(n.source, n.sourceMark) }
+        if checkpoint() { throw CancellationError() }
+        let r = BatchMove.perform(plan.topLevel.map { ($0.source, $0.destination) })
+        for p in r.done {
+            guard let n = plan.topLevel.first(where: { $0.source == p.from }) else { continue }
+            created.append(n.destination)
+            await journal?.record(plan.id, .moved(from: n.source, to: n.destination, n.sourceMark))
+            prog.doneItems += 1
+        }
+        if let e = r.error { throw e }
     }
 
     mutating func trashAll() async throws {

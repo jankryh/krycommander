@@ -135,6 +135,27 @@ public struct Planner: Sendable {
                              nodes: [node], strategy: .rename)
     }
 
+    /// One plan for many renames inside one folder. Names may take each other's place (a→b, b→a), the executor orders that.
+    /// Refuses invalid names, duplicates in the batch and clashes with items that are not renamed.
+    public func batchRename(_ pairs: [(URL, String)]) throws(CoreError) -> OperationPlan {
+        guard let first = pairs.first else { throw .noOp }
+        let parent = first.0.deletingLastPathComponent()
+        let sources = Set(pairs.map { $0.0.lastPathComponent })
+        guard sources.count == pairs.count, pairs.allSatisfy({ $0.0.deletingLastPathComponent().standardizedFileURL == parent.standardizedFileURL }) else {
+            throw .unsupported("batchRename")
+        }
+        var taken = Naming.foldedSet(Set(((try? FileManager().contentsOfDirectory(atPath: parent.path)) ?? [])).subtracting(sources))
+        var nodes: [PlannedNode] = []
+        for (g, (url, name)) in pairs.enumerated() {
+            let info = try FileInfo.read(url)
+            try Naming.validate(name, existing: [])
+            if !taken.insert(FileInfo.fold(name)).inserted { throw .alreadyExists(name) }
+            nodes.append(PlannedNode(source: url, destination: parent.appendingPathComponent(name), kind: info.kind, sourceMark: info.mark,
+                                     resolution: .rename(to: name), bytes: 0, items: 1, group: g))
+        }
+        return OperationPlan(kind: .batchRename, policy: .stopOnConflict, destinationFolder: parent, topLevel: nodes, nodes: nodes, strategy: .rename)
+    }
+
     public func newFolder(in folder: URL, name: String) throws(CoreError) -> OperationPlan {
         guard try FileInfo.read(folder).kind == .directory else { throw .typeMismatch(folder.path) }
         let existing = Set(((try? FileManager().contentsOfDirectory(atPath: folder.path)) ?? []))

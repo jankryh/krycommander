@@ -449,5 +449,6 @@
 "cmd.jobs" = "Zobrazit běžící operace";
 "error.encryptedArchive" = "Šifrované archivy nejsou podporované: %@";
 "error.unsafeArchive" = "Nebezpečný obsah archivu byl odmítnut, nic se nerozbalilo: %@";
+"error.invalidMask" = "Neplatný vzor pro přejmenování: %@";
 "zip.err.differentFolders" = "Tar a 7z vyžadují položky z jedné složky. Zvolte ZIP, nebo označte položky z jedné složky.";
 "zip.format" = "Formát";

@@ -23,7 +23,7 @@ public struct PlannedNode: Sendable, Codable, Equatable {
 }
 
 public enum OperationKind: String, Sendable, Codable {
-    case copy, move, trash, rename, newFolder, clone, zipCreate, zipExtract, zipInsert, undo
+    case copy, move, trash, rename, batchRename, newFolder, clone, zipCreate, zipExtract, zipInsert, undo
 }
 public enum MoveStrategy: String, Sendable, Codable { case rename, copyVerifyTrash }
 public struct Totals: Sendable, Codable, Equatable {

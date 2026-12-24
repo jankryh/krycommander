@@ -26,6 +26,8 @@ public enum CoreError: Error, Sendable, Codable, Equatable {
     // 1.3: archives beyond ZIP
     case encryptedArchive(String)
     case unsafeArchive(String)
+    // 1.3: Multi-Rename (payload = what is wrong and where)
+    case invalidMask(String)
     // M3: guarded editing
     case notEditable(String)
     case changedOnDisk(String)
@@ -57,6 +59,7 @@ public enum CoreError: Error, Sendable, Codable, Equatable {
         case .corruptArchive: "error.corruptArchive"
         case .encryptedArchive: "error.encryptedArchive"
         case .unsafeArchive: "error.unsafeArchive"
+        case .invalidMask: "error.invalidMask"
         case .notEditable: "error.notEditable"
         case .changedOnDisk: "error.changedOnDisk"
         case .invalidContent: "error.invalidContent"
@@ -70,7 +73,7 @@ public enum CoreError: Error, Sendable, Codable, Equatable {
         "error.noOp", "error.typeMismatch", "error.symlinkAtDestination", "error.conflictExists",
         "error.changedSinceReview", "error.invalidName", "error.verifyFailed", "error.unsupported", "error.io",
         "error.changedSince", "error.originalOccupied", "error.missingInTrash", "error.alreadyUndone", "error.notUndoable",
-        "error.unsupportedArchive", "error.corruptArchive", "error.encryptedArchive", "error.unsafeArchive",
+        "error.unsupportedArchive", "error.corruptArchive", "error.encryptedArchive", "error.unsafeArchive", "error.invalidMask",
         "error.notEditable", "error.changedOnDisk", "error.invalidContent", "error.selfTarget",
     ]
 
@@ -82,7 +85,7 @@ public enum CoreError: Error, Sendable, Codable, Equatable {
              .typeMismatch(let p), .symlinkAtDestination(let p), .conflictExists(let p),
              .changedSinceReview(let p), .invalidName(let p), .verifyFailed(let p), .unsupported(let p),
              .changedSince(let p), .originalOccupied(let p), .missingInTrash(let p), .alreadyUndone(let p),
-             .notUndoable(let p), .unsupportedArchive(let p), .corruptArchive(let p), .encryptedArchive(let p), .unsafeArchive(let p),
+             .notUndoable(let p), .unsupportedArchive(let p), .corruptArchive(let p), .encryptedArchive(let p), .unsafeArchive(let p), .invalidMask(let p),
              .notEditable(let p), .changedOnDisk(let p), .invalidContent(let p), .selfTarget(let p): p
         case .io(let p, _): p
         }
