@@ -506,3 +506,15 @@
 "network.error.timeout" = "The server did not answer in time";
 "network.error.cancelled" = "Connection cancelled";
 "network.error.other" = "Could not connect to the server";
+"cmd.connectServer" = "Connect to server…";
+"menu.connect" = "Connect to Server…";
+"connect.title" = "Connect to Server";
+"connect.placeholder" = "smb://nas.local/share";
+"connect.recent" = "Recent servers";
+"connect.save" = "Save to the side rail";
+"connect.connect" = "Connect";
+"connect.connecting" = "Connecting…";
+"network.late.title" = "“%@” was mounted after you gave up waiting";
+"network.late.open" = "Open";
+"network.late.eject" = "Eject";
+"network.eject.failed" = "Could not eject “%@”: %@";

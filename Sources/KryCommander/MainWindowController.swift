@@ -23,6 +23,12 @@ import KryCommanderCore
     let jobsButton = NSButton(title: "", target: nil, action: nil)
     var jobsPopover: NSPopover?
     var syncWindow: NSWindow?
+    // Network locations (item 5)
+    let mounter = NetworkMounter()
+    var connectModel: ConnectModel?
+    var volumeFacts: [VolumeFacts] = []
+    let volumeQueue = DispatchQueue(label: "volumes", qos: .utility)
+    var volumeObservers: [any NSObjectProtocol] = []
     private(set) var active: PaneViewController
     var other: PaneViewController { active === left ? right : left }
     let split = NSSplitView()
@@ -105,6 +111,7 @@ import KryCommanderCore
         Theme.applyZoom(workspace.zoom); Theme.applyAccent(workspace.accent)
         applyAppearance(); for p in [left, right] { p.applyZoom() }
         applyRail(); installRailControls()
+        watchVolumes()
         ops.onStatus = { [weak self] in self?.status.stringValue = $0 }
         ops.journal = journal
         ops.onJobs = { [weak self] in self?.jobsChanged($0) }
@@ -287,6 +294,7 @@ import KryCommanderCore
         case "rename": if arg.isEmpty { rename() } else { renameTo(arg) }
         case "multiRename": multiRename()
         case "sync": compareFolders()
+        case "connectServer": connectToServer()
         case "newFolder": if arg.isEmpty { newFolder() } else { makeFolder(named: arg) }
         case "clone": clone()
         case "trash": trashTargets()

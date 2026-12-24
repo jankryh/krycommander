@@ -506,3 +506,15 @@
 "network.error.timeout" = "Server neodpověděl včas";
 "network.error.cancelled" = "Připojení bylo zrušeno";
 "network.error.other" = "K serveru se nepodařilo připojit";
+"cmd.connectServer" = "Připojit se k serveru…";
+"menu.connect" = "Připojit se k serveru…";
+"connect.title" = "Připojení k serveru";
+"connect.placeholder" = "smb://nas.local/share";
+"connect.recent" = "Nedávné servery";
+"connect.save" = "Uložit do bočního panelu";
+"connect.connect" = "Připojit";
+"connect.connecting" = "Připojuji…";
+"network.late.title" = "„%@“ se připojilo, až když jsi přestal čekat";
+"network.late.open" = "Otevřít";
+"network.late.eject" = "Vysunout";
+"network.eject.failed" = "„%@“ se nepodařilo vysunout: %@";
