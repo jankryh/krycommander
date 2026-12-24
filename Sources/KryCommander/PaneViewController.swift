@@ -57,7 +57,7 @@ final class PaneTableView: NSTableView {
 
     // MARK: tabs and history (all rules in Core: PaneTabs, NavigationHistory)
 
-    private(set) var tabs: PaneTabs
+    var tabs: PaneTabs   // TabBar.swift mutates it via the extension in another file
     var onUnhandledKey: ((String) -> Void)?   // modifier chords nothing handled (usage log)
     var onNavigate: ((URL) -> Void)?       // every folder entered (Recent)
     var onTabsChanged: (() -> Void)?       // persistence

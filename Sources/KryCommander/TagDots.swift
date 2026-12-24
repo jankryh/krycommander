@@ -11,7 +11,7 @@ extension TagColor {
     }
 }
 
-enum TagStore {
+@MainActor enum TagStore {
     static func names(_ url: URL) -> [String] { (try? url.resourceValues(forKeys: [.tagNamesKey]).tagNames) ?? [] }
 
     /// At most 3 coloured dots, then "+" (V12-AC-28).
@@ -27,7 +27,8 @@ enum TagStore {
     static func apply(_ color: TagColor, to urls: [URL]) -> Error? {
         let next = FinderTags.toggling(color, in: urls.map(names), locale: uiLocale)
         for (u, tags) in zip(urls, next) {
-            do { var v = URLResourceValues(); v.tagNames = tags; var url = u; try url.setResourceValues(v) } catch { return error }
+            // URLResourceValues.tagNames is settable only on macOS 26+; NSURL.setResourceValue works on 14+.
+            do { try (u as NSURL).setResourceValue(tags, forKey: .tagNamesKey) } catch { return error }
         }
         return nil
     }
