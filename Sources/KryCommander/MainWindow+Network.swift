@@ -81,7 +81,7 @@ extension MainWindowController {
                                    isEjectable: (v.volumeIsEjectable ?? false) || (v.volumeIsRemovable ?? false),
                                    isBoot: v.volumeIsRootFileSystem ?? false, remoteURL: net ? v.volumeURLForRemounting : nil)
             }
-            DispatchQueue.main.async { self?.volumeFacts = facts; self?.refreshRail() }
+            DispatchQueue.main.async { self?.volumeFacts = facts; self?.refreshRail(); self?.left.updateChrome(); self?.right.updateChrome() }
         }
     }
 

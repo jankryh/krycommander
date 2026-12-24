@@ -65,7 +65,7 @@ struct RailView: View {
     var body: some View {
         List {
             Section { if expanded(.places).wrappedValue {
-                ForEach(places.items) { p in
+                ForEach(VolumeList.places(places.items, hidingNetworkIn: volumes)) { p in
                     Group {
                         if renaming == p.id {
                             TextField("", text: $newName).onSubmit { rename(p.id, newName); renaming = nil }
@@ -96,7 +96,7 @@ struct RailView: View {
                 }
             } } header: { header(L("rail.network"), .network) }
             Section { if expanded(.volumes).wrappedValue {
-                ForEach(volumes, id: \.url) { v in volumeRow(v) }
+                ForEach(VolumeList.disks(volumes), id: \.url) { v in volumeRow(v) }
             } } header: { header(L("rail.volumes"), .volumes) }
             Section { if expanded(.recentFolders).wrappedValue {
                 ForEach(recent.items(Array(recent.folders.prefix(15))), id: \.url) { r in

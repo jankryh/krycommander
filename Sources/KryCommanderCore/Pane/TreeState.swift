@@ -22,10 +22,12 @@ public struct TreeState: Sendable {
     public private(set) var missing: [URL] = []
     private var stale: Set<String> = []
     private let children: Children?
+    /// The tab folder itself as an always-open first row (depth 0); everything else sits one level deeper.
+    public let showRoot: Bool
 
     /// Without `children` the owner lists folders itself (off the main thread): it reads `missing` and calls `supply`.
-    public init(root: URL, showHidden: Bool = false, children: Children? = nil) {
-        self.root = root; self.children = children; self.showHidden = showHidden
+    public init(root: URL, showHidden: Bool = false, showRoot: Bool = false, children: Children? = nil) {
+        self.root = root; self.children = children; self.showRoot = showRoot; self.showHidden = showHidden
         rebuild(); cursorPath = rows.first?.url.path
     }
 
@@ -67,7 +69,9 @@ public struct TreeState: Sendable {
     private mutating func rebuild() {
         missing = []
         var out: [TreeRow] = []
-        var stack: [(Entry, Int)] = kids(root).reversed().map { ($0, 0) }
+        let base = showRoot ? 1 : 0
+        if showRoot { out.append(TreeRow(url: root, name: root.lastPathComponent.isEmpty ? "/" : root.lastPathComponent, depth: 0, expanded: true)) }
+        var stack: [(Entry, Int)] = kids(root).reversed().map { ($0, base) }
         while let (e, d) = stack.popLast() {
             let open = expanded.contains(e.url.path)
             out.append(TreeRow(url: e.url, name: e.name, depth: d, expanded: open))
@@ -77,6 +81,7 @@ public struct TreeState: Sendable {
         if !q.isEmpty {
             // A matching row keeps its ancestors (the open chain of shallower rows before it).
             var keep = Array(repeating: false, count: out.count), chain: [Int] = []
+            if showRoot, !out.isEmpty { keep[0] = true }
             for i in out.indices {
                 while let l = chain.last, out[l].depth >= out[i].depth { chain.removeLast() }
                 if q.matches(out[i].name) { keep[i] = true; for a in chain { keep[a] = true } }
@@ -113,12 +118,16 @@ public struct TreeState: Sendable {
     /// ←: an expanded folder collapses; otherwise the cursor moves to the parent (nothing at the top level).
     public mutating func left() {
         guard let c = cursor else { return }
+        if showRoot, c == 0 { return }   // the root stays open
         if rows[c].expanded { expanded.remove(rows[c].url.path); rebuild(); return }
         if let p = rows[..<c].lastIndex(where: { $0.depth < rows[c].depth }) { cursorPath = rows[p].url.path }
     }
 
     /// Return: the folder to navigate the tab into; the caller then calls `reroot`.
     public var enterTarget: URL? { cursorRow?.url }
+
+    /// Footer count: folders on screen, not the root row and not hidden ones that are filtered out.
+    public var visibleCount: Int { rows.count - (showRoot && !rows.isEmpty ? 1 : 0) }
 
     public mutating func reroot(_ url: URL) {
         root = url; expanded = []; cache = [:]; known = [:]; stale = []; marks = []; filter = ""; cursorPath = nil

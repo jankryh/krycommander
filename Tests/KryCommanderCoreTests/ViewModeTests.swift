@@ -38,7 +38,7 @@ import Foundation
         }
         #expect(l.position(of: 25) == nil && l.index(column: 4, row: 4) == 24 && l.index(column: 5, row: 0) == nil)
         let odd = BriefLayout.layout(count: 7, paneWidth: 300, paneHeight: 60, rowHeight: 20, minColumnWidth: 10)
-        #expect(odd.index(column: 2, row: 1) == nil && odd.index(column: 2, row: 0) == 6)
+        #expect(odd.columns == 3 && odd.index(column: 2, row: 1) == nil && odd.index(column: 2, row: 0) == 6)
         // Left / Right by a column = pageUp/pageDown(rowsPerColumn) on the shared PaneState
         var st = PaneState(folder: Self.home); st.load((0..<7).map { Self.entry("f\($0)") })
         st.focus("f4"); st.move(.pageUp(odd.rowsPerColumn)); #expect(st.cursorEntry?.name == "f1")

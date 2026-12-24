@@ -138,6 +138,24 @@ public enum VolumeList {
         }
     }
 
+    /// DISKY: local and external disks only. Shares live in the Network section.
+    public static func disks(_ all: [VolumeFacts]) -> [VolumeFacts] { all.filter { !$0.isNetwork } }
+
+    /// MÍSTA: saved places minus the mount points of network volumes (a share shows up once, under Network).
+    public static func places(_ items: [Place], hidingNetworkIn all: [VolumeFacts]) -> [Place] {
+        let net = Set(all.filter(\.isNetwork).map { $0.url.standardizedFileURL.path })
+        return items.filter { !net.contains($0.url.standardizedFileURL.path) }
+    }
+
+    /// The volume a folder lives on: the longest mount path that is a prefix of the folder.
+    public static func containing(_ url: URL, in all: [VolumeFacts]) -> VolumeFacts? {
+        let p = url.standardizedFileURL.path
+        return all.filter { v in
+            let m = v.url.standardizedFileURL.path
+            return m == "/" || p == m || p.hasPrefix(m + "/")
+        }.max { $0.url.standardizedFileURL.path.count < $1.url.standardizedFileURL.path.count }
+    }
+
     /// The mounted network volume that belongs to a saved or typed server, if any.
     public static func mounted(_ s: ServerURL, in all: [VolumeFacts]) -> VolumeFacts? {
         all.first { $0.isNetwork && s.matches(remount: $0.remoteURL) }

@@ -153,7 +153,7 @@ struct CanvasItem {
     }
     override func drawItem(_ i: Int, in r: NSRect) {
         let it = items[i], x = r.minX + 6 + CGFloat(it.depth) * Self.indent
-        Self.text(it.expanded == true ? "▾" : "▸", in: NSRect(x: x, y: r.minY, width: 12, height: r.height), color: Theme.muted)
+        if it.expanded != nil { Self.text(it.expanded == true ? "▾" : "▸", in: NSRect(x: x - 2, y: r.minY, width: 16, height: r.height), color: Theme.text, font: NSFont.systemFont(ofSize: 15, weight: .bold)) }
         Self.text(it.name, in: NSRect(x: x + 16, y: r.minY, width: max(r.maxX - x - 22, 10), height: r.height), color: nameColor(it))
     }
 }
@@ -191,7 +191,9 @@ struct CanvasItem {
     override func visible(in r: NSRect) -> Range<Int> { range(for: r) }
 
     override func drawItem(_ i: Int, in r: NSRect) {
-        let it = items[i], box = NSRect(x: r.minX, y: r.minY, width: cell, height: cell).insetBy(dx: 4, dy: 4)
+        let it = items[i], tile = NSRect(x: r.minX, y: r.minY, width: cell, height: cell), box = tile.insetBy(dx: 4, dy: 4)
+        // One rule for every tile: a square tile, the image aspect-fitted inside it (never cropped).
+        Theme.muted.withAlphaComponent(0.08).setFill(); NSBezierPath(roundedRect: tile, xRadius: Theme.radius, yRadius: Theme.radius).fill()
         let img = images[it.url.path] ?? NSWorkspace.shared.icon(forFile: it.url.path)
         let s = img.size, k = min(box.width / max(s.width, 1), box.height / max(s.height, 1))
         let d = NSSize(width: s.width * k, height: s.height * k)

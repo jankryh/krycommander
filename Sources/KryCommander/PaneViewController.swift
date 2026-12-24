@@ -293,7 +293,12 @@ final class PaneTableView: NSTableView {
         if filterField.stringValue != state.filter { filterField.stringValue = state.filter }
         accentBar.isHidden = !isActive
         titleLabel.textColor = isActive ? Theme.accent : Theme.muted
-        footerLabel.stringValue = L("pane.footer", state.visibleCount, state.selection.count, formatBytes(state.selectionBytes))
+        // The volume the folder lives on, named, with a chevron so it reads as a popup.
+        volumeButton.title = " " + (VolumeList.containing(state.folder, in: host?.volumeFacts ?? [])?.name ?? L("volumes.button"))
+        volumeButton.imagePosition = .imageLeading
+        volumeButton.image = NSImage(systemSymbolName: "externaldrive", accessibilityDescription: L("volumes.button"))
+        volumeButton.attributedTitle = NSAttributedString(string: volumeButton.title + " ▾", attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: Theme.muted])
+        footerLabel.stringValue = L("pane.footer", isTree ? tree?.visibleCount ?? 0 : state.visibleCount, state.selection.count, formatBytes(state.selectionBytes))
         tagLabel.stringValue = L(isActive ? "pane.tag.focused" : "pane.tag.ready")   // inactive pane: muted READY (symmetry)
         tagLabel.textColor = isActive ? Theme.accent : Theme.muted
         for c in table.tableColumns {

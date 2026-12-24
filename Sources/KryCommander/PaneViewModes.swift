@@ -35,6 +35,7 @@ extension PaneViewController {
         if m != .tree { tree = nil }
         if let c = canvas { c.pane = self; scroll.documentView = c; scroll.hasHorizontalScroller = m == .brief }
         else { scroll.hasHorizontalScroller = false }
+        scroll.autohidesScrollers = true   // Brief: no scrollbars while nothing overflows
         renderMode()
     }
 
@@ -46,7 +47,7 @@ extension PaneViewController {
             let root = state.folder
             if tree?.root.standardizedFileURL != root.standardizedFileURL {
                 treeGen += 1; treePending = []
-                tree = TreeState(root: root, showHidden: showHidden)
+                tree = TreeState(root: root, showHidden: showHidden, showRoot: true)
             }
             feedTree()
             if tree?.showHidden != showHidden { tree?.showHidden = showHidden }
@@ -72,7 +73,7 @@ extension PaneViewController {
                 }
             }
         }
-        c.reload(); c.scrollToCursor()
+        c.reload(); c.scrollToCursor(); updateChrome()   // the tree footer counts the rows just built
     }
 
     /// Lists the folders the tree is waiting for off the main thread and feeds the results back.
