@@ -83,6 +83,11 @@ import AppKit
             item("menu.deselectAll", #selector(MainWindowController.deselectAll), "a", [.command, .option]),
             item("menu.filter", #selector(MainWindowController.focusFilter), "f")])
         add("menu.view", [
+            item("menu.viewBrief", #selector(MainWindowController.viewBrief), "1", [.command, .option]),
+            item("menu.viewFull", #selector(MainWindowController.viewFull), "2", [.command, .option]),
+            item("menu.viewTree", #selector(MainWindowController.viewTree), "3", [.command, .option]),
+            item("menu.viewThumbnails", #selector(MainWindowController.viewThumbnails), "4", [.command, .option]),
+            .separator(),
             item("menu.sortName", #selector(MainWindowController.sortName), "1"),
             item("menu.sortDate", #selector(MainWindowController.sortDate), "2"),
             item("menu.sortSize", #selector(MainWindowController.sortSize), "3"),

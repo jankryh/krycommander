@@ -121,7 +121,7 @@ import KryCommanderCore
         ops.onJobs = { [weak self] in self?.jobsChanged($0) }
         ops.onFinished = { [weak self] in self?.left.reload(); self?.right.reload(); self?.updateFreeSpace() }
         ops.onError = { [weak self] in self?.alert($0) }
-        ql.currentURL = { [weak self] in self?.active.state.cursorEntry?.url }
+        ql.currentURL = { [weak self] in self?.active.cursorURL }
         errorReporter = { [weak self] key in Task { @MainActor in self?.usage.log(.error(key: key)) } }
         KryApplication.onAction = { [weak self] sel, sender in self?.logAction(sel, sender: sender) }
         left.reload(); right.reload()
@@ -175,14 +175,14 @@ import KryCommanderCore
     @objc func moveToOther() { transfer(.move) }
     /// Cmd+Shift+C/M: into a browsed ZIP = insert review (M2-AC-28); out of one = extract review; else the normal copy/move review.
     func transfer(_ kind: OperationKind, _ urls: [URL]? = nil) {
-        let urls = urls ?? active.state.targets.map(\.url)
+        let urls = urls ?? active.targetEntries.map(\.url)
         if let z = other.zip { reviewInsert(urls, into: z.archive); return }
         if let z = active.zip { reviewExtract(z.archive, members: active.zipMemberTargets(), into: other.state.folder); return }
         review(kind, urls, into: other.state.folder)
     }
     @objc func paste() { review(.copy, active.pasteboardURLs(), into: active.state.folder) }
     @objc func pasteMove() { review(.move, active.pasteboardURLs(), into: active.state.folder) }
-    @objc func trashTargets() { trash(active.state.targets.map(\.url)) }
+    @objc func trashTargets() { trash(active.targetEntries.map(\.url)) }
     func trash(_ urls: [URL]) {
         do { present(try planner.trash(urls)) } catch { alert(message(for: error)) }
     }
@@ -205,18 +205,18 @@ import KryCommanderCore
     }
     /// Rename sheet (the palette's `/rename` without argument).
     func renameSheet() {
-        guard let e = active.state.cursorEntry else { return }
+        guard let e = active.cursorTarget else { return }
         prompt(L("prompt.rename"), initial: e.name) { [self] n in renameTo(n, e.url) }
     }
     func renameTo(_ n: String, _ url: URL? = nil) {
-        guard let url = url ?? active.state.cursorEntry?.url else { return }
+        guard let url = url ?? active.cursorURL else { return }
         let pane = [left, right].first { $0.state.folder.standardizedFileURL == url.deletingLastPathComponent().standardizedFileURL } ?? active
         pane.pendingFocus = n   // keep the cursor on the renamed item after the reload
         runDirect { () throws(CoreError) in try planner.rename(url, to: n) }
     }
     @objc func rename() {
         if active.state.targets.count >= 2, active.state.selection.count >= 2, active.zip == nil { multiRename(); return }
-        if workspace.renameInline, active.state.cursorEntry != nil { active.beginInlineRename() } else { renameSheet() }
+        if workspace.renameInline, active.cursorTarget != nil { active.beginInlineRename() } else { renameSheet() }
     }
 
     // MARK: folder sizes, zoom, appearance (Core: FolderSizer, ZoomLevel, WorkspaceState)
@@ -260,7 +260,7 @@ import KryCommanderCore
         }
     }
     @objc func clone() {
-        guard let e = active.state.cursorEntry else { return }
+        guard let e = active.cursorTarget else { return }
         do { present(try planner.clone(e.url, as: nil)) } catch { alert(message(for: error)) }   // Copy plan: review sheet like every Copy
     }
     @objc func cancelOperation() { ops.cancel(); ai.cancel() }
@@ -307,6 +307,10 @@ import KryCommanderCore
         case "trash": trashTargets()
         case "refresh": refresh()
         case "hidden": toggleHidden()
+        case "viewBrief": viewBrief()
+        case "viewFull": viewFull()
+        case "viewTree": viewTree()
+        case "viewThumbnails": viewThumbnails()
         case "home": goHome()
         case "quickLook": quickLook()
         case "newTab": newTab()
@@ -402,7 +406,7 @@ import KryCommanderCore
     }
 
     /// Cmd+Shift+A: in a browsed archive or with an archive under the cursor = extract to the other pane; otherwise create an archive of the targets in the other pane.
-    @objc func zipAction() { zip(active.state.targets) }
+    @objc func zipAction() { zip(active.targetEntries) }
     /// Shared by ⇧⌘A and the context menu: same target, the other pane's folder.
     func zip(_ t: [Entry]) {
         if let z = active.zip { reviewExtract(z.archive, members: active.zipMemberTargets(), into: other.state.folder); return }
@@ -509,6 +513,16 @@ import KryCommanderCore
     @objc func sortName() { active.sort(.name) }
     @objc func sortDate() { active.sort(.date) }
     @objc func sortSize() { active.sort(.size) }
+    /// View menu, header segmented control and palette: the active pane's tab.
+    @objc func viewBrief() { active.setMode(.brief) }
+    @objc func viewFull() { active.setMode(.full) }
+    @objc func viewTree() { active.setMode(.tree) }
+    @objc func viewThumbnails() { active.setMode(.thumbnails) }
+    func setThumbnailSize(_ v: Int) {
+        workspace.thumbnailSize = ThumbnailSize.clamp(v)
+        for p in [left, right] { p.thumbSlider.integerValue = workspace.thumbnailSize; p.renderMode() }
+        persist()
+    }
     @objc func toggleHidden() { showHidden.toggle(); for p in [left, right] { p.showHidden = showHidden; p.reload() } }
     @objc func refresh() { active.reload() }
     @objc func goHome() { active.go(to: FileManager.default.homeDirectoryForCurrentUser) }

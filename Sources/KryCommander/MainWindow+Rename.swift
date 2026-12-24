@@ -5,7 +5,7 @@ import KryCommanderCore
 extension MainWindowController {
     /// Menu item and palette entry: two or more marked items open the sheet, otherwise the normal single rename.
     @objc func multiRename() {
-        let marked = active.state.targets
+        let marked = active.targetEntries
         guard marked.count >= 2, active.zip == nil else { rename(); return }
         let items = marked.map { RenameItem(url: $0.url, modified: $0.modified, isDirectory: $0.kind == .directory) }
         let existing = Set((try? FileManager().contentsOfDirectory(atPath: active.state.folder.path)) ?? [])

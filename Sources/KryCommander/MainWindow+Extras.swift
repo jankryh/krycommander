@@ -19,12 +19,12 @@ extension MainWindowController {
     func syncPreview() {
         guard previewOn else { return }
         let e = active.state.cursorEntry
-        preview.show(e.flatMap { $0.kind == .directory ? nil : $0.url })
+        preview.show(active.isTree ? nil : e.flatMap { $0.kind == .directory ? nil : $0.url })
     }
 
     /// Cmd+E: Core decides editability; refusal is a localized message.
     @objc func editFile() {
-        guard let e = active.state.cursorEntry, e.kind != .directory, active.zip == nil else { return }
+        guard let e = active.state.cursorEntry, !active.isTree, e.kind != .directory, active.zip == nil else { return }
         if let open = editors.first(where: { $0.url == e.url }) { open.showWindow(nil); return }
         do {
             let ed = EditorWindowController(try GuardedSave.load(e.url))
@@ -60,5 +60,6 @@ extension MainWindowController {
         "toggleRail": "toggleRail", "addPlace": "addPlace", "zipAction": "zip", "goHome": "home", "quickLook": "quickLook",
         "togglePreview": "togglePreview", "editFile": "edit", "openVSCode": "openVSCode", "openTerminal": "openTerminal",
         "openClaude": "openClaude", "openCodex": "openCodex", "palette": "palette",
+        "viewBrief": "viewBrief", "viewFull": "viewFull", "viewTree": "viewTree", "viewThumbnails": "viewThumbnails",
     ]
 }

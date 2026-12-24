@@ -42,6 +42,11 @@ final class PaneTableView: NSTableView {
     var isActive = false { didSet { updateChrome() } }
 
     let table = PaneTableView()
+    let scroll = NSScrollView()
+    var canvas: ItemCanvas?
+    var tree: TreeState?
+    let modeControl = NSSegmentedControl(labels: ["", "", "", ""], trackingMode: .selectOne, target: nil, action: nil)
+    let thumbSlider = NSSlider(value: Double(ThumbnailSize.default), minValue: Double(ThumbnailSize.range.lowerBound), maxValue: Double(ThumbnailSize.range.upperBound), target: nil, action: nil)
     private let pathLabel = CrumbBar()   // clickable mono breadcrumbs: each component navigates the pane
     private let filterField = NSTextField()
     private let titleLabel = themedLabel(font: Theme.monoBold)
@@ -49,7 +54,7 @@ final class PaneTableView: NSTableView {
     let footerLabel = themedLabel(color: Theme.secondary), tagLabel = themedLabel(font: Theme.monoBold)
     let isLeft: Bool
     private let watcher = DirectoryWatcher()
-    private let lister = DirectoryLister()
+    let lister = DirectoryLister()
 
     private static let dragType = NSPasteboard.PasteboardType("dev.kryhut.krycommander.pane")
 
@@ -95,7 +100,7 @@ final class PaneTableView: NSTableView {
     func loadTab() {
         state = PaneState(folder: tabs.current.folder, sort: tabs.current.sort)
         state.filter = tabs.current.filter
-        table.reloadData(); reload(); updateTabBar(); onTabsChanged?()
+        tree = nil; table.reloadData(); applyMode(); reload(); updateTabBar(); onTabsChanged?()
     }
     func newTab() { syncTab(); tabs.open(); loadTab() }
     func closeTab() { syncTab(); if tabs.close() { loadTab() } }
@@ -160,7 +165,7 @@ final class PaneTableView: NSTableView {
         table.setDraggingSourceOperationMask([.copy, .move], forLocal: false)
         table.target = self; table.doubleAction = #selector(activateCursor)
         table.action = #selector(rowClicked)
-        let scroll = NSScrollView(); scroll.documentView = table; scroll.hasVerticalScroller = true
+        scroll.documentView = table; scroll.hasVerticalScroller = true
         scroll.drawsBackground = true; scroll.backgroundColor = Theme.paneBg
         scroll.translatesAutoresizingMaskIntoConstraints = false
         pathLabel.onPick = { [weak self] url in self?.pathClicked(url) }
@@ -179,7 +184,16 @@ final class PaneTableView: NSTableView {
         volumeButton.isBordered = false; volumeButton.toolTip = L("volumes.button"); volumeButton.setAccessibilityLabel(L("volumes.button"))
         volumeButton.refusesFirstResponder = true; volumeButton.target = self; volumeButton.action = #selector(showVolumes)
         volumeButton.translatesAutoresizingMaskIntoConstraints = false
-        for v in [accentBar, titleLabel, volumeButton, pathLabel, filterBox] { header.addSubview(v) }
+        for (i, sym) in ["list.bullet", "tablecells", "list.bullet.indent", "square.grid.2x2"].enumerated() {
+            modeControl.setImage(NSImage(systemSymbolName: sym, accessibilityDescription: L(["menu.viewBrief", "menu.viewFull", "menu.viewTree", "menu.viewThumbnails"][i])), forSegment: i)
+            modeControl.setToolTip(L(["menu.viewBrief", "menu.viewFull", "menu.viewTree", "menu.viewThumbnails"][i]), forSegment: i)
+        }
+        modeControl.controlSize = .small; modeControl.segmentStyle = .smallSquare; modeControl.refusesFirstResponder = true
+        modeControl.target = self; modeControl.action = #selector(modeChanged); modeControl.translatesAutoresizingMaskIntoConstraints = false
+        thumbSlider.controlSize = .small; thumbSlider.isContinuous = false; thumbSlider.refusesFirstResponder = true; thumbSlider.toolTip = L("view.thumbnailSize")
+        thumbSlider.target = self; thumbSlider.action = #selector(thumbSizeChanged); thumbSlider.isHidden = true
+        thumbSlider.translatesAutoresizingMaskIntoConstraints = false
+        for v in [accentBar, titleLabel, volumeButton, modeControl, thumbSlider, pathLabel, filterBox] { header.addSubview(v) }
         for v in [footerLabel, tagLabel] { footer.addSubview(v) }
         let root = BoxView(); root.fill = Theme.paneBg
         tabBar.fill = Theme.headerBg; tabBar.edges = [.bottom]; tabBar.translatesAutoresizingMaskIntoConstraints = false
@@ -199,6 +213,9 @@ final class PaneTableView: NSTableView {
             titleLabel.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 12),
             volumeButton.leadingAnchor.constraint(equalTo: titleLabel.trailingAnchor, constant: 8), volumeButton.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
             titleLabel.topAnchor.constraint(equalTo: header.topAnchor, constant: 6),
+            modeControl.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -8), modeControl.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
+            thumbSlider.trailingAnchor.constraint(equalTo: modeControl.leadingAnchor, constant: -8), thumbSlider.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
+            thumbSlider.widthAnchor.constraint(equalToConstant: 90),
             pathLabel.topAnchor.constraint(equalTo: tabBar.bottomAnchor, constant: 4),
             pathLabel.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 10),
             pathLabel.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -8),
@@ -223,11 +240,11 @@ final class PaneTableView: NSTableView {
             root.widthAnchor.constraint(greaterThanOrEqualToConstant: 320),
         ])
         view = root
-        updateChrome(); updateTabBar()
+        updateChrome(); updateTabBar(); applyMode()
     }
 
     var window: NSWindow? { view.window }
-    func focus() { view.window?.makeFirstResponder(table) }
+    func focus() { view.window?.makeFirstResponder(canvas ?? table) }
     @objc func showVolumes() { onVolumes?(self, volumeButton) }
     func setActive(_ a: Bool) { if a { onActivate?(self) } }
 
@@ -247,7 +264,8 @@ final class PaneTableView: NSTableView {
                 self.state.load(entries)
                 if let name = name ?? self.pendingFocus { self.state.focus(name) }
                 if self.pendingFocus.map({ n in entries.contains { $0.name == n } }) == true { self.pendingFocus = nil }
-                self.table.reloadData(); self.syncTableCursor(); self.updateChrome()
+                self.tree?.refresh()
+                self.table.reloadData(); self.syncTableCursor(); self.updateChrome(); self.renderMode()
             case .failure(let e): self.onError?(e)
             }
             self.watcher.watch(self.state.folder) { [weak self] in self?.reload() }
@@ -262,7 +280,7 @@ final class PaneTableView: NSTableView {
         updateTabBar(); onNavigate?(folder); onTabsChanged?()
     }
 
-    func refreshView() { table.reloadData(); syncTableCursor(); updateChrome(); onCursorChange?() }
+    func refreshView() { table.reloadData(); syncTableCursor(); updateChrome(); renderMode(); onCursorChange?() }
 
     private func syncTableCursor() {
         if let c = state.cursor { table.selectRowIndexes([c], byExtendingSelection: false); table.scrollRowToVisible(c) }
@@ -375,6 +393,7 @@ final class PaneTableView: NSTableView {
 
     @objc func activateCursor() {
         if zip != nil { zipActivate(); return }
+        if isTree { enterTreeCursor(); return }
         if state.isOnParentRow { goParent(); return }
         guard let e = state.cursorEntry else { return }
         if let dir = DirectoryLister.folderTarget(of: e) { go(to: dir) }   // folders and symlinks to folders
@@ -402,6 +421,7 @@ final class PaneTableView: NSTableView {
     func handleKey(_ event: NSEvent) -> Bool {
         let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
         let shift = mods == .shift
+        if let handled = modeKey(event, mods) { if handled { refreshView() }; return handled }
         switch event.keyCode {
         case 48 where mods.isEmpty || shift:                    // Tab / Shift+Tab: switch pane (Ctrl+Tab is the tab menu item)
             onSwitchPane?(); return true
@@ -436,7 +456,7 @@ final class PaneTableView: NSTableView {
         refreshView(); return true
     }
 
-    private var pageSize: Int { max(1, Int(table.visibleRect.height / max(table.rowHeight + 2, 1)) - 1) }
+    var pageSize: Int { max(1, Int(table.visibleRect.height / max(table.rowHeight + 2, 1)) - 1) }
 
     func openWithMenu() {
         guard let c = state.cursor, let url = state.cursorEntry?.url else { return }
@@ -476,7 +496,11 @@ final class PaneTableView: NSTableView {
                                                              options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty
         else { return false }
         if let z = zip { if DropRules.acceptsDrop(ontoArchive: z.archive) { onZipDrop?(urls, z.archive) }; return true }   // ZIP = insert review; other archives are read-only
-        let fromPane = (info.draggingSource as? NSTableView) is PaneTableView
+        return acceptDropped(urls, fromPane: (info.draggingSource as? NSTableView) is PaneTableView)
+    }
+
+    /// Shared by the table and the canvases: same rules (DropRules), always ends in the review sheet.
+    func acceptDropped(_ urls: [URL], fromPane: Bool) -> Bool {
         let flags = NSEvent.modifierFlags
         let vols = DeviceVolumeResolver()
         let same = (try? vols.volume(of: urls[0])) == (try? vols.volume(of: state.folder))
@@ -493,11 +517,11 @@ final class PaneTableView: NSTableView {
 
     func copyToPasteboard() {
         let pb = NSPasteboard.general; pb.clearContents()
-        pb.writeObjects(state.targets.map { $0.url as NSURL })
+        pb.writeObjects(targetEntries.map { $0.url as NSURL })
     }
     func copyPathToPasteboard(_ urls: [URL]? = nil) {
         let pb = NSPasteboard.general; pb.clearContents()
-        pb.setString((urls ?? state.targets.map(\.url)).map(\.path).joined(separator: "\n"), forType: .string)
+        pb.setString((urls ?? targetEntries.map(\.url)).map(\.path).joined(separator: "\n"), forType: .string)
     }
     func pasteboardURLs() -> [URL] {
         NSPasteboard.general.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []

@@ -21,7 +21,8 @@ extension PaneViewController {
     func contextMenu(forRow row: Int) -> NSMenu? {
         guard zip == nil, let host else { return nil }
         setActive(true)
-        let targets = state.contextTargets(row: row)
+        let targets = isTree ? (tree?.contextTargets(row: row) ?? []) : state.contextTargets(row: row)
+        if isTree, row >= 0 { renderMode() }
         guard !targets.isEmpty else { return backgroundMenu() }       // `..` or below the rows: the empty-space menu
         refreshView()
         let urls = targets.map(\.url), single = targets.count == 1

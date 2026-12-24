@@ -1,0 +1,151 @@
+import AppKit
+import KryCommanderCore
+
+/// Brief / Tree / Thumbnails glue. Cursor, marks and filter stay in Core (`PaneState`; the tree keeps folder-path marks in
+/// `TreeState`), the canvases only draw and forward gestures, so every key, click, drop and menu has one implementation.
+extension PaneViewController {
+    var mode: ViewMode { zip != nil && tabs.current.viewMode == .tree ? .full : tabs.current.viewMode }
+    var isTree: Bool { mode == .tree }
+    /// What actions (copy, trash, compress, drag) work on: the tree's folders in Tree mode, else the marks or the cursor.
+    var targetEntries: [Entry] { isTree ? tree?.targetEntries ?? [] : state.targets }
+    /// The entry under the cursor in any mode (the tree's folder is looked up in its own listing).
+    var cursorTarget: Entry? { isTree ? tree.flatMap { t in t.cursorRow.flatMap { t.entries(for: [$0.url]).first } } : state.cursorEntry }
+    var cursorURL: URL? { isTree ? tree?.cursorRow?.url : state.cursorEntry?.url }
+
+    func setMode(_ m: ViewMode) {
+        guard tabs.current.viewMode != m else { return }
+        tabs.current.viewMode = m
+        applyMode(); onTabsChanged?()
+        if isActive { focus() }
+    }
+
+    /// Shows the table or the canvas of the current mode and syncs the header controls.
+    func applyMode() {
+        let m = mode
+        modeControl.selectedSegment = ViewMode.allCases.firstIndex(of: tabs.current.viewMode) ?? 1
+        thumbSlider.isHidden = m != .thumbnails
+        thumbSlider.integerValue = host?.workspace.thumbnailSize ?? ThumbnailSize.default
+        (canvas as? ThumbCanvas)?.cancelAll()
+        switch m {
+        case .full: canvas = nil; scroll.documentView = table
+        case .brief: if !(canvas is BriefCanvas) { canvas = BriefCanvas() }
+        case .tree: if !(canvas is TreeCanvas) { canvas = TreeCanvas() }
+        case .thumbnails: if !(canvas is ThumbCanvas) { canvas = ThumbCanvas() }
+        }
+        if m != .tree { tree = nil }
+        if let c = canvas { c.pane = self; scroll.documentView = c; scroll.hasHorizontalScroller = m == .brief }
+        else { scroll.hasHorizontalScroller = false }
+        renderMode()
+    }
+
+    /// Rebuilds the canvas items from the model. Cheap; called with every refresh.
+    func renderMode() {
+        guard let c = canvas else { return }
+        switch mode {
+        case .tree:
+            let root = state.folder
+            if tree?.root.standardizedFileURL != root.standardizedFileURL {
+                let l = lister
+                tree = TreeState(root: root, showHidden: showHidden) { try? l.list($0, showHidden: true) }   // shortcut: listed on the main thread when a folder is expanded; move off-main if a slow volume hurts
+            }
+            if tree?.showHidden != showHidden { tree?.showHidden = showHidden }
+            if tree?.filter != state.filter { tree?.filter = state.filter }
+            guard let t = tree else { return }
+            c.items = t.rows.map { CanvasItem(name: $0.name, url: $0.url, isFolder: true, marked: t.marks.contains($0.url.path), depth: $0.depth, expanded: $0.expanded) }
+            c.cursor = t.cursor
+        default:
+            c.items = state.visible.map { e in
+                CanvasItem(name: e.name, url: e.url, isFolder: e.kind == .directory, isPackage: e.isPackage, marked: state.selection.contains(e.name))
+            }
+            c.cursor = state.cursor
+        }
+        if let t = c as? ThumbCanvas {
+            t.cell = CGFloat(host?.workspace.thumbnailSize ?? ThumbnailSize.default)
+            if t.folder != state.folder { t.folder = state.folder }
+        }
+        c.reload(); c.scrollToCursor()
+    }
+
+    @objc func modeChanged() { setMode(ViewMode.allCases[max(modeControl.selectedSegment, 0)]) }
+    @objc func thumbSizeChanged() { host?.setThumbnailSize(thumbSlider.integerValue) }
+
+    // MARK: keys (arrows depend on the mode: ADR 0004)
+
+    /// nil = not a mode key, the normal handler goes on.
+    func modeKey(_ event: NSEvent, _ mods: NSEvent.ModifierFlags) -> Bool? {
+        let plain = mods.isEmpty, shift = mods == .shift
+        guard plain || shift, zip == nil || mode != .tree else { return nil }
+        if isTree, var t = tree {
+            guard plain else { return event.keyCode == 123 || event.keyCode == 124 ? true : nil }
+            switch event.keyCode {
+            case 126: t.move(.up)
+            case 125: t.move(.down)
+            case 116: t.move(.pageUp(pageRows))
+            case 121: t.move(.pageDown(pageRows))
+            case 115: t.move(.home)
+            case 119: t.move(.end)
+            case 124: t.right()
+            case 123: t.left()
+            case 36, 76: tree = t; enterTreeCursor(); return true
+            case 49 where state.filter.isEmpty: t.toggleMark(); t.move(.down)
+            case 53 where state.filter.isEmpty && sizing.isEmpty: t.clearMarks()
+            default: return nil
+            }
+            tree = t; refreshView(); return true
+        }
+        let move: CursorMove
+        switch (mode, event.keyCode) {
+        case (.brief, 123): move = .pageUp(briefRows)
+        case (.brief, 124): move = .pageDown(briefRows)
+        case (.thumbnails, 123): move = .up
+        case (.thumbnails, 124): move = .down
+        case (.thumbnails, 126): move = .pageUp(thumbColumns)
+        case (.thumbnails, 125): move = .pageDown(thumbColumns)
+        default: return nil
+        }
+        if shift { state.extend(move) } else { state.move(move) }
+        refreshView(); return true
+    }
+
+    var pageRows: Int { max(1, Int(scroll.contentView.bounds.height / max(Theme.rowHeight, 1)) - 1) }
+    private var briefRows: Int { (canvas as? BriefCanvas)?.layout.rowsPerColumn ?? 1 }
+    private var thumbColumns: Int { (canvas as? ThumbCanvas)?.columns ?? 1 }
+
+    /// Return in Tree: the tab goes into the cursor folder and the tree re-roots there.
+    func enterTreeCursor() { if let u = tree?.enterTarget { go(to: u) } }
+
+    // MARK: mouse
+
+    func canvasMouseDown(_ event: NSEvent, index: Int?, disclosure: Bool) {
+        setActive(true)
+        let mods = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        if isTree {
+            if let i = index, var t = tree {
+                if mods == .command { t.toggleMark(row: i) }
+                else if disclosure, t.rows.indices.contains(i) { t.click(row: i); t.rows[i].expanded ? t.left() : t.right() }
+                else { t.click(row: i) }
+                tree = t
+                if event.clickCount == 2, mods.isEmpty, !disclosure { enterTreeCursor(); return }
+            }
+        } else if let i = index {
+            if mods == .command { state.toggleMark(row: i) } else if mods == .shift { state.markRange(toRow: i) } else { state.click(row: i) }
+            if event.clickCount == 2, mods.isEmpty { activateCursor(); return }
+        }
+        refreshView(); focus()
+    }
+
+    /// Files a drag out of a canvas carries: the marked ones when the dragged row is marked, else only that row.
+    func dragURLs(index: Int) -> [URL] {
+        if isTree, let t = tree, t.rows.indices.contains(index) {
+            return t.marks.contains(t.rows[index].url.path) ? t.targets : [t.rows[index].url]
+        }
+        guard state.visible.indices.contains(index), state.visible[index].name != PaneState.parentRowName else { return [] }
+        return state.selection.contains(state.visible[index].name) ? state.targets.map(\.url) : [state.visible[index].url]
+    }
+
+    func performDrop(_ info: any NSDraggingInfo) -> Bool {
+        guard let urls = info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty
+        else { return false }
+        return acceptDropped(urls, fromPane: info.draggingSource is ItemCanvas || (info.draggingSource as? NSTableView) is PaneTableView)
+    }
+}
