@@ -95,7 +95,7 @@ import Foundation
         let l = ArchiveCommand.list(a)
         #expect(l.argv == ["/usr/bin/tar", "-t", "-v", "-f", "/data/a.tar.xz"] && l.environment == ["LC_ALL": "C"])
         let x = ArchiveCommand.extract(archive: a, members: ["dir/a[1].txt", "b*", "-weird"], into: s)
-        #expect(x.argv == ["/usr/bin/tar", "-x", "-f", "/data/a.tar.xz", "-C", "/tmp/stg", "--no-same-owner", "--no-same-permissions", "--",
+        #expect(x.argv == ["/usr/bin/tar", "-x", "-f", "/data/a.tar.xz", "-C", "/tmp/stg", "--no-same-owner", "--no-same-permissions", "--no-recursion", "--",
                            "dir/a\\[1\\].txt", "b\\*", "-weird"] && x.environment == ["LC_ALL": "C"])
         let out = URL(fileURLWithPath: "/tmp/out.x"), p = URL(fileURLWithPath: "/src")
         let want: [(ArchiveFormat, [String])] = [(.tarGz, ["-z"]), (.tarXz, ["-J"]), (.sevenZip, ["--format", "7zip"])]
@@ -260,7 +260,7 @@ import Foundation
         let names = try run(plain).1.split(separator: "\n").map(String.init)
         #expect(Set(names) == ["./-odd name.txt", "./sub/", "./sub/b.txt"])
         let stg = t.path("stg"); try FileManager.default.createDirectory(at: stg, withIntermediateDirectories: true)
-        #expect(try run(ArchiveCommand.extract(archive: archive, members: ["./sub/"], into: stg)).0 == 0)
+        #expect(try run(ArchiveCommand.extract(archive: archive, members: ["./sub/", "./sub/b.txt"], into: stg)).0 == 0)
         #expect(t.read("stg/sub/b.txt") == "B" && !t.exists("stg/-odd name.txt"))
         try SafeExtract.validate(staging: stg, outputs: ["sub"])
     }
@@ -272,4 +272,43 @@ final class Seen: @unchecked Sendable {   // lock-guarded capture of what the fa
     var argv: [String] { lock.withLock { a } }
     var env: [String: String] { lock.withLock { e } }
     func set(_ a: [String], _ e: [String: String]) { lock.withLock { self.a = a; self.e = e } }
+}
+
+@Suite struct TarExtractRealTests {
+    @Test("V13-AC-21 extracting a folder whose unsafe members were skipped: only the safe members land, the job completes")
+    func directoryMemberDoesNotRecurse() async throws {
+        guard FileManager.default.isExecutableFile(atPath: "/usr/bin/tar") else { return }
+        let t = try TempDir.make(["src/dir/ok.txt": .file("OK"), "out/": .folder])
+        let fm = FileManager.default
+        try fm.createSymbolicLink(atPath: t.path("src/dir/evil").path, withDestinationPath: "/etc")
+        try fm.linkItem(at: t.path("src/dir/ok.txt"), to: t.path("src/dir/hard"))
+        @Sendable func run(_ c: ZipCommand) throws {
+            let p = Process(); p.executableURL = URL(fileURLWithPath: c.executable); p.arguments = c.arguments
+            var env = ProcessInfo.processInfo.environment; env.merge(c.environment) { $1 }; p.environment = env
+            let e = Pipe(); p.standardError = e; p.standardOutput = Pipe()
+            try p.run(); let err = e.fileHandleForReading.readDataToEndOfFile(); p.waitUntilExit()
+            if p.terminationStatus != 0 { throw CoreError.corruptArchive(String(decoding: err, as: UTF8.self)) }
+        }
+        let archive = t.path("a.tar")
+        try run(ZipCommand(executable: "/usr/bin/tar", arguments: ["-c", "-f", archive.path, "-C", t.path("src").path, "./dir"], cwd: nil))
+        // Listing as bsdtar prints it (the host may have GNU tar, whose format differs).
+        let listing = """
+        drwxr-xr-x  0 u g 0 Jan  2  2020 ./dir/
+        -rw-r--r--  0 u g 2 Jan  2  2020 ./dir/ok.txt
+        lrwxrwxrwx  0 u g 0 Jan  2  2020 ./dir/evil -> /etc
+        hrw-r--r--  0 u g 0 Jan  2  2020 ./dir/hard link to ./dir/ok.txt
+        """
+        let entries = try TarListing.parse(listing, referenceYear: 2026)
+        let plan = try ZipPlanner().extract(entries: entries, format: .tar, archive: archive, members: nil, into: t.path("out"))
+        #expect(plan.skipped.count == 2 && plan.members == ["./dir/", "./dir/ok.txt"])
+        let out = await ZipExecutor(run: { try run($0) }, trash: FolderTrash(root: t.url)).execute(plan)
+        #expect(out.status == .completed)
+        #expect(t.read("out/dir/ok.txt") == "OK" && !t.exists("out/dir/evil") && !t.exists("out/dir/hard"))
+    }
+
+    @Test("V13-AC-18 bsdtar's C escapes for control characters decode and mark the entry unsafe instead of failing the listing")
+    func controlEscapes() throws {
+        let e = try TarListing.parse("-rw-r--r--  0 u g 1 Jan  2  2020 ./new\\nline.txt\n-rw-r--r--  0 u g 1 Jan  2  2020 ./ok.txt\n", referenceYear: 2026)
+        #expect(e.count == 2 && e[0].isUnsafe && !e[1].isUnsafe)
+    }
 }

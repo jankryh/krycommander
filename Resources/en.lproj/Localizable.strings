@@ -448,4 +448,5 @@
 "cmd.jobs" = "Show running operations";
 "error.encryptedArchive" = "Encrypted archives are not supported: %@";
 "error.unsafeArchive" = "Unsafe archive content refused, nothing was extracted: %@";
+"zip.err.differentFolders" = "Tar and 7z need all items in one folder. Pick ZIP, or select items from one folder.";
 "zip.format" = "Format";

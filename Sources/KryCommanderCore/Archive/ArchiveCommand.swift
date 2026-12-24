@@ -14,11 +14,12 @@ public enum ArchiveCommand {
         ZipCommand(executable: executable, arguments: ["-t", "-v", "-f", archive.path], cwd: nil, environment: ["LC_ALL": locale])
     }
 
-    /// `tar -x -f <archive> -C <staging> --no-same-owner --no-same-permissions -- <members…>`.
+    /// `tar -x -f <archive> -C <staging> --no-same-owner --no-same-permissions --no-recursion -- <members…>`.
+    /// `--no-recursion`: a directory member extracts itself only, so members the plan skipped as unsafe never come back through it.
     /// No `-P`: bsdtar's own refusal of absolute and `..` paths stays on. Members are the exact names from the listing, glob-escaped.
     public static func extract(archive: URL, members: [String], into staging: URL) -> ZipCommand {
         ZipCommand(executable: executable,
-                   arguments: ["-x", "-f", archive.path, "-C", staging.path, "--no-same-owner", "--no-same-permissions", "--"]
+                   arguments: ["-x", "-f", archive.path, "-C", staging.path, "--no-same-owner", "--no-same-permissions", "--no-recursion", "--"]
                        + members.map(ZipCommand.escapeGlob),
                    cwd: nil, environment: ["LC_ALL": locale])
     }

@@ -246,3 +246,86 @@ actor Log { var lines: [String] = []; func add(_ s: String) { lines.append(s) } 
         #expect(!t.exists("d1/a") && !t.exists("d2/b") && t.exists("a"))
     }
 }
+
+/// Blocks the copier thread at a chosen file until the test has issued its queue call (the copier is synchronous).
+final class Rendezvous: @unchecked Sendable {   // lock-guarded flag + semaphore
+    private let lock = NSLock(), sem = DispatchSemaphore(value: 0)
+    private var reached = false
+    var isReached: Bool { lock.withLock { reached } }
+    func arriveAndWait() { lock.withLock { reached = true }; sem.wait() }
+    func release() { sem.signal() }
+}
+
+/// Copies file 1 normally; in file 2 it writes some bytes, reports progress, gets cancelled, and reports progress again.
+final class CancelMidFileCopier: FileCopier, @unchecked Sendable {
+    private let lock = NSLock()
+    private var n = 0
+    func copy(_ from: URL, to: URL, progress: @Sendable (Int64) -> Bool) throws(CoreError) -> Bool {
+        let i = lock.withLock { n += 1; return n }
+        if i == 1 { try fs(to.path) { try FileManager().copyItem(at: from, to: to) }; _ = progress(4); return true }
+        try fs(to.path) { try Data("half".utf8).write(to: to) }
+        guard progress(1), progress(2) else { return false }
+        withUnsafeCurrentTask { $0?.cancel() }                      // cancel arrives in the middle of the file
+        guard progress(3) else { return false }                     // the copier must be told to stop
+        try fs(to.path) { try FileManager().removeItem(at: to); try FileManager().copyItem(at: from, to: to) }
+        return true
+    }
+}
+
+@Suite struct QueueControlTests {
+    let planner = Planner()
+    func files(_ n: Int) throws -> (TempDir, [URL]) {
+        var items: [String: Fixture] = ["dst/": .folder]
+        for i in 0..<n { items["s/f\(i)"] = .file("data\(i)") }
+        let t = try TempDir.make(items)
+        return (t, (0..<n).map { t.path("s/f\($0)") })
+    }
+
+    @Test("V13-AC-04 JobQueue.pause holds a RUNNING job at its next checkpoint and shows it paused; JobQueue.resume lets it finish")
+    func pauseRunningJob() async throws {
+        let (t, srcs) = try files(6)
+        let plan = try planner.copy(srcs, into: t.path("dst"), policy: .skip)
+        let copier = FakeCopier(), rv = Rendezvous()
+        copier.onDone = { if $0 == 2 { rv.arriveAndWait() } }
+        let q = JobQueue()
+        let id = await q.enqueue(.plan(plan, title: "t", trash: FolderTrash(root: t.url), journal: nil, copier: copier))
+        while !rv.isReached { await Task.yield() }
+        await q.pause(id); rv.release()
+        let gate = try #require(await q.gate(of: id))
+        while !gate.isWaiting, await q.current().first(where: { $0.id == id })?.state != .completed { await Task.yield() }
+        #expect(await q.current().first { $0.id == id }?.state == .paused)
+        #expect(copier.copied == 2 && t.names("dst").count == 2)
+        await q.resume(id); await q.waitUntilIdle()
+        #expect(await q.current().first { $0.id == id }?.state == .completed && t.names("dst").count == 6)
+    }
+
+    @Test("V13-AC-05 JobQueue.cancel on a RUNNING plan job: cancelled, journal start + 4 effects + end")
+    func cancelRunningJob() async throws {
+        let (t, srcs) = try files(10)
+        let plan = try planner.copy(srcs, into: t.path("dst"), policy: .skip)
+        let journal = try Journal(directory: t.path("journal"))
+        let copier = FakeCopier(), rv = Rendezvous()
+        copier.onDone = { if $0 == 4 { rv.arriveAndWait() } }
+        let q = JobQueue()
+        let id = await q.enqueue(.plan(plan, title: "t", trash: FolderTrash(root: t.url), journal: journal, copier: copier))
+        while !rv.isReached { await Task.yield() }
+        await q.cancel(id); rv.release(); await q.waitUntilIdle()
+        let s = try #require(await q.current().first { $0.id == id })
+        #expect(s.state == .cancelled && s.outcome?.status == .cancelled)
+        let rec = try #require(await journal.record(id: plan.id))
+        #expect(rec.status == .cancelled && rec.effects.count == 4 && t.names("dst") == ["f0", "f1", "f2", "f3"])
+    }
+
+    @Test("V13-AC-06 a cancel that arrives inside a file stops the copier through `progress`: half file to Trash, not journaled, listed as partial")
+    func cancelInsideCopier() async throws {
+        let (t, srcs) = try files(2)
+        let plan = try planner.copy(srcs, into: t.path("dst"), policy: .skip)
+        let journal = try Journal(directory: t.path("journal"))
+        let task = Task { await Executor(trash: FolderTrash(root: t.url), journal: journal, copier: CancelMidFileCopier()).run(plan) { _ in } }
+        let out = await task.value
+        #expect(out.status == .cancelled && out.partial == [t.path("dst/f1")])
+        #expect(!t.exists("dst/f1") && t.exists(".Trash/f1") && t.exists("dst/f0"))
+        let rec = try #require(await journal.record(id: plan.id))
+        #expect(!rec.effects.contains { if case .created(let u, _) = $0 { u.lastPathComponent == "f1" } else { false } })
+    }
+}

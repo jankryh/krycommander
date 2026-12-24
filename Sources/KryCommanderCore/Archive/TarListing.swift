@@ -74,6 +74,10 @@ public enum TarListing {
                 let j = u.index(after: i)
                 guard j < u.endIndex else { return nil }
                 if u[j] == "\\" { bytes.append(0x5C); i = u.index(after: j); continue }
+                // C escapes for control characters; they decode to bytes below 0x20, which marks the entry unsafe.
+                if let b = ["n": 0x0A, "t": 0x09, "r": 0x0D, "a": 0x07, "b": 0x08, "f": 0x0C, "v": 0x0B][String(u[j])] {
+                    bytes.append(UInt8(b)); i = u.index(after: j); continue
+                }
                 var v = 0, k = j, n = 0
                 while n < 3, k < u.endIndex, let d = u[k].properties.numericType != nil ? Int(String(u[k])) : nil, d < 8 {
                     v = v * 8 + d; k = u.index(after: k); n += 1
@@ -84,7 +88,7 @@ public enum TarListing {
                 bytes.append(contentsOf: Array(String(c).utf8)); i = u.index(after: i)
             }
         }
-        if let text = String(validating: bytes, as: UTF8.self) { return (text, bytes.contains(0), true) }
-        return (String(decoding: bytes, as: UTF8.self), bytes.contains(0), false)
+        if let text = String(validating: bytes, as: UTF8.self) { return (text, bytes.contains { $0 < 0x20 }, true) }
+        return (String(decoding: bytes, as: UTF8.self), bytes.contains { $0 < 0x20 }, false)
     }
 }

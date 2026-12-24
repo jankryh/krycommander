@@ -360,7 +360,7 @@ import KryCommanderCore
 
     // MARK: ZIP (Core: ZipReader, ZipPlanner, ZipExecutor; the app runs the tool and shows the review)
 
-    func presentZip(_ plan: ZipPlan, replan: ((ConflictPolicy) -> ZipPlan?)? = nil, replanFormat: ((ArchiveFormat) -> ZipPlan?)? = nil) {
+    func presentZip(_ plan: ZipPlan, replan: ((ConflictPolicy) -> ZipPlan?)? = nil, replanFormat: ((ArchiveFormat) throws(CoreError) -> ZipPlan)? = nil) {
         showSheet { close in
             ZipReviewSheet(plan: plan, replan: replan, replanFormat: replanFormat,
                            confirm: { [weak self] p in close(); self?.ops.run(zip: p) }, cancel: close)
@@ -395,7 +395,7 @@ import KryCommanderCore
     func compress(_ t: [Entry]) throws(CoreError) {
         let urls = t.map(\.url), folder = other.state.folder
         presentZip(try ZipPlanner().create(urls, in: folder),
-                   replanFormat: { try? ZipPlanner().create(urls, in: folder, format: $0) })
+                   replanFormat: { (f: ArchiveFormat) throws(CoreError) in try ZipPlanner().create(urls, in: folder, format: f) })
     }
 
     /// Return on a member: extract it to a temp folder through the planner (unsafe members excluded), then open it.
