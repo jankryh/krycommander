@@ -18,7 +18,21 @@ public struct Job: Sendable {
     public static func plan(_ plan: OperationPlan, title: String, trash: any Trash, journal: (any JournalSink)?,
                             copier: any FileCopier = FoundationCopier(), clock: any Clock = SystemClock()) -> Job {
         Job(title: title, retry: { failures in
-            Job.plan(plan.retrying(failures), title: title, trash: trash, journal: journal, copier: copier, clock: clock)
+            // A move whose copy is done and only whose source Trash failed retries just the Trash (never the copy again).
+            let trashOnly = failures.compactMap(\.trashOnly).flatMap { $0 }
+            let rest = failures.filter { $0.trashOnly == nil }
+            let trashPlan = OperationPlan(kind: .trash, policy: .stopOnConflict, destinationFolder: nil, topLevel: trashOnly,
+                                          nodes: trashOnly, strategy: nil)
+            if rest.isEmpty { return Job.plan(trashPlan, title: title, trash: trash, journal: journal, copier: copier, clock: clock) }
+            let copyRetry = plan.retrying(rest)
+            if trashOnly.isEmpty { return Job.plan(copyRetry, title: title, trash: trash, journal: journal, copier: copier, clock: clock) }
+            return Job(title: title) { gate, progress in
+                let exec = Executor(trash: trash, clock: clock, journal: journal, copier: copier, gate: gate)
+                let a = await exec.run(copyRetry, progress: progress)
+                let b = await exec.run(trashPlan, progress: progress)
+                return Outcome(planID: a.planID, status: a.status == .completed ? b.status : a.status, error: a.error ?? b.error,
+                               failures: a.failures + b.failures)
+            }
         }) { gate, progress in
             await Executor(trash: trash, clock: clock, journal: journal, copier: copier, gate: gate).run(plan, progress: progress)
         }

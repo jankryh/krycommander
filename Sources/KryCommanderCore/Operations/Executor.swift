@@ -228,8 +228,15 @@ private struct Run {
                     await journal?.record(plan.id, .trashed(original: u, trashed: map[u] ?? u))
                 }
             } catch {
+                // Only the Trash step failed: the copy is done and journaled, so a retry must trash again, not copy again.
                 kept.append(contentsOf: toTrash)
-                throw CoreError.io(path: top.source.path, message: error.localizedDescription)
+                let left = toTrash.enumerated().compactMap { i, u -> PlannedNode? in
+                    guard let info = try? FileInfo.read(u) else { return nil }
+                    return PlannedNode(source: u, destination: u, kind: info.kind, sourceMark: info.mark, resolution: .create,
+                                       bytes: 0, items: 1, group: i)
+                }
+                failures.append(ItemFailure(node: top, error: .io(path: top.source.path, message: error.localizedDescription),
+                                            trashOnly: left.isEmpty ? nil : left))
             }
         }
         return true

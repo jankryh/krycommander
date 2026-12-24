@@ -60,7 +60,11 @@ public struct OperationPlan: Sendable, Codable, Identifiable {
 /// One top-level item that failed while the rest of the job went on (ADR 0007).
 public struct ItemFailure: Sendable, Codable, Equatable {
     public let node: PlannedNode, error: CoreError
-    public init(node: PlannedNode, error: CoreError) { self.node = node; self.error = error }
+    /// Set when only the final Trash step of a move failed (the copy is done and journaled): retry trashes just these.
+    public let trashOnly: [PlannedNode]?
+    public init(node: PlannedNode, error: CoreError, trashOnly: [PlannedNode]? = nil) {
+        self.node = node; self.error = error; self.trashOnly = trashOnly
+    }
 }
 
 extension OperationPlan {

@@ -88,6 +88,24 @@ import Foundation
         #expect(Set(out.trashed.map(\.path)) == [t.path("s/f").path, t.path("s/tree").path])
     }
 
+    @Test("V13 carry-over: a failed source Trash after a cross-volume move retries only the Trash, never the copy")
+    func moveCrossTrashRetry() async throws {
+        let t = try TempDir.make(["s/f": .file("x"), "dst/": .folder])
+        let pl = Planner(volumes: FakeVolumes(other: [t.path("dst").path]))
+        let p = try pl.move([t.path("s/f")], into: t.path("dst"), policy: .skip)
+        let q = JobQueue()
+        let id = await q.enqueue(.plan(p, title: "m", trash: FlakyTrash(inner: FolderTrash(root: t.url)), journal: nil))
+        await q.waitUntilIdle()
+        let failed = try #require(await q.current().first { $0.id == id })
+        let f = try #require(failed.failures.first)
+        #expect(f.trashOnly?.map(\.source) == [t.path("s/f")] && t.exists("s/f") && t.exists("dst/f"))
+        let again = try #require(await q.retry(id))
+        await q.waitUntilIdle()
+        let s2 = try #require(await q.current().first { $0.id == again })
+        // A repeated copy would fail on the existing destination: a clean completion proves only the Trash ran.
+        #expect(s2.state == .completed && !s2.hasFailures && !t.exists("s/f") && t.read("dst/f") == "x")
+    }
+
     @Test("M1-AC-15 cross-volume move: Trash failure keeps the source and reports it")
     func moveCrossTrashFails() async throws {
         let t = try TempDir.make(["s/f": .file("x"), "dst/": .folder])
@@ -219,5 +237,17 @@ import Foundation
         let out = await Executor(trash: FolderTrash(root: t.url, failing: [t.path("a").path]))
             .run(try planner.trash([t.path("a"), t.path("b"), t.path("c")])) { _ in }
         #expect(out.status == .completed && out.failures.count == 1 && out.kept == [t.path("a")] && out.trashed == [t.path("b"), t.path("c")])
+    }
+}
+
+/// Fails the first call, then delegates.
+final class FlakyTrash: Trash, @unchecked Sendable {   // lock-guarded test double
+    private let lock = NSLock()
+    private var failed = false
+    let inner: FolderTrash
+    init(inner: FolderTrash) { self.inner = inner }
+    func trash(_ urls: [URL]) async throws -> [URL: URL] {
+        if lock.withLock({ defer { failed = true }; return !failed }) { throw CocoaError(.fileWriteNoPermission) }
+        return try await inner.trash(urls)
     }
 }
