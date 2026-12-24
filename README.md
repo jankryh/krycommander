@@ -6,6 +6,11 @@ A keyboard-first, two-pane file manager for macOS, inspired by Total Commander.
 
 KryCommander shows two folders side by side and lets you copy, move, rename and organise files without leaving the keyboard. Every operation is shown for review before it runs, nothing is ever deleted permanently (it goes to the Trash), and every change can be undone.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-dark.png">
+  <img src="docs/images/screenshot-light.png" alt="KryCommander: two panes with a Swift project on the left and Documents with Finder tags on the right, places and recent folders in the side rail">
+</picture>
+
 **Requirements:** macOS 26 Tahoe or later, Apple Silicon.
 
 ## Install
