@@ -1,0 +1,11 @@
+# Allowlist for secret scanners (gitleaks, Red Hat PwnedAlert / rh-pre-commit read the top-level [allowlist]).
+# Only the exact fake values used by unit tests are allowed, never whole files or folders.
+# Real credentials never belong in this repository; tests build credential-shaped strings at run time.
+[allowlist]
+  description = "Fake test credentials"
+  regexes = [
+    # AI provider tests: an obviously fake API key
+    '''sk-test-SECRET-KEY-123''',
+    # Network tests (older commits): fake URL passwords used to check that URLs with embedded credentials are rejected
+    '''://(user|u|jan):(pw|x|hunter2|s3cret)?@(nas\.local|NAS\.local|h\.local|host|api\.example\.com)''',
+  ]
