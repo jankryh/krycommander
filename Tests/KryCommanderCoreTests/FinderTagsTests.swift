@@ -16,6 +16,14 @@ import Foundation
         #expect(TagColor.allCases.map(\.rawValue) == [1, 2, 3, 4, 5, 6, 7])
     }
 
+    @Test("V12-AC-27 each name maps to its Finder label number (yellow 5, red 6)")
+    func labelNumbers() {
+        for (n, label) in [("Gray", 1), ("Green", 2), ("Purple", 3), ("Blue", 4), ("Yellow", 5), ("Red", 6), ("Orange", 7),
+                           ("Šedá", 1), ("Zelená", 2), ("Fialová", 3), ("Modrá", 4), ("Žlutá", 5), ("Červená", 6), ("Oranžová", 7)] {
+            #expect(TagColor(tagName: n)?.rawValue == label, "\(n)")
+        }
+    }
+
     @Test("V12-AC-27 state is all/some/none across targets")
     func state() {
         #expect(FinderTags.state(of: .red, in: [["Red"], ["Červená", "x"]]) == .all)

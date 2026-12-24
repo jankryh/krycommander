@@ -35,6 +35,16 @@ import Foundation
         #expect(throws: UpdateFeedError.malformed) { try GitHubRelease.decode(Data("{nope".utf8)) }
         #expect(throws: UpdateFeedError.malformed) { try GitHubRelease.decode(Data("{}".utf8)) }
         #expect(throws: UpdateFeedError.tooLarge) { try GitHubRelease.decode(Data(count: GitHubRelease.maxBytes + 1)) }
+        // boundary: exactly maxBytes passes the size check (zeros are then malformed, not tooLarge)
+        #expect(throws: UpdateFeedError.malformed) { try GitHubRelease.decode(Data(count: GitHubRelease.maxBytes)) }
+    }
+
+    @Test("V12-AC-34/40 trusted refuses an explicit port, even on a trusted host")
+    func trustedPort() {
+        for u in ["https://github.com:8443/d/a.dmg", "https://objects.githubusercontent.com:444/d/a.dmg", "https://github.com:443/d/a.dmg"] {
+            #expect(!UpdateCheck.trusted(URL(string: u)!), "\(u)")
+        }
+        #expect(UpdateCheck.trusted(URL(string: "https://github.com/d/a.dmg")!))
     }
 
     @Test("V12-AC-34 decide: newer only, exact assets, trusted hosts, skip, missing sig")
@@ -108,6 +118,14 @@ import Foundation
     }
     static let running = facts(v: "1.1.0", b: "1")
     static let rel = AppVersion("1.2.0")!
+
+    @Test("V12-AC-37 an empty running Team ID (unsigned build) refuses, even if the candidate's is empty too")
+    func emptyTeam() {
+        let empty = Self.facts(team: "")
+        #expect(UpdateCandidate.validateTeam(running: empty, candidate: empty) == .teamMismatch)
+        #expect(UpdateCandidate.validateTeam(running: empty, candidate: Self.facts()) == .teamMismatch)
+        #expect(UpdateCandidate.validateTeam(running: Self.facts(), candidate: Self.facts()) == nil)
+    }
 
     @Test("V12-AC-36 candidate validation")
     func candidate() {
