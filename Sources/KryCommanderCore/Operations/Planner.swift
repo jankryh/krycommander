@@ -66,6 +66,26 @@ public struct Planner: Sendable {
                              strategy: strategy)
     }
 
+    /// One copy plan with a destination folder per source (folder sync). Every destination folder must exist and lie under `root`;
+    /// conflicts follow `policy`. A source that already IS its destination (same identity) is refused.
+    public func copy(pairs: [(source: URL, folder: URL)], root: URL, policy: ConflictPolicy) throws(CoreError) -> OperationPlan {
+        if pairs.isEmpty { throw .noOp }
+        let resolver = ConflictResolver(policy: policy, identity: identity)
+        var takenIn: [String: Set<String>] = [:]
+        var nodes: [PlannedNode] = [], top: [PlannedNode] = []
+        for (g, p) in pairs.enumerated() {
+            guard try FileInfo.read(p.folder).kind == .directory else { throw .typeMismatch(p.folder.path) }
+            if FileIdentity.isSelfCopy(source: p.source, into: p.folder, as: nil, identity: identity) { throw .selfTarget(p.source.lastPathComponent) }
+            let key = p.folder.standardizedFileURL.path
+            if takenIn[key] == nil { takenIn[key] = ConflictResolver.foldedNames(in: p.folder) }
+            let before = nodes.count
+            try resolver.place(p.source, try FileInfo.read(p.source), into: p.folder, name: p.source.lastPathComponent,
+                               taken: &takenIn[key]!, group: g, fresh: false, nodes: &nodes)
+            top.append(summary(nodes[before...]))
+        }
+        return OperationPlan(kind: .copy, policy: policy, destinationFolder: root, topLevel: top, nodes: nodes, strategy: nil)
+    }
+
     /// Top-level node of a group with subtree totals.
     private func summary(_ group: ArraySlice<PlannedNode>) -> PlannedNode {
         let h = group.first!
