@@ -55,8 +55,8 @@ import Foundation
     func dates() {
         let d = Date(timeIntervalSince1970: 1_798_106_400), utc = TimeZone(identifier: "UTC")!   // 2026-12-24 10:00 UTC
         #expect(Display.date(d, in: utc, locale: en) == "2026-12-24 10:00"); #expect(Display.date(d, in: utc) == "2026-12-24 10:00")
-        #expect(Display.date(d, in: TimeZone(identifier: "Europe/Prague")!, locale: cs) == "24. 12. 2026 11:00")
+        #expect(Display.date(d, in: TimeZone(identifier: "Europe/Prague")!, locale: cs) == "24.12.2026 11:00")
         let j = Date(timeIntervalSince1970: 1_767_657_600)   // 2026-01-06 00:00 UTC
-        #expect(Display.date(j, in: utc, locale: cs) == "6. 1. 2026 00:00")
+        #expect(Display.date(j, in: utc, locale: cs) == "06.01.2026 00:00")
     }
 }

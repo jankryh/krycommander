@@ -135,7 +135,7 @@ final class PaneTableView: NSTableView {
     override func loadView() {
         // Fixed columns are measured from the mono font (+12 pt cell padding); only Name flexes.
         func fit(_ s: String) -> CGFloat { ceil((s as NSString).size(withAttributes: [.font: Theme.mono]).width) + 12 }
-        let dateW = Self.dateColumnWidth()   // cs "24. 12. 2026 23:59" is longer than en
+        let dateW = Self.dateColumnWidth()   // cs "24.12.2026 23:59"
         for (id, key, w, mn) in [("glyph", "", fit("[/]"), fit("[/]")), ("name", "col.name", 260.0, 80.0),
                                  ("size", "col.size", Theme.columnWidth(9), fit("0 B")), ("date", "col.date", dateW, dateW)] {   // date never narrower than a full date: no truncated years
             let c = NSTableColumn(identifier: .init(id)); c.width = w; c.minWidth = mn

@@ -10,7 +10,7 @@
 - Mouse selection like Total Commander: Cmd+click toggles, Shift+click marks a range.
 - Select, deselect and invert by pattern (`+`, `-`, `*` with an empty filter; `*.jpg;*.png`).
 - Finder tags: colour dots after the name and a Tags menu.
-- Czech number and date formats when the UI is Czech (`776,9 GB`, `24. 12. 2026 11:20`).
+- Czech number and date formats when the UI is Czech (`776,9 GB`, `24.12.2026 11:20`).
 - Behaviour change: with an empty filter, `+`, `-` and `*` no longer start a filter (use Cmd+F).
 
 ## 1.1.0

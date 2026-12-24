@@ -15,12 +15,12 @@ public enum Display {
 
     static func isCzech(_ l: Locale) -> Bool { l.identifier.hasPrefix("cs") }
 
-    /// `YYYY-MM-DD HH:MM` in the given zone (local by default); Czech: `24. 12. 2026 11:20`.
+    /// `YYYY-MM-DD HH:MM` in the given zone (local by default); Czech: `24.12.2026 11:20` (owner: dd.mm.yyyy, no spaces).
     /// Fixed formats instead of `DateFormatter`, so Linux and macOS print the same.
     public static func date(_ d: Date, in zone: TimeZone = .current, locale: Locale = Locale(identifier: "en")) -> String {
         var cal = Calendar(identifier: .gregorian); cal.timeZone = zone
         let c = cal.dateComponents([.year, .month, .day, .hour, .minute], from: d)
-        if isCzech(locale) { return String(format: "%d. %d. %04d %02d:%02d", c.day!, c.month!, c.year!, c.hour!, c.minute!) }
+        if isCzech(locale) { return String(format: "%02d.%02d.%04d %02d:%02d", c.day!, c.month!, c.year!, c.hour!, c.minute!) }
         return String(format: "%04d-%02d-%02d %02d:%02d", c.year!, c.month!, c.day!, c.hour!, c.minute!)
     }
 
