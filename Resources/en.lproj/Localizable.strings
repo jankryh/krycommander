@@ -363,3 +363,7 @@
 "tab.duplicate" = "Duplicate Tab";
 "tab.closeHelp" = "Close tab";
 "rail.toggle" = "Show or hide the side rail";
+"ctx.showInFinder" = "Show in Finder";
+"ctx.compress" = "Compress to ZIP…";
+"ctx.getInfo" = "Get Info";
+"ctx.sortBy" = "Sort by";

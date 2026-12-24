@@ -5,6 +5,9 @@ import KryCommanderCore
 final class PaneTableView: NSTableView {
     weak var pane: PaneViewController?
     override var acceptsFirstResponder: Bool { true }
+    override func menu(for event: NSEvent) -> NSMenu? {
+        pane?.contextMenu(forRow: row(at: convert(event.locationInWindow, from: nil)))
+    }
     override func mouseDown(with event: NSEvent) {
         let row = row(at: convert(event.locationInWindow, from: nil))
         if pane?.handleMouseDown(event, row: row) == true { return }
@@ -73,6 +76,7 @@ final class PaneTableView: NSTableView {
     var onZipOpen: ((URL, String) -> Void)?              // archive, member: extract to temp and open
     var onZipDrop: (([URL], URL) -> Void)?               // files dropped onto a browsed ZIP -> insert review
     var onOpenFile: ((URL) -> Void)?                     // Recent files
+    weak var host: MainWindowController?                 // context menus act through the window controller (ContextMenus.swift)
     var loadGeneration = 0
     func syncTableCursorPublic() { syncTableCursor() }
     private let tabBar = BoxView(), tabStack = NSStackView()
@@ -407,7 +411,7 @@ final class PaneTableView: NSTableView {
         let menu = Launchers.openWithMenu(for: url, target: self, action: #selector(openWithPicked(_:)))
         menu.popUp(positioning: nil, at: NSPoint(x: 20, y: table.rect(ofRow: c).maxY), in: table)
     }
-    @objc private func openWithPicked(_ item: NSMenuItem) {
+    @objc func openWithPicked(_ item: NSMenuItem) {
         if let a = item.representedObject as? [URL], a.count == 2 { Launchers.open(a[0], with: a[1]) }
     }
 

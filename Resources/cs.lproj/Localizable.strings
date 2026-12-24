@@ -363,3 +363,7 @@
 "tab.duplicate" = "Duplikovat záložku";
 "tab.closeHelp" = "Zavřít záložku";
 "rail.toggle" = "Zobrazit nebo skrýt boční panel";
+"ctx.showInFinder" = "Zobrazit ve Finderu";
+"ctx.compress" = "Zabalit do ZIPu…";
+"ctx.getInfo" = "Získat informace";
+"ctx.sortBy" = "Seřadit podle";

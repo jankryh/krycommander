@@ -103,13 +103,13 @@ import KryCommanderCore
     private(set) var active: PaneViewController
     var other: PaneViewController { active === left ? right : left }
     let split = NSSplitView()
-    private let planner = Planner()
+    let planner = Planner()
     let preview = PreviewPane()
     var previewOn = false
     var editors: [EditorWindowController] = []
     let usage: Usage
     let ai = AIController()
-    private var showHidden = false
+    var showHidden = false
     let store = WorkspaceStore()
     let journal: Journal?
     var workspace: WorkspaceState
@@ -160,6 +160,7 @@ import KryCommanderCore
         w.delegate = self
         for p in [left, right] {
             p.onActivate = { [weak self] in self?.activate($0) }
+            p.host = self
             p.onSwitchPane = { [weak self] in self?.switchPane() }
             p.onCursorChange = { [weak self] in self?.ql.refresh(); self?.syncPreview() }
             p.onUnhandledKey = { [weak self] k in self?.usage.log(.unhandledKey(k)) }
@@ -233,15 +234,17 @@ import KryCommanderCore
     @objc func copyToOther() { transfer(.copy) }
     @objc func moveToOther() { transfer(.move) }
     /// Cmd+Shift+C/M: into a browsed ZIP = insert review (M2-AC-28); out of one = extract review; else the normal copy/move review.
-    private func transfer(_ kind: OperationKind) {
-        if let z = other.zip { reviewInsert(active.state.targets.map(\.url), into: z.archive); return }
+    func transfer(_ kind: OperationKind, _ urls: [URL]? = nil) {
+        let urls = urls ?? active.state.targets.map(\.url)
+        if let z = other.zip { reviewInsert(urls, into: z.archive); return }
         if let z = active.zip { reviewExtract(z.archive, members: active.zipMemberTargets(), into: other.state.folder); return }
-        review(kind, active.state.targets.map(\.url), into: other.state.folder)
+        review(kind, urls, into: other.state.folder)
     }
     @objc func paste() { review(.copy, active.pasteboardURLs(), into: active.state.folder) }
     @objc func pasteMove() { review(.move, active.pasteboardURLs(), into: active.state.folder) }
-    @objc func trashTargets() {
-        do { present(try planner.trash(active.state.targets.map(\.url))) } catch { alert(message(for: error)) }
+    @objc func trashTargets() { trash(active.state.targets.map(\.url)) }
+    func trash(_ urls: [URL]) {
+        do { present(try planner.trash(urls)) } catch { alert(message(for: error)) }
     }
 
     private func prompt(_ title: String, initial: String = "", _ done: @escaping (String) -> Void) {
@@ -425,7 +428,7 @@ import KryCommanderCore
 
     // MARK: ZIP (Core: ZipReader, ZipPlanner, ZipExecutor; the app runs the tool and shows the review)
 
-    private func presentZip(_ plan: ZipPlan, replan: ((ConflictPolicy) -> ZipPlan?)? = nil) {
+    func presentZip(_ plan: ZipPlan, replan: ((ConflictPolicy) -> ZipPlan?)? = nil) {
         showSheet { close in
             ZipReviewSheet(plan: plan, replan: replan,
                            confirm: { [weak self] p in close(); self?.ops.run(zip: p) }, cancel: close)
@@ -444,14 +447,18 @@ import KryCommanderCore
     }
 
     /// Cmd+Shift+A: in a browsed ZIP or with a ZIP under the cursor = extract to the other pane; otherwise create a ZIP of the targets in the other pane.
-    @objc func zipAction() {
+    @objc func zipAction() { zip(active.state.targets) }
+    /// Shared by ⇧⌘A and the context menu: same target, the other pane's folder.
+    func zip(_ t: [Entry]) {
         do {
             if let z = active.zip { presentZip(try ZipPlanner().extract(z.archive, members: active.zipMemberTargets(), into: other.state.folder)); return }
-            let t = active.state.targets
             if t.count == 1, t[0].url.pathExtension.lowercased() == "zip" { reviewExtract(t[0].url, members: nil, into: other.state.folder); return }
-            presentZip(try ZipPlanner().create(t.map(\.url), in: other.state.folder))
+            try compress(t)
         } catch { alert(message(for: error)) }
     }
+
+    /// ZIP of `t` in the other pane's folder (⇧⌘A and the context menu share this).
+    func compress(_ t: [Entry]) throws(CoreError) { presentZip(try ZipPlanner().create(t.map(\.url), in: other.state.folder)) }
 
     /// Return on a member: extract it to a temp folder through the planner (unsafe members excluded), then open it.
     func openZipMember(_ archive: URL, _ member: String) {
