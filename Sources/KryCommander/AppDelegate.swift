@@ -58,6 +58,7 @@ import AppKit
             item("menu.copy", #selector(MainWindowController.copyToOther), "C", [.command, .shift]),
             item("menu.move", #selector(MainWindowController.moveToOther), "M", [.command, .shift]),
             item("menu.rename", #selector(MainWindowController.rename), "R", [.command, .shift]),
+            item("menu.multiRename", #selector(MainWindowController.multiRename)),
             item("menu.newFolder", #selector(MainWindowController.newFolder), "N", [.command, .shift]),
             item("menu.clone", #selector(MainWindowController.clone), "d"),
             item("menu.trash", #selector(MainWindowController.trashTargets), back, [.command]),

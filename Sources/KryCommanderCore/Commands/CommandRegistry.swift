@@ -29,7 +29,7 @@ public enum SlashParser {
 public struct CommandRegistry: Sendable {
     public static let all: [CommandSpec] = [
         .init("copy", slash: "copy", shortcut: "⇧⌘C"), .init("move", slash: "move", shortcut: "⇧⌘M"),
-        .init("rename", slash: "rename", shortcut: "⇧⌘R"), .init("newFolder", slash: "mkdir", shortcut: "⇧⌘N"),
+        .init("rename", slash: "rename", shortcut: "⇧⌘R"), .init("multiRename", slash: "multirename"), .init("newFolder", slash: "mkdir", shortcut: "⇧⌘N"),
         .init("clone", slash: "clone", shortcut: "⌘D"), .init("trash", slash: "trash", shortcut: "⌘⌫"),
         .init("refresh", slash: "refresh", shortcut: "⌘R"), .init("hidden", slash: "hidden", shortcut: "⇧⌘."),
         .init("newTab", slash: "tab", shortcut: "⌘T"), .init("reopenTab", slash: "reopen", shortcut: "⇧⌘T"), .init("closeTab", slash: "closetab", shortcut: "⌘W"),

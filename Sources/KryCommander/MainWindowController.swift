@@ -203,6 +203,7 @@ import KryCommanderCore
         runDirect { () throws(CoreError) in try planner.rename(url, to: n) }
     }
     @objc func rename() {
+        if active.state.targets.count >= 2, active.state.selection.count >= 2, active.zip == nil { multiRename(); return }
         if workspace.renameInline, active.state.cursorEntry != nil { active.beginInlineRename() } else { renameSheet() }
     }
 
@@ -283,6 +284,7 @@ import KryCommanderCore
         case "copy": copyToOther()
         case "move": moveToOther()
         case "rename": if arg.isEmpty { rename() } else { renameTo(arg) }
+        case "multiRename": multiRename()
         case "newFolder": if arg.isEmpty { newFolder() } else { makeFolder(named: arg) }
         case "clone": clone()
         case "trash": trashTargets()

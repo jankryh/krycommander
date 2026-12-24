@@ -12,13 +12,13 @@ struct ReviewSheet: View {
     @State private var showDetails = false
 
     private var title: String {
-        switch plan.kind { case .move: L("review.move"); case .trash: L("review.trash"); default: L("review.copy") }
+        switch plan.kind { case .move: L("review.move"); case .trash: L("review.trash"); case .batchRename: L("review.batchRename"); default: L("review.copy") }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title).font(.headline)
-            if let d = plan.destinationFolder, plan.kind != .rename { Text("\(L("review.destination")): \(d.path)").lineLimit(2) }
+            if let d = plan.destinationFolder, plan.kind != .rename, plan.kind != .batchRename { Text("\(L("review.destination")): \(d.path)").lineLimit(2) }
             Text(L("review.totals", plan.totals.items, formatBytes(plan.totals.bytes))).foregroundStyle(.secondary)
             List(plan.topLevel, id: \.source) { n in
                 Text("\(n.source.path)  (\(n.items), \(formatBytes(n.bytes)))").font(.system(size: 12)).lineLimit(1)

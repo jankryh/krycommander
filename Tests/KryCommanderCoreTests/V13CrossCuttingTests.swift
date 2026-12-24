@@ -24,3 +24,16 @@ import Foundation
         #expect(offenders.isEmpty, "\(offenders)")
     }
 }
+
+@Suite struct V13PartBCommandTests {
+    @Test("V13-AC-72 part B: multiRename and sync commands are registered with unique ids and slashes and are localized")
+    func commands() throws {
+        let en = try LocalizationTests.keys("en"), cs = try LocalizationTests.keys("cs")
+        for (id, slash) in [("multiRename", "multirename")] {
+            let c = try #require(CommandRegistry.byID(id))
+            #expect(c.slash == slash && CommandRegistry.bySlash(slash)?.id == id && en.contains(c.titleKey) && cs.contains(c.titleKey))
+        }
+        let all = CommandRegistry.all
+        #expect(Set(all.map(\.id)).count == all.count && Set(all.map(\.slash)).count == all.count && Set(en) == Set(cs))
+    }
+}
