@@ -28,12 +28,14 @@ public struct PaneTabs: Sendable, Codable, Equatable {
         get { tabs[active] }
         set { tabs[active] = newValue }
     }
-    /// Tab titles: folder name; duplicates get the parent prefixed (`Users/alice`).
+    /// Tab titles: folder name; only different folders sharing a name get the parent prefixed (`tmp/x`, `other/x`).
+    /// Two tabs on the same folder keep the plain name: a prefix would not tell them apart.
     public var labels: [String] {
         func name(_ u: URL) -> String { u.path == "/" ? "/" : u.lastPathComponent }
         let base = tabs.map { name($0.folder) }
         return tabs.indices.map { i in
-            guard base.filter({ $0 == base[i] }).count > 1 else { return base[i] }
+            let clash = Set(tabs.indices.filter { base[$0] == base[i] }.map { tabs[$0].folder.standardizedFileURL.path })
+            guard clash.count > 1 else { return base[i] }
             let f = tabs[i].folder
             return f.path == "/" ? "/" : name(f.deletingLastPathComponent()) + "/" + base[i]
         }

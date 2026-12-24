@@ -114,6 +114,9 @@ import Foundation
         #expect(t.labels == ["alice", "x"])
         t.open(); t.current.history.visit(Self.u("/other/x"))
         #expect(t.labels == ["alice", "tmp/x", "other/x"])
+        // Same folder twice: plain name in both (a parent prefix would not tell them apart).
+        var s = PaneTabs(folder: Self.u("/Users/alice/Downloads")); s.open()
+        #expect(s.labels == ["Downloads", "Downloads"])
     }
 
     @Test("M2-AC-08 breadcrumbs, volume root, ~ expansion")
