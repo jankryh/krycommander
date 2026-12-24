@@ -45,8 +45,8 @@ public enum FolderCompare {
     /// Walks both folders (iteratively: depth cannot overflow the stack) and classifies every name.
     /// Throws `CancellationError` when the task is cancelled; no partial result is returned then.
     /// Symlinks are compared by their target text and never followed; a symlink that differs from its counterpart is a
-    /// `typeConflict` (never overwritten). Names are matched exactly.
-    /// shortcut: `A.txt` vs `a.txt` on a case-insensitive volume are a left-only and a right-only row, not a pair; upgrade with a folded match if it bites.
+    /// `typeConflict` (never overwritten). Names are matched exactly; a left-only and a right-only name that differ only by
+    /// case or Unicode normalization (`A.txt` / `a.txt`, NFD / NFC) are one skip-only `typeConflict` row, never two one-sided rows.
     public static func compare(left: URL, right: URL, options: CompareOptions,
                                reader: any ChunkReader = FileChunkReader()) async throws -> CompareResult {
         for root in [left, right] where (try? FileInfo.read(root))?.kind != .directory { throw CoreError.typeMismatch(root.path) }
@@ -59,12 +59,26 @@ public enum FolderCompare {
             try Task.checkCancellation()
             let l = left.appendingPathComponent(rel), r = right.appendingPathComponent(rel)
             let ln = names(l, hidden: options.includeHidden), rn = names(r, hidden: options.includeHidden)
-            let lset = Set(ln), rset = Set(rn)
-            for name in lset.union(rset).sorted() {
+            // Names are compared byte-exact (Swift String == would merge NFC/NFD names that are different files on Linux).
+            func raw(_ n: String) -> [UInt8] { Array(n.utf8) }
+            let lset = Set(ln.map(raw)), rset = Set(rn.map(raw))
+            // Folded-name twins (left-only vs right-only) become one skip-only row: on a case-insensitive volume they are one file.
+            var twin: [String: String] = [:]
+            for n in rn.filter({ !lset.contains(raw($0)) }).sorted().reversed() { twin[foldedName(n)] = n }
+            var taken = Set<[UInt8]>()
+            for name in ln.filter({ !rset.contains(raw($0)) }).sorted() {
+                guard let other = twin[foldedName(name)] else { continue }
+                taken.insert(raw(name)); taken.insert(raw(other))
+                if let m = match, !m(name) || !m(other) { continue }
+                let a = side(l.appendingPathComponent(name)), b = side(r.appendingPathComponent(other))
+                rows.append(CompareRow(relativePath: rel.isEmpty ? name : rel + "/" + name, left: a, right: b, status: .typeConflict))
+            }
+            var seen = Set<[UInt8]>()
+            for name in (ln + rn).filter({ !taken.contains(raw($0)) && seen.insert(raw($0)).inserted }).sorted() {
                 try Task.checkCancellation()
                 let relPath = rel.isEmpty ? name : rel + "/" + name
-                let a = lset.contains(name) ? side(l.appendingPathComponent(name)) : nil
-                let b = rset.contains(name) ? side(r.appendingPathComponent(name)) : nil
+                let a = lset.contains(raw(name)) ? side(l.appendingPathComponent(name)) : nil
+                let b = rset.contains(raw(name)) ? side(r.appendingPathComponent(name)) : nil
                 switch (a, b) {
                 case (let a?, nil):
                     if let m = match, a.kind != .directory, !m(name) { continue }
@@ -83,6 +97,9 @@ public enum FolderCompare {
         rows.sort { ($0.relativePath.lowercased(), $0.relativePath) < ($1.relativePath.lowercased(), $1.relativePath) }
         return CompareResult(left: left, right: right, options: options, rows: rows)
     }
+
+    /// Case-insensitive, canonical-equivalence key (not diacritic-insensitive: `e.txt` and `é.txt` stay different).
+    private static func foldedName(_ n: String) -> String { n.precomposedStringWithCanonicalMapping.lowercased() }
 
     private static func names(_ dir: URL, hidden: Bool) -> [String] {
         ((try? FileManager().contentsOfDirectory(atPath: dir.path)) ?? []).filter { hidden || !$0.hasPrefix(".") }

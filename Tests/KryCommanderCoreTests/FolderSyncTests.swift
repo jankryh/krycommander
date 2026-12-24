@@ -75,13 +75,29 @@ final class CountingReader: ChunkReader, @unchecked Sendable {   // lock-guarded
 
     @Test("V13-AC-42 filter *.jpg;*.png limits compared files; folders are always traversed")
     func filter() async throws {
-        let t = try TempDir.make(["L/a.jpg": .file("1"), "L/b.txt": .file("2"), "L/sub/c.PNG": .file("3"), "L/sub/d.md": .file("4"), "R/sub/": .folder])
+        let t = try TempDir.make(["L/a.jpg": .file("1"), "L/b.txt": .file("2"), "L/sub/c.PNG": .file("3"), "L/sub/d.md": .file("4"), "R/sub/": .folder,
+                                  "R/only.md": .file("5"), "R/only.jpg": .file("6")])
         var o = CompareOptions(); o.filter = "*.jpg;*.png"
-        #expect(Set(try await compare(t, o).rows.map(\.relativePath)) == ["a.jpg", "sub/c.PNG"])
+        #expect(Set(try await compare(t, o).rows.map(\.relativePath)) == ["a.jpg", "sub/c.PNG", "only.jpg"])   // right-only only.md, left-only b.txt / d.md: no row
         o.filter = "(("
         _ = try await compare(t, o)   // "((" is a valid literal glob: no match, not an error
         o.filter = ";;"
         await #expect(throws: CoreError.invalidContent(";;")) { _ = try await compare(t, o) }
+    }
+
+    @Test("V13-AC-40 names equal only after case/Unicode folding are one skip-only row, never a copy or trash; e vs é stay apart")
+    func foldedNames() async throws {
+        let t = try TempDir.make(["L/A.txt": .file("LEFT", modified: tOld), "R/a.txt": .file("RIGHT-NEWER"),
+                                  "L/e\u{301}.txt": .file("1"), "R/\u{e9}.txt": .file("2"),
+                                  "L/f.txt": .file("3"), "R/\u{e9}x.txt": .file("4")])
+        var r = try await compare(t)
+        #expect(r.rows.filter { $0.status == .typeConflict }.count == 2 && r.rows.count == 4)   // + f.txt left-only, éx.txt right-only
+        for mode in SyncMode.allCases {
+            r.setMode(mode)
+            for row in r.rows where row.status == .typeConflict { #expect(r.direction(of: row) == .skip) }
+            let named = try SyncPlanner.plans(r).flatMap { $0.topLevel.map { $0.source.lastPathComponent } }
+            #expect(Set(named).isDisjoint(with: ["A.txt", "a.txt", "e\u{301}.txt", "\u{e9}.txt"]))
+        }
     }
 
     @Test("V13-AC-43 content mode: reads only equal-size pairs, stops at the first differing chunk, cancel throws and returns nothing")
@@ -257,4 +273,12 @@ final class ResultBox: @unchecked Sendable {   // lock-guarded hand-off between 
     private var finished = false
     var value: CompareResult? { get { lock.withLock { v } } set { lock.withLock { v = newValue; finished = true } } }
     var done: Bool { lock.withLock { finished } }
+}
+
+extension FolderSyncTests {
+    @Test("V13-AC-40 e.txt and é.txt are different names, not a folded pair")
+    func diacriticsApart() async throws {
+        let t = try TempDir.make(["L/e.txt": .file("1"), "R/\u{e9}.txt": .file("2")])
+        #expect(status(try await compare(t)) == ["e.txt": .leftOnly, "\u{e9}.txt": .rightOnly])
+    }
 }

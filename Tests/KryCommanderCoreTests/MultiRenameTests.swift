@@ -97,6 +97,17 @@ import Foundation
         #expect(try MultiRename.newName(item(String(repeating: "a", count: 200)), index: 0, spec: s).count == 200)
     }
 
+    @Test("regex replace on a ZWJ emoji name does not crash and is deterministic")
+    func regexGrapheme() throws {
+        var s = MultiRenameSpec(); s.regex = true; s.search = "."; s.replace = "_"
+        let n = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}x"   // ICU matches code points: 3 emoji + 2 ZWJ + x
+        #expect(try MultiRename.newName(item(n), index: 0, spec: s) == "______")
+        s.search = "(.)"; s.replace = "$1"
+        #expect(try MultiRename.newName(item(n), index: 0, spec: s) == n)
+        s.search = "."; s.replace = "_"; s.replaceAll = false
+        #expect(try MultiRename.newName(item(n), index: 0, spec: s) == "_" + String(n.unicodeScalars.dropFirst()))
+    }
+
     @Test("V13-AC-34 preview flags invalid, duplicate (case-insensitive, also against unchanged batch items) and exists; unchanged stay out; canStart")
     func preview() throws {
         var s = MultiRenameSpec(); s.nameMask = "[N2-]"; s.extMask = "[E]"

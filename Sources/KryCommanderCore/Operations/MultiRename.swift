@@ -85,8 +85,9 @@ public enum MultiRename {
         let re: NSRegularExpression
         do { re = try NSRegularExpression(pattern: spec.search, options: spec.caseSensitive ? [] : [.caseInsensitive]) }
         catch { throw .invalidMask("regex: \(spec.search)") }
+        let ns = s as NSString
         var matches: [NSTextCheckingResult] = [], steps = 0, aborted = false
-        re.enumerateMatches(in: s, options: [.reportProgress], range: NSRange(s.startIndex..., in: s)) { m, flags, stop in
+        re.enumerateMatches(in: s, options: [.reportProgress], range: NSRange(location: 0, length: ns.length)) { m, flags, stop in
             if flags.contains(.progress) {
                 steps += 1
                 if steps > regexStepBudget { aborted = true; stop.pointee = true }
@@ -94,14 +95,29 @@ public enum MultiRename {
             }
             guard let m else { return }
             matches.append(m)
-            if !spec.replaceAll { stop.pointee = true }
+            if !spec.replaceAll { stop.pointee = true }   // first match only
         }
         if aborted { throw .invalidMask("regex: too complex") }
-        var out = s as NSString
-        for m in matches.reversed() {
-            out = out.replacingCharacters(in: m.range, with: re.replacementString(for: m, in: s, offset: 0, template: spec.replace)) as NSString
+        // All on NSString/NSRange, template expanded here: a match may split a grapheme, and Foundation's own
+        // replacementString / replaceMatches trap on that (Swift String index out of bounds). Supports `$N` and `\x`.
+        let tpl = Array(spec.replace.unicodeScalars)
+        var out = "", last = 0
+        for m in matches {
+            out += ns.substring(with: NSRange(location: last, length: m.range.location - last))
+            var i = 0
+            while i < tpl.count {
+                let c = tpl[i]; i += 1
+                if c == "\\", i < tpl.count { out.unicodeScalars.append(tpl[i]); i += 1 }
+                else if c == "$", i < tpl.count, (0x30...0x39).contains(tpl[i].value) {
+                    var g = 0
+                    while i < tpl.count, (0x30...0x39).contains(tpl[i].value), g * 10 + Int(tpl[i].value) - 0x30 < m.numberOfRanges { g = g * 10 + Int(tpl[i].value) - 0x30; i += 1 }
+                    let r = m.range(at: g)
+                    if r.location != NSNotFound { out += ns.substring(with: r) }
+                } else { out.unicodeScalars.append(c) }
+            }
+            last = NSMaxRange(m.range)
         }
-        return out as String
+        return out + ns.substring(from: last)
     }
 
     /// One row per item, in the given (pane) order. `existing` = every name in the folder; items not in the batch stay untouched.
