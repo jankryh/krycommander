@@ -114,12 +114,15 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
     /// A seeded list the user emptied stays empty.
     public private(set) var placesSeeded = true
 
-    public init(home: URL, volumes: [URL] = Places.mountedVolumes()) {
+    /// False in files saved before 1.3: untouched seeded volume entries are dropped once on restore.
+    public private(set) var favoritesMigrated = true
+
+    public init(home: URL) {
         left = PaneTabs(folder: home); right = PaneTabs(folder: home)
-        places = .defaults(home: home, volumes: volumes)
+        places = .defaults(home: home)
     }
 
-    private enum CodingKeys: String, CodingKey { case left, right, places, recent, mode, accent, zoom, renameInline, railVisible, railWidth, railCollapsed, placesSeeded, updates, multiRename, network, thumbnailSize }
+    private enum CodingKeys: String, CodingKey { case left, right, places, recent, mode, accent, zoom, renameInline, railVisible, railWidth, railCollapsed, placesSeeded, favoritesMigrated, updates, multiRename, network, thumbnailSize }
     public init(from d: any Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         left = try c.decode(PaneTabs.self, forKey: .left); right = try c.decode(PaneTabs.self, forKey: .right)
@@ -130,6 +133,7 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
         railWidth = RailLayout.clampWidth(try c.decodeIfPresent(Double.self, forKey: .railWidth) ?? RailLayout.defaultWidth)
         railCollapsed = try c.decodeIfPresent(Set<RailSection>.self, forKey: .railCollapsed) ?? []
         placesSeeded = try c.decodeIfPresent(Bool.self, forKey: .placesSeeded) ?? false
+        favoritesMigrated = try c.decodeIfPresent(Bool.self, forKey: .favoritesMigrated) ?? false
         updates = try c.decodeIfPresent(UpdaterState.self, forKey: .updates) ?? UpdaterState()
         multiRename = try c.decodeIfPresent(MultiRenameSpec.self, forKey: .multiRename) ?? MultiRenameSpec()
         network = try c.decodeIfPresent(NetworkState.self, forKey: .network) ?? NetworkState()
@@ -141,7 +145,7 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
     }
 
     /// Decodes and replaces every missing tab folder by its nearest existing ancestor, then `home`.
-    public static func restore(from data: Data, home: URL, volumes: @autoclosure () -> [URL] = Places.mountedVolumes(),
+    public static func restore(from data: Data, home: URL,
                                exists: (URL) -> Bool = { var d: ObjCBool = false; return FileManager().fileExists(atPath: $0.path, isDirectory: &d) && d.boolValue }) throws -> WorkspaceState {
         var s = try JSONDecoder().decode(WorkspaceState.self, from: data)
         func fix(_ p: inout PaneTabs) {
@@ -155,7 +159,8 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
             }
         }
         fix(&s.left); fix(&s.right)
-        if !s.placesSeeded { s.places = .defaults(home: home, volumes: volumes()); s.placesSeeded = true }
+        if !s.placesSeeded { s.places = .defaults(home: home); s.placesSeeded = true }
+        if !s.favoritesMigrated { s.places.dropUntouchedVolumes(); s.favoritesMigrated = true }
         return s
     }
 

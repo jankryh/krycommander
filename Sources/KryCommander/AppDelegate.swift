@@ -107,6 +107,10 @@ import AppKit
             item("menu.volumesLeft", #selector(MainWindowController.volumesLeft), "1", [.command, .control]),
             item("menu.volumesRight", #selector(MainWindowController.volumesRight), "2", [.command, .control]),
             .separator(),
+        ] + (1...9).map { n in   // Ctrl+1...9: favorite n in the active pane (Ctrl+Cmd+1/2 are the volume popups)
+            let i = item("menu.favorite", #selector(MainWindowController.jumpFavorite(_:)), String(n), [.control]); i.title = L("menu.favorite", n); i.tag = n; return i
+        } + [
+            .separator(),
             item("menu.parent", #selector(MainWindowController.parent), up),
             item("menu.home", #selector(MainWindowController.goHome), "H", [.command, .shift]),
             item("menu.desktop", #selector(MainWindowController.goDesktop), "D", [.command, .shift]),

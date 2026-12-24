@@ -446,11 +446,25 @@ import KryCommanderCore
     var railWidthConstraint: NSLayoutConstraint?
     var railView: NSHostingView<RailView>?
 
-    @objc func addPlace() {
-        workspace.places.add(active.state.folder)
+    /// Adds a folder (a file adds its parent) at `index`; a duplicate is refused with a status message.
+    func addFavorite(_ url: URL, at index: Int? = nil) {
+        let f = Places.folder(for: url)
+        let added = workspace.places.add(f, at: index)
         if workspace.railVisible { refreshRail() }
-        status.stringValue = L("status.placeAdded", active.state.folder.lastPathComponent); persist()
+        status.stringValue = L(added ? "status.placeAdded" : "status.favExists", f.lastPathComponent)
+        if added { persist() }
     }
+    @objc func addPlace() { addFavorite(active.state.folder) }
+
+    /// Ctrl+1...9 (menu item tag = n).
+    @objc func jumpFavorite(_ sender: NSMenuItem) {
+        let favs = VolumeList.places(workspace.places.items, hidingNetworkIn: volumeFacts)   // the order the rail shows
+        guard (1...9).contains(sender.tag), favs.indices.contains(sender.tag - 1) else { return }
+        let p = favs[sender.tag - 1]
+        active.go(to: p.url); active.focus()
+    }
+
+    func openFavoriteInNewTab(_ url: URL) { active.newTab(); active.go(to: url); active.focus() }
 
     @objc func search() {
         let root = active.state.folder

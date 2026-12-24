@@ -237,13 +237,13 @@ import Foundation
     @Test("V13-AC-37 multiRename settings round-trip in WorkspaceState; a 1.2 file decodes with defaults")
     func persistence() throws {
         let home = URL(fileURLWithPath: "/Users/jan")
-        var s = WorkspaceState(home: home, volumes: [])
+        var s = WorkspaceState(home: home)
         s.multiRename.nameMask = "img_[C]"; s.multiRename.extMask = "[E]"; s.multiRename.search = "a(b)"; s.multiRename.replace = "$1"
         s.multiRename.regex = true; s.multiRename.caseSensitive = true; s.multiRename.replaceAll = false
         s.multiRename.caseMode = .upper; s.multiRename.counterStart = 5; s.multiRename.counterStep = 3; s.multiRename.counterDigits = 4
         let back = try JSONDecoder().decode(WorkspaceState.self, from: s.encoded())
         #expect(back.multiRename == s.multiRename)
-        var json = try JSONSerialization.jsonObject(with: WorkspaceState(home: home, volumes: []).encoded()) as! [String: Any]
+        var json = try JSONSerialization.jsonObject(with: WorkspaceState(home: home).encoded()) as! [String: Any]
         json["multiRename"] = nil
         let old = try JSONDecoder().decode(WorkspaceState.self, from: JSONSerialization.data(withJSONObject: json))
         let d = old.multiRename

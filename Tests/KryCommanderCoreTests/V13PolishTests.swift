@@ -76,3 +76,46 @@ import Foundation
         #expect([0, 1, 2, 4].map { PluralForm.of($0, czech: false) } == [.many, .one, .many, .many])
     }
 }
+
+@Suite struct FavoritesTests {
+    static let home = URL(fileURLWithPath: "/Users/jan")
+    static func u(_ p: String) -> URL { URL(fileURLWithPath: p, isDirectory: true) }
+
+    @Test("add at a position, duplicate refused, move, remove, clamped index")
+    func edit() {
+        var p = Places.defaults(home: Self.home)
+        #expect(p.add(Self.u("/tmp/x"), at: 1) && p.items[1].name == "x")
+        #expect(!p.add(Self.u("/tmp/x/../x"), at: 0) && p.items.count == 6)       // same standardized path
+        #expect(p.add(Self.u("/tmp/y"), at: 99) && p.items.last?.name == "y")
+        p.move(from: 6, to: 0); #expect(p.items.first?.name == "y")
+        p.remove(p.items[0].id); #expect(p.items.count == 6 && p.items[0].name == "Home")
+        let a = p.items[1].id, b = p.items[3].id
+        p.move(a, before: b); #expect(p.items.map(\.name).prefix(4) == ["Home", "Desktop", "x", "Documents"])
+        p.move(a, before: nil); #expect(p.items.last?.id == a)
+        p.move("/nope", before: nil); #expect(p.items.count == 6)
+    }
+
+    @Test("a file adds its parent folder")
+    func fileParent() {
+        #expect(Places.folder(for: Self.u("/a/b/f.txt"), isDirectory: { _ in false }).path == "/a/b")
+        #expect(Places.folder(for: Self.u("/a/b"), isDirectory: { _ in true }).path == "/a/b")
+    }
+
+    @Test("migration drops untouched volume entries once and keeps a renamed one and non-volume entries")
+    func migration() throws {
+        var s = WorkspaceState(home: Self.home)
+        s.places.add(Self.u("/Volumes/USB")); s.places.add(Self.u("/Volumes/NAS"), name: "My NAS"); s.places.add(Self.u("/tmp/Volumes"))
+        var json = try JSONSerialization.jsonObject(with: s.encoded()) as! [String: Any]
+        json["favoritesMigrated"] = nil
+        let old = try JSONSerialization.data(withJSONObject: json)
+        let r = try WorkspaceState.restore(from: old, home: Self.home, exists: { _ in true })
+        #expect(r.places.items.map(\.name) == ["Home", "Desktop", "Documents", "Downloads", "Applications", "My NAS", "Volumes"])
+        // flag recorded: a volume added later is not touched by the next restore
+        var again = r; again.places.add(Self.u("/Volumes/Later"))
+        let r2 = try WorkspaceState.restore(from: again.encoded(), home: Self.home, exists: { _ in true })
+        #expect(r2.places.items.contains { $0.name == "Later" })
+    }
+
+    @Test("/place stays an alias of /fav")
+    func alias() { #expect(CommandRegistry.bySlash("place")?.id == "addPlace" && CommandRegistry.bySlash("fav")?.id == "addPlace") }
+}

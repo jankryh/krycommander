@@ -104,7 +104,7 @@ import Foundation
 
     @Test("V12-AC-35 old workspace files without updates still decode, defaults on")
     func stateCompat() throws {
-        let s = WorkspaceState(home: URL(fileURLWithPath: "/h"), volumes: [])
+        let s = WorkspaceState(home: URL(fileURLWithPath: "/h"))
         var json = try #require(try JSONSerialization.jsonObject(with: s.encoded()) as? [String: Any])
         #expect(json.removeValue(forKey: "updates") != nil)
         let old = try JSONSerialization.data(withJSONObject: json)

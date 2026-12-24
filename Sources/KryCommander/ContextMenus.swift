@@ -33,6 +33,7 @@ extension PaneViewController {
         m.addItem(ow)
         m.addItem(item("menu.quickLook") { [weak host] in host?.quickLook() })
         m.addItem(item("ctx.showInFinder") { NSWorkspace.shared.activateFileViewerSelecting(urls) })
+        if single { m.addItem(item("ctx.addFavorite") { [weak host] in host?.addFavorite(urls[0]) }) }   // a file adds its parent
         m.addItem(.separator())
         m.addItem(item("menu.copy") { [weak host] in host?.transfer(.copy, urls) })
         m.addItem(item("menu.move") { [weak host] in host?.transfer(.move, urls) })

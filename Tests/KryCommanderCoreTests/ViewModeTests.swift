@@ -7,7 +7,7 @@ import Foundation
 
     @Test("V13-AC-63 view mode round-trips, a 1.2 tab without the key is full, duplicate copies it, open() inherits it")
     func persistence() throws {
-        var s = WorkspaceState(home: Self.home, volumes: [])
+        var s = WorkspaceState(home: Self.home)
         s.left.current.viewMode = .tree
         #expect(try JSONDecoder().decode(WorkspaceState.self, from: s.encoded()).left.current.viewMode == .tree)
         var obj = try #require(JSONSerialization.jsonObject(with: s.encoded()) as? [String: Any])
@@ -60,7 +60,7 @@ import Foundation
     func thumbnails() throws {
         #expect(ThumbnailSize.clamp(10) == 64 && ThumbnailSize.clamp(1000) == 256 && ThumbnailSize.clamp(130) == 128)
         #expect(ThumbnailSize.clamp(145) == 160 && ThumbnailSize.clamp(Double.nan) == 128 && ThumbnailSize.default == 128)
-        var s = WorkspaceState(home: Self.home, volumes: [])
+        var s = WorkspaceState(home: Self.home)
         #expect(s.thumbnailSize == 128)
         s.thumbnailSize = 192
         #expect(try JSONDecoder().decode(WorkspaceState.self, from: s.encoded()).thumbnailSize == 192)

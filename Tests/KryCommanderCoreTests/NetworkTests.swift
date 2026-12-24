@@ -54,7 +54,7 @@ import Foundation
 
     @Test("V13-AC-53 round-trip in WorkspaceState; a 1.2 file decodes with empty lists; no password field in the JSON")
     func persistence() throws {
-        var s = WorkspaceState(home: URL(fileURLWithPath: "/h"), volumes: [])
+        var s = WorkspaceState(home: URL(fileURLWithPath: "/h"))
         s.network.save(try ServerURL.parse("smb://jan@nas.local/share"), name: "NAS"); s.network.visit(try ServerURL.parse("afp://old.local"))
         let data = try s.encoded()
         let back = try JSONDecoder().decode(WorkspaceState.self, from: data)
@@ -138,7 +138,7 @@ import Foundation
     @Test("V13-AC-56 RailSection network and volumes exist; collapsed state round-trips; a 1.2 file decodes")
     func rail() throws {
         #expect(RailSection.allCases.contains(.network) && RailSection.allCases.contains(.volumes))
-        var s = WorkspaceState(home: URL(fileURLWithPath: "/h"), volumes: [])
+        var s = WorkspaceState(home: URL(fileURLWithPath: "/h"))
         s.railCollapsed = [.network, .volumes]
         #expect(try JSONDecoder().decode(WorkspaceState.self, from: s.encoded()).railCollapsed == [.network, .volumes])
         var obj = try #require(JSONSerialization.jsonObject(with: s.encoded()) as? [String: Any])
@@ -150,7 +150,7 @@ import Foundation
 @Suite struct NetworkDecodeTests {
     @Test("a bad network.discovery value falls back to true and keeps the other workspace fields")
     func tolerantDiscovery() throws {
-        var s = WorkspaceState(home: URL(fileURLWithPath: "/h"), volumes: [])
+        var s = WorkspaceState(home: URL(fileURLWithPath: "/h"))
         s.railWidth = 222
         var obj = try #require(JSONSerialization.jsonObject(with: s.encoded()) as? [String: Any])
         obj["network"] = ["discovery": "yes", "recent": [] as [String]]

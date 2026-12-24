@@ -8,7 +8,7 @@ KryCommander shows two folders side by side and lets you copy, move, rename and 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-dark.png">
-  <img src="docs/images/screenshot-light.png" alt="KryCommander: two panes with a Swift project on the left and Documents with Finder tags on the right, places and recent folders in the side rail">
+  <img src="docs/images/screenshot-light.png" alt="KryCommander: two panes with a Swift project on the left and Documents with Finder tags on the right, favorites and recent folders in the side rail">
 </picture>
 
 **Requirements:** macOS 26 Tahoe or later, Apple Silicon.
@@ -32,7 +32,7 @@ The app is signed with a Developer ID and notarized by Apple, so it opens withou
 - **Two panes, keyboard first.** Tab switches panes, Return opens, Cmd+↑ goes up, typing filters the list. A `..` row and a clickable path bar take you anywhere with the mouse too.
 - **Safe file operations.** Copy, move, clone, rename, new folder and Move to Trash. Each operation is planned first and shown for review, with a conflict policy (stop and ask, skip, keep both, replace older, replace all). Files are never overwritten in place: a replaced file goes to the Trash.
 - **Undo.** Every operation is recorded in a journal. Cmd+Z shows what undo will do and then reverses it, including Trash restores.
-- **Tabs, history and places.** Tabs in each pane (close with ×, middle-click or the tab menu; Shift+Cmd+T reopens one), back and forward history, a resizable side rail with saved places and recent folders.
+- **Tabs, history and favorites.** Tabs in each pane (close with ×, middle-click or the tab menu; Shift+Cmd+T reopens one), back and forward history, a resizable side rail with favorites you manage yourself (drag a folder in, reorder, Ctrl+1…9 to jump) and recent folders.
 - **Mouse and patterns.** Total Commander style marking (Cmd+click, Shift+click), select or deselect by pattern such as `*.jpg;*.png`, right-click menus for items and empty space, Finder tag dots and a Tags menu. Sizes and dates follow the UI language.
 - **Command palette.** Shift+Cmd+P runs any command by name or with a `/slash` command (`/zip`, `/sizes`, `/terminal`, …).
 - **Search.** Recursive filename search (Shift+Cmd+F) and folder sizes (Cmd+L).
@@ -103,7 +103,7 @@ KryCommander keeps its data in `~/Library/Application Support/KryCommander/`:
 
 | File | What it is |
 |---|---|
-| `workspace.json` | Open folders, tabs, places, appearance settings |
+| `workspace.json` | Open folders, tabs, favorites, appearance settings |
 | `journal.jsonl` | Record of file operations, used for undo (last 1,000 operations) |
 | `usage/` | Local usage log: which commands you use, errors, and AI prompts. Kept for 90 days, never sent anywhere. Turn it off or delete it in **Settings → Usage log**. `/usage` in the palette writes a readable report. |
 

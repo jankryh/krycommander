@@ -18,6 +18,9 @@ extension MainWindowController {
             open: { [weak self] url in self?.active.go(to: url); self?.active.focus() },
             rename: { [weak self] id, name in self?.workspace.places.rename(id, to: name); self?.refreshRail(); self?.persist() },
             remove: { [weak self] id in self?.workspace.places.remove(id); self?.refreshRail(); self?.persist() },
+            add: { [weak self] url, index in self?.addFavorite(url, at: index) },
+            move: { [weak self] id, target in self?.workspace.places.move(id, before: target); self?.refreshRail(); self?.persist() },
+            openInNewTab: { [weak self] in self?.openFavoriteInNewTab($0) },
             setExpanded: { [weak self] section, open in   // no refresh: the List already shows the new state
                 if open { self?.workspace.railCollapsed.remove(section) } else { self?.workspace.railCollapsed.insert(section) }
                 self?.persist() },

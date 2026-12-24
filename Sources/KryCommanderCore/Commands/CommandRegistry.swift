@@ -40,7 +40,7 @@ public struct CommandRegistry: Sendable {
         .init("jobs", slash: "jobs", shortcut: "⌥⌘J"),
         .init("sizes", slash: "sizes", shortcut: "⌘L"), .init("zoomIn", slash: "zoomin", shortcut: "⌘="),
         .init("zoomOut", slash: "zoomout", shortcut: "⌘-"), .init("zoomReset", slash: "zoom0", shortcut: "⌘0"),
-        .init("toggleRail", slash: "rail", shortcut: "⌥⌘S"), .init("addPlace", slash: "place", shortcut: "^⌘T"),
+        .init("toggleRail", slash: "rail", shortcut: "⌥⌘S"), .init("addPlace", slash: "fav", shortcut: "^⌘T"),
         .init("zip", slash: "zip", shortcut: "⇧⌘A"), .init("home", slash: "home", shortcut: "⇧⌘H"),
         .init("quickLook", slash: "preview", shortcut: "⌘Y"),
         .init("togglePreview", slash: "peek", shortcut: "⌥⌘P"), .init("edit", slash: "edit", shortcut: "⌘E"),
@@ -55,7 +55,8 @@ public struct CommandRegistry: Sendable {
 
     public static func byID(_ id: String) -> CommandSpec? { all.first { $0.id == id } }
     public static func bySlash(_ name: String) -> CommandSpec? {
-        let n = FileInfo.fold(name); return all.first { $0.slash == n }
+        let n = FileInfo.fold(name) == "place" ? "fav" : FileInfo.fold(name)   // `/place`: the pre-1.3 name
+        return all.first { $0.slash == n }
     }
 
     /// Ranks prefix > word start > substring over the localized `title` and the slash name.
