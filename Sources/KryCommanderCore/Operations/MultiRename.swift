@@ -49,14 +49,26 @@ public enum MultiRename {
     public static let maxPatternLength = 200
     /// Digits the counter field accepts (`newName` clamps to the same range).
     public static let digitsRange = 1...20
-    /// Counter fields: digits clamped to range; a step of 0 would give every file the same number, so it becomes 1.
+    /// Counter start and step bounds: far beyond any real batch, small enough that start + index * step never overflows.
+    public static let counterRange = -999_999_999...999_999_999
+    /// Counter fields: digits, start and step clamped to range; a step of 0 would give every file the same number, so it becomes 1.
     public static func sanitized(_ s: MultiRenameSpec) -> MultiRenameSpec {
         var s = s
         s.counterDigits = min(max(s.counterDigits, digitsRange.lowerBound), digitsRange.upperBound)
+        s.counterStart = min(max(s.counterStart, counterRange.lowerBound), counterRange.upperBound)
+        s.counterStep = min(max(s.counterStep, counterRange.lowerBound), counterRange.upperBound)
         if s.counterStep == 0 { s.counterStep = 1 }
         return s
     }
     static let regexStepBudget = 2_000
+
+    /// `start + index * step` without trapping: an unsanitized spec (hand-edited workspace file) saturates instead of crashing.
+    static func counter(start: Int, step: Int, index: Int) -> Int {
+        let (product, o1) = index.multipliedReportingOverflow(by: step)
+        let (sum, o2) = start.addingReportingOverflow(product)
+        if o1 || o2 { return (step < 0) != (index < 0) ? Int.min : Int.max }
+        return sum
+    }
 
     /// New name of item number `index` (0-based, pane order). Masks → search & replace → case conversion.
     public static func newName(_ item: RenameItem, index: Int, spec: MultiRenameSpec, timeZone: TimeZone = .current) throws(CoreError) -> String {
@@ -65,7 +77,7 @@ public enum MultiRename {
         let extMask = try RenameMask.parse(spec.extMask, counterDigits: digits)
         let (stem, dotExt) = item.isDirectory ? (item.name, "") : Naming.split(item.name)
         let ctx = RenameContext(name: stem, ext: String(dotExt.dropFirst()), parent: item.url.deletingLastPathComponent().lastPathComponent,
-                                modified: item.modified, counter: spec.counterStart + index * spec.counterStep, timeZone: timeZone)
+                                modified: item.modified, counter: counter(start: spec.counterStart, step: spec.counterStep, index: index), timeZone: timeZone)
         let n = try nameMask.render(ctx), e = try extMask.render(ctx)
         var out = e.isEmpty ? n : n + "." + e
         out = try searchReplace(out, spec)

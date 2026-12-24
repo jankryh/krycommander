@@ -51,6 +51,21 @@ import Foundation
         #expect(throws: CoreError.self) { try MultiRename.newName(item("a.txt"), index: 3, spec: spec) }
     }
 
+    @Test("V13-AC-31 extreme counter start/step never crash: newName saturates, sanitized clamps")
+    func counterOverflow() throws {
+        var spec = MultiRenameSpec(); spec.nameMask = "[N][C]"
+        spec.counterStart = .max
+        #expect(try MultiRename.newName(item("a.txt"), index: 1, spec: spec) == "a\(Int.max).txt")
+        spec.counterStart = 1; spec.counterStep = .max
+        #expect(try MultiRename.newName(item("a.txt"), index: 2, spec: spec) == "a\(Int.max).txt")
+        spec.counterStep = .min
+        #expect(throws: CoreError.self) { try MultiRename.newName(item("a.txt"), index: 2, spec: spec) }
+        spec.counterStart = .min; spec.counterStep = .max
+        let s = MultiRename.sanitized(spec)
+        #expect(s.counterStart == MultiRename.counterRange.lowerBound && s.counterStep == MultiRename.counterRange.upperBound)
+        #expect(try MultiRename.newName(item("a.txt"), index: 1, spec: s) == "a0.txt")
+    }
+
     @Test("V13-AC-32 date parts in a given time zone with zero padding; no extension -> empty [E] and no trailing dot")
     func dates() throws {
         var spec = MultiRenameSpec(); spec.nameMask = "[Y]-[M]-[D] [h]:[m]:[s]"; spec.extMask = "[E]"
@@ -248,5 +263,26 @@ import Foundation
         let old = try JSONDecoder().decode(WorkspaceState.self, from: JSONSerialization.data(withJSONObject: json))
         let d = old.multiRename
         #expect(d.nameMask == "[N]" && d.extMask == "[E]" && d.counterStart == 1 && d.counterStep == 1 && d.counterDigits == 1 && d.search.isEmpty)
+    }
+
+    @Test("Counter start/step at Int.max / Int.min is clamped and never traps; names are deterministic")
+    func counterExtremes() {
+        let it = item("a.txt")
+        func spec(_ start: Int, _ step: Int) -> MultiRenameSpec {
+            var s = MultiRenameSpec(); s.nameMask = "[C]"; s.extMask = ""; s.counterStart = start; s.counterStep = step; s.counterDigits = 1
+            return s
+        }
+        #expect((try? MultiRename.newName(it, index: 0, spec: MultiRename.sanitized(spec(.max, 1)))) == "999999999")
+        #expect((try? MultiRename.newName(it, index: 1, spec: MultiRename.sanitized(spec(1, .max)))) == "1000000000")
+        #expect((try? MultiRename.newName(it, index: 2, spec: MultiRename.sanitized(spec(.max, .max)))) == "2999999997")
+        for (start, step) in [(Int.min, Int.min), (Int.min, Int.max), (Int.max, Int.min), (5, Int.min)] {
+            let clean = MultiRename.sanitized(spec(start, step))
+            #expect(MultiRename.counterRange.contains(clean.counterStart) && MultiRename.counterRange.contains(clean.counterStep))
+            for i in 0..<3 { _ = try? MultiRename.newName(it, index: i, spec: clean) }   // negative counter throws, must not trap
+            for i in 0..<3 { _ = try? MultiRename.newName(it, index: i, spec: spec(start, step)) }   // unsanitized: saturates
+        }
+        #expect(MultiRename.counter(start: .max, step: .max, index: 2) == .max)
+        #expect(MultiRename.counter(start: .min, step: .max, index: 2) == .max)
+        #expect(MultiRename.counter(start: 3, step: 2, index: 4) == 11)
     }
 }
