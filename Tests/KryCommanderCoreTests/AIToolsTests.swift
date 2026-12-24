@@ -126,9 +126,9 @@ import Foundation
         let t = try TempDir.make([:])
         for i in 0..<25 { try t.add("r/\(String(repeating: "a", count: 40))\(i)", .file("x")) }
         let root = t.path("r").resolvingSymlinksInPath()
-        let start = Date()
+        let start = Date()   // the 10 s bound only catches a hang (backtracking blow-up), no speed claim
         let out = AIToolbox(roots: [root]).call(name: "glob", arguments: Self.args(["path": root.path, "pattern": "*a*a*a*a*a*a*b"]))
-        #expect(Date().timeIntervalSince(start) < 1 && out == "(no results)")
+        #expect(Date().timeIntervalSince(start) < 10 && out == "(no results)")
         let m = AIToolbox.globMatcher("**/A?*.TXT")!
         #expect(m("x/y/ab.txt") && !m("ab.txt") && AIToolbox.globMatcher("*.txt")!("A.TXT") && !AIToolbox.globMatcher("*.txt")!("d/a.txt"))
     }

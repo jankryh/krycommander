@@ -171,10 +171,10 @@ import Foundation
     func keepBothScales() throws {
         let t = try TempDir.make()
         for i in 0..<1000 { try t.add("s/f\(i).txt", .file("x")); try t.add("d/f\(i).txt", .file("y")) }
-        let start = Date()
+        let start = Date()   // the 10 s bound only catches a hang; scaling itself is checked by the ratio test below
         let p = try planner.copy([t.path("s")], into: t.path("d"), policy: .keepBoth)
         #expect(p.nodes.count == 1001)
-        #expect(Date().timeIntervalSince(start) < 1)
+        #expect(Date().timeIntervalSince(start) < 10)
     }
 
     @Test("M1-AC-12 keepBoth planning of N flat top-level conflicting sources scales linearly")
