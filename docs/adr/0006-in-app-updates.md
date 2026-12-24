@@ -1,6 +1,6 @@
 # ADR 0006 — In-app updates from GitHub Releases
 
-Status: proposed (1.2)
+Status: accepted (1.2)
 
 ## Decision
 - The app checks `api.github.com/repos/jankryh/krycommander/releases/latest` about 15 s after launch and then every 24 h (Settings toggle, default on), plus KryCommander → Check for Updates….

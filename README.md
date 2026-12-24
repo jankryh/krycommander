@@ -36,6 +36,15 @@ The app is signed with a Developer ID and notarized by Apple, so it opens withou
 - **AI assistant (optional, off by default).** Ask questions about your files and let the AI propose renames or moves. See [AI and privacy](#ai-and-privacy).
 - **Look.** Dark and light mode, an orange accent (blue, green, purple or the system accent in Settings), zoom (Cmd+= / Cmd+-).
 - **English and Czech.** The app follows your macOS language; pick another one in **Settings → Language**.
+- **Signed in-app updates.** Check for Updates… downloads a release only if its Ed25519 signature and Developer ID checks pass. See [Updates](#updates).
+
+## Updates
+
+KryCommander checks GitHub Releases about 15 seconds after launch and then every 24 hours (**Settings → Check for updates automatically**, on by default), and on demand with **KryCommander → Check for Updates…**. Only the check goes to GitHub; nothing about you is sent.
+
+Every release DMG has a detached Ed25519 signature (`KryCommander-<version>.dmg.sig`). Before installing, the app checks, in this order, and stops at the first failure: the signature (before the DMG is mounted), the bundle id, that the version and build number are strictly newer (no downgrades), the code signature, that the Team ID equals the running app's, and Gatekeeper. Then a small helper swaps `/Applications/KryCommander.app` after the app quits and restores the old copy if anything fails. It needs no administrator password and never removes quarantine attributes. Builds from source without a Developer ID, or apps outside `/Applications`, only show the release page. With Homebrew, `brew upgrade --cask krycommander` still works.
+
+Release signing (maintainer): `swift Tools/sign_update.swift generate | sign <dmg> | verify <dmg> | export <file> | import <file>`. The private key lives only in the login Keychain; the public key is `Resources/update_public_key.txt`. See [ADR 0006](docs/adr/0006-in-app-updates.md).
 
 ## Keyboard shortcuts
 
