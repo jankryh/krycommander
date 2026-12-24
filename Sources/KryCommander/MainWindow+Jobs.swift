@@ -22,10 +22,20 @@ extension MainWindowController {
     @objc func showJobs() {
         if let p = jobsPopover, p.isShown { p.close(); return }
         let p = NSPopover(); p.behavior = .transient
+        p.appearance = jobsButton.window?.effectiveAppearance   // follow the app's Light/Dark setting, not the system's
         p.contentViewController = NSHostingController(rootView: OperationsPopover(jobs: ops.jobs, ops: ops))
-        // Anchor to the button's leading edge and open upward: the button sits at the window's right edge,
-        // so a 420 pt popover centred on it was clipped by the screen in full screen.
-        let anchor = NSRect(x: 0, y: 0, width: 1, height: jobsButton.bounds.height)
+        // The button sits at the window's (and in full screen the screen's) right edge. A popover centred on any
+        // point of it ran past the screen, so anchor it far enough left that the whole 420 pt panel fits inside
+        // the window's visible screen area, with the arrow still pointing up from the status bar.
+        let width: CGFloat = 440, margin: CGFloat = 8
+        var x: CGFloat = 0
+        if let win = jobsButton.window, let screen = win.screen ?? NSScreen.main {
+            let btnOnScreen = win.convertToScreen(jobsButton.convert(jobsButton.bounds, to: nil))
+            let rightLimit = min(screen.visibleFrame.maxX, win.frame.maxX) - margin
+            let overflow = (btnOnScreen.minX + width / 2) - rightLimit
+            if overflow > 0 { x = -overflow }
+        }
+        let anchor = NSRect(x: x, y: 0, width: 1, height: jobsButton.bounds.height)
         p.show(relativeTo: anchor, of: jobsButton, preferredEdge: .maxY)
         jobsPopover = p
     }

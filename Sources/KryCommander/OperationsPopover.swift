@@ -21,6 +21,7 @@ struct OperationsPopover: View {
             }
         }
         .padding(12).frame(width: 420, height: min(420, 90 + CGFloat(jobs.count) * 70))
+        .background(Color(nsColor: .windowBackgroundColor))   // opaque: the translucent popover let the list bleed through
     }
     private func finished(_ j: JobSnapshot) -> Bool { ![.queued, .running, .paused].contains(j.state) }
 }
