@@ -1,0 +1,16 @@
+{
+  "url": "https://api.github.com/repos/jankryh/krycommander/releases/1",
+  "tag_name": "v1.2.0",
+  "name": "KryCommander 1.2.0",
+  "draft": false,
+  "prerelease": false,
+  "html_url": "https://github.com/jankryh/krycommander/releases/tag/v1.2.0",
+  "body": "Notes line 1\nNotes line 2",
+  "author": {"login": "someone"},
+  "assets": [
+    {"name": "KryCommander-1.2.0.dmg", "size": 5242880, "download_count": 3,
+     "browser_download_url": "https://github.com/jankryh/krycommander/releases/download/v1.2.0/KryCommander-1.2.0.dmg"},
+    {"name": "KryCommander-1.2.0.dmg.sig", "size": 89,
+     "browser_download_url": "https://github.com/jankryh/krycommander/releases/download/v1.2.0/KryCommander-1.2.0.dmg.sig"}
+  ]
+}

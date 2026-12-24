@@ -94,6 +94,7 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
     public var railVisible = true       // discoverable by default (M2 design r3)
     public var railWidth: Double = RailLayout.defaultWidth
     public var railCollapsed: Set<RailSection> = []
+    public var updates = UpdaterState()
     /// False only in files saved before seeding existed: places are then seeded once on restore.
     /// A seeded list the user emptied stays empty.
     public private(set) var placesSeeded = true
@@ -103,7 +104,7 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
         places = .defaults(home: home, volumes: volumes)
     }
 
-    private enum CodingKeys: String, CodingKey { case left, right, places, recent, mode, accent, zoom, renameInline, railVisible, railWidth, railCollapsed, placesSeeded }
+    private enum CodingKeys: String, CodingKey { case left, right, places, recent, mode, accent, zoom, renameInline, railVisible, railWidth, railCollapsed, placesSeeded, updates }
     public init(from d: any Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         left = try c.decode(PaneTabs.self, forKey: .left); right = try c.decode(PaneTabs.self, forKey: .right)
@@ -114,6 +115,7 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
         railWidth = RailLayout.clampWidth(try c.decodeIfPresent(Double.self, forKey: .railWidth) ?? RailLayout.defaultWidth)
         railCollapsed = try c.decodeIfPresent(Set<RailSection>.self, forKey: .railCollapsed) ?? []
         placesSeeded = try c.decodeIfPresent(Bool.self, forKey: .placesSeeded) ?? false
+        updates = try c.decodeIfPresent(UpdaterState.self, forKey: .updates) ?? UpdaterState()
     }
 
     public func encoded() throws -> Data {
