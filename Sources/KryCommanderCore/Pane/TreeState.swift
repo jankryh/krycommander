@@ -13,9 +13,10 @@ public struct TreeState: Sendable {
     public var filter = "" { didSet { rebuild() } }
     public private(set) var rows: [TreeRow] = []
     public private(set) var cursorPath: String?
-    public private(set) var marks: Set<String> = []
+    public internal(set) var marks: Set<String> = []
     private var expanded: Set<String> = []
     private var cache: [String: [Entry]] = [:]
+    var listedEntries: [Entry] { cache.values.flatMap { $0 } }
     private let children: Children
 
     public init(root: URL, showHidden: Bool = false, children: @escaping Children) {
@@ -33,6 +34,9 @@ public struct TreeState: Sendable {
         cache[u.path] = k
         return k
     }
+
+    /// Forgets the listed children (the folder changed on disk); expansion, marks and cursor stay.
+    public mutating func refresh() { cache = [:]; rebuild() }
 
     private mutating func rebuild() {
         var out: [TreeRow] = []
