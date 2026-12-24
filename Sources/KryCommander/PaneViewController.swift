@@ -309,6 +309,7 @@ final class PaneTableView: NSTableView {
             let s = NSMutableAttributedString(string: "[", attributes: [.font: Theme.paneFont, .foregroundColor: Theme.muted])
             s.append(NSAttributedString(string: String(inner), attributes: [.font: Theme.paneFont, .foregroundColor: e.kind == .file ? Theme.secondary : Theme.accent]))
             s.append(NSAttributedString(string: "]", attributes: [.font: Theme.paneFont, .foregroundColor: Theme.muted]))
+            if !isUp { s.append(TagStore.dots(for: e.url, font: Theme.paneFont)) }
             text.attributedStringValue = s
         case "date":
             text.stringValue = isUp ? "" : formatDate(e.modified); text.alignment = .right; text.textColor = Theme.secondary
@@ -321,6 +322,7 @@ final class PaneTableView: NSTableView {
                 let target = (try? FileManager.default.destinationOfSymbolicLink(atPath: e.url.path)) ?? "?"
                 s.append(NSAttributedString(string: " → " + target, attributes: [.font: Theme.paneFont, .foregroundColor: Theme.muted]))
             }
+            if !isUp { s.append(TagStore.dots(for: e.url, font: Theme.paneFont)) }
             text.attributedStringValue = s
             text.lineBreakMode = .byTruncatingMiddle   // attributed value resets it; keep long names on one line
             text.toolTip = e.name

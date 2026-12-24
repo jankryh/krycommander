@@ -367,3 +367,4 @@
 "ctx.compress" = "Compress to ZIP…";
 "ctx.getInfo" = "Get Info";
 "ctx.sortBy" = "Sort by";
+"ctx.tags" = "Tags";

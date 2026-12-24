@@ -41,6 +41,7 @@ extension PaneViewController {
         m.addItem(.separator())
         m.addItem(item("menu.copyPath") { [weak self] in self?.copyPathToPasteboard() })
         m.addItem(item("ctx.getInfo") { Self.showInfo(urls) })
+        let tags = NSMenuItem(title: L("ctx.tags"), action: nil, keyEquivalent: ""); tags.submenu = tagsMenu(for: urls); m.addItem(tags)
         m.addItem(.separator())
         m.addItem(item("menu.trash") { [weak host] in host?.trash(urls) })
         return m
