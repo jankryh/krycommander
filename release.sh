@@ -27,4 +27,13 @@ if [ "${NOTARIZE:-1}" = 1 ]; then
     xcrun stapler validate "$DMG"
     spctl -a -t open --context context:primary-signature -vv "$DMG"
 fi
-shasum -a 256 "$DMG"
+SHA256="$(shasum -a 256 "$DMG" | cut -d' ' -f1)"
+echo "SHA-256: $SHA256  $DMG"
+
+# After `gh release create v$VERSION "$DMG"`, run with BUMP_CASK=1 to update the Homebrew cask
+# (jankryh/homebrew-tap) to this version; it only bumps when the release asset exists.
+TAP="${TAP_DIR:-$HOME/Projects/homebrew-tap}"
+if [ "${BUMP_CASK:-0}" = 1 ] && [ -f "$TAP/Casks/krycommander.rb" ]; then
+    sed -i '' -E "s/^  version \".*\"/  version \"$VERSION\"/; s/^  sha256 \".*\"/  sha256 \"$SHA256\"/" "$TAP/Casks/krycommander.rb"
+    git -C "$TAP" commit -qam "krycommander $VERSION" && git -C "$TAP" push -q && echo "Homebrew cask bumped to $VERSION"
+fi

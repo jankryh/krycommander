@@ -10,8 +10,15 @@ KryCommander shows two folders side by side and lets you copy, move, rename and 
 
 ## Install
 
-1. Download `KryCommander-<version>.dmg` from [Releases](../../releases/latest).
-2. Open it and drag **KryCommander** to **Applications**.
+With [Homebrew](https://brew.sh):
+
+```bash
+brew install --cask jankryh/tap/krycommander
+```
+
+Update later with `brew upgrade --cask krycommander`.
+
+Or manually: download `KryCommander-<version>.dmg` from [Releases](../../releases/latest), open it and drag **KryCommander** to **Applications**.
 
 The app is signed with a Developer ID and notarized by Apple, so it opens without a Gatekeeper warning.
 
