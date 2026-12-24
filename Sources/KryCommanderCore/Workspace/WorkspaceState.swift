@@ -133,7 +133,7 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
         railWidth = RailLayout.clampWidth(try c.decodeIfPresent(Double.self, forKey: .railWidth) ?? RailLayout.defaultWidth)
         railCollapsed = try c.decodeIfPresent(Set<RailSection>.self, forKey: .railCollapsed) ?? []
         placesSeeded = try c.decodeIfPresent(Bool.self, forKey: .placesSeeded) ?? false
-        favoritesMigrated = try c.decodeIfPresent(Bool.self, forKey: .favoritesMigrated) ?? false
+        favoritesMigrated = (try? c.decodeIfPresent(Bool.self, forKey: .favoritesMigrated)) ?? false
         updates = try c.decodeIfPresent(UpdaterState.self, forKey: .updates) ?? UpdaterState()
         multiRename = try c.decodeIfPresent(MultiRenameSpec.self, forKey: .multiRename) ?? MultiRenameSpec()
         network = try c.decodeIfPresent(NetworkState.self, forKey: .network) ?? NetworkState()

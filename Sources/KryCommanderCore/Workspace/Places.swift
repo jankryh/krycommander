@@ -23,7 +23,10 @@ public struct Places: Sendable, Codable, Equatable {
     /// One-time migration: drops untouched seed entries of mounted volumes (under /Volumes, name still the last
     /// path component). A renamed entry is the user's choice and stays.
     public mutating func dropUntouchedVolumes() {
-        items.removeAll { $0.url.path.hasPrefix("/Volumes/") && $0.name == $0.url.lastPathComponent }
+        items.removeAll {
+            let c = $0.url.standardizedFileURL.pathComponents
+            return c.count == 3 && c[0] == "/" && c[1] == "Volumes" && $0.name == c[2]
+        }
     }
 
     /// The folder a drop or "add" means: a folder itself, a file's parent folder.

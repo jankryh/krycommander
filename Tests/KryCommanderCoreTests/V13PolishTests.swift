@@ -105,15 +105,24 @@ import Foundation
     func migration() throws {
         var s = WorkspaceState(home: Self.home)
         s.places.add(Self.u("/Volumes/USB")); s.places.add(Self.u("/Volumes/NAS"), name: "My NAS"); s.places.add(Self.u("/tmp/Volumes"))
+        s.places.add(Self.u("/Volumes/USB/sub")); s.places.add(Self.u("/Volumesfoo"))
         var json = try JSONSerialization.jsonObject(with: s.encoded()) as! [String: Any]
         json["favoritesMigrated"] = nil
         let old = try JSONSerialization.data(withJSONObject: json)
         let r = try WorkspaceState.restore(from: old, home: Self.home, exists: { _ in true })
-        #expect(r.places.items.map(\.name) == ["Home", "Desktop", "Documents", "Downloads", "Applications", "My NAS", "Volumes"])
+        #expect(r.places.items.map(\.name) == ["Home", "Desktop", "Documents", "Downloads", "Applications", "My NAS", "Volumes", "sub", "Volumesfoo"])
         // flag recorded: a volume added later is not touched by the next restore
         var again = r; again.places.add(Self.u("/Volumes/Later"))
         let r2 = try WorkspaceState.restore(from: again.encoded(), home: Self.home, exists: { _ in true })
         #expect(r2.places.items.contains { $0.name == "Later" })
+    }
+
+    @Test("a malformed favoritesMigrated does not reset the workspace")
+    func badFlag() throws {
+        var json = try JSONSerialization.jsonObject(with: WorkspaceState(home: Self.home).encoded()) as! [String: Any]
+        json["favoritesMigrated"] = "yes"
+        let r = try WorkspaceState.restore(from: JSONSerialization.data(withJSONObject: json), home: Self.home, exists: { _ in true })
+        #expect(r.places.items.count == 5)
     }
 
     @Test("/place stays an alias of /fav")
