@@ -8,13 +8,12 @@ extension MainWindowController {
         jobsButton.isBordered = false; jobsButton.font = .systemFont(ofSize: 11)
         jobsButton.target = self; jobsButton.action = #selector(showJobs)
         jobsButton.translatesAutoresizingMaskIntoConstraints = false
-        jobsButton.isHidden = true
+        jobsButton.title = L("jobs.button")   // always visible: an empty list says so in the popover
     }
 
     func jobsChanged(_ jobs: [JobSnapshot]) {
         let activeCount = jobs.filter { [.queued, .running, .paused].contains($0.state) }.count
         let failures = jobs.contains { $0.hasFailures }
-        jobsButton.isHidden = jobs.isEmpty
         jobsButton.title = (activeCount > 0 ? L("jobs.badge", activeCount) : L("jobs.button")) + (failures ? " ⚠︎" : "")
         if let p = jobsPopover, p.isShown { p.contentViewController = NSHostingController(rootView: OperationsPopover(jobs: jobs, ops: ops)) }
     }
