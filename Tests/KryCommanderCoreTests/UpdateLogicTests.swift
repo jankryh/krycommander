@@ -60,6 +60,22 @@ import Foundation
         guard case .available = d(Self.release(), skipped: AppVersion("1.1.5")) else { Issue.record("older skip must not hide newer"); return }
     }
 
+    @Test("V12-AC-34 hidden feed override: https or loopback http only; test feed allows loopback assets")
+    func feedOverride() {
+        #expect(UpdateCheck.feed(override: nil) == (UpdateCheck.feedURL, false))
+        #expect(UpdateCheck.feed(override: "https://example.org/r.json").isTest)
+        #expect(UpdateCheck.feed(override: "http://127.0.0.1:8000/r.json").url.port == 8000)
+        for bad in ["http://example.org/r.json", "http://127.0.0.1.evil.example/r", "file:///etc/passwd", "ftp://127.0.0.1/x", "", "https://"] {
+            #expect(UpdateCheck.feed(override: bad) == (UpdateCheck.feedURL, false), "\(bad)")
+        }
+        let local = Self.release(host: "127.0.0.1", scheme: "http")
+        #expect(UpdateCheck.decide(current: Self.cur, release: local, skipped: nil, manual: false) == .refused(.untrustedURL))
+        guard case .available = UpdateCheck.decide(current: Self.cur, release: local, skipped: nil, manual: false, testFeed: true) else {
+            Issue.record("test feed should allow loopback"); return
+        }
+        #expect(UpdateCheck.decide(current: Self.cur, release: Self.release(host: "evil.example"), skipped: nil, manual: false, testFeed: true) == .refused(.untrustedURL))
+    }
+
     @Test("V12-AC-35 schedule")
     func schedule() {
         let t0 = Date(timeIntervalSince1970: 1_800_000_000)

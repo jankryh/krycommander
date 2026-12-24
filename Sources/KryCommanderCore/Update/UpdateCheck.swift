@@ -17,17 +17,28 @@ public enum UpdateCheck {
     /// Hosts the DMG and signature may be downloaded from (always over https).
     static let hosts: Set<String> = ["github.com", "objects.githubusercontent.com"]
 
-    static func trusted(_ u: URL) -> Bool { u.scheme == "https" && u.host.map(hosts.contains) == true && u.port == nil && u.user == nil }
+    static func trusted(_ u: URL, testFeed: Bool = false) -> Bool {
+        if testFeed, u.scheme == "http", u.host == "127.0.0.1" { return true }   // hidden `updateFeedURL` override (local test feed)
+        return u.scheme == "https" && u.host.map(hosts.contains) == true && u.port == nil && u.user == nil
+    }
+
+    /// The feed to read: `override` (the hidden `updateFeedURL` default) only if https or `http://127.0.0.1`; otherwise the real one.
+    public static let feedURL = URL(string: "https://api.github.com/repos/jankryh/krycommander/releases/latest")!
+    public static func feed(override: String?) -> (url: URL, isTest: Bool) {
+        guard let o = override, let u = URL(string: o), u.scheme == "https" || (u.scheme == "http" && u.host == "127.0.0.1"), u.host != nil
+        else { return (feedURL, false) }
+        return (u, u != feedURL)
+    }
 
     /// `current`: running CFBundleShortVersionString. Only a strictly newer, well-formed release is offered.
-    public static func decide(current: AppVersion, release: GitHubRelease?, skipped: AppVersion?, manual: Bool) -> UpdateDecision {
+    public static func decide(current: AppVersion, release: GitHubRelease?, skipped: AppVersion?, manual: Bool, testFeed: Bool = false) -> UpdateDecision {
         guard let release else { return .upToDate }
         guard let v = AppVersion(release.tag) else { return .refused(.badRelease) }
         guard v > current else { return .upToDate }
         let dmgName = "KryCommander-\(v).dmg"
         guard let dmg = release.assets.first(where: { $0.name == dmgName }) else { return .refused(.missingAsset) }
         guard let sig = release.assets.first(where: { $0.name == dmgName + ".sig" }) else { return .refused(.missingSignature) }
-        guard trusted(dmg.url), trusted(sig.url) else { return .refused(.untrustedURL) }
+        guard trusted(dmg.url, testFeed: testFeed), trusted(sig.url, testFeed: testFeed) else { return .refused(.untrustedURL) }
         if !manual, skipped == v { return .skipped }
         return .available(UpdateOffer(version: v, dmg: dmg, sig: sig))
     }
