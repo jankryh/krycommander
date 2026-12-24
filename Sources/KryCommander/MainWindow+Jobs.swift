@@ -23,7 +23,10 @@ extension MainWindowController {
         if let p = jobsPopover, p.isShown { p.close(); return }
         let p = NSPopover(); p.behavior = .transient
         p.contentViewController = NSHostingController(rootView: OperationsPopover(jobs: ops.jobs, ops: ops))
-        p.show(relativeTo: jobsButton.bounds, of: jobsButton, preferredEdge: .maxY)
+        // Anchor to the button's leading edge and open upward: the button sits at the window's right edge,
+        // so a 420 pt popover centred on it was clipped by the screen in full screen.
+        let anchor = NSRect(x: 0, y: 0, width: 1, height: jobsButton.bounds.height)
+        p.show(relativeTo: anchor, of: jobsButton, preferredEdge: .maxY)
         jobsPopover = p
     }
 }
