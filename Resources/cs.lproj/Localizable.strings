@@ -528,3 +528,12 @@
 "cmd.volumesLeft" = "Disky levého panelu";
 "cmd.volumesRight" = "Disky pravého panelu";
 "settings.discovery" = "Hledat SMB servery v místní síti";
+"cmd.viewBrief" = "Stručné zobrazení";
+"cmd.viewFull" = "Úplné zobrazení";
+"cmd.viewTree" = "Zobrazení stromu";
+"cmd.viewThumbnails" = "Zobrazení náhledů";
+"menu.viewBrief" = "Stručně";
+"menu.viewFull" = "Úplně";
+"menu.viewTree" = "Strom";
+"menu.viewThumbnails" = "Náhledy";
+"view.thumbnailSize" = "Velikost náhledů";

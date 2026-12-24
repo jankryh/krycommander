@@ -528,3 +528,12 @@
 "cmd.volumesLeft" = "Volumes of left pane";
 "cmd.volumesRight" = "Volumes of right pane";
 "settings.discovery" = "Find SMB servers on the local network";
+"cmd.viewBrief" = "Brief view";
+"cmd.viewFull" = "Full view";
+"cmd.viewTree" = "Tree view";
+"cmd.viewThumbnails" = "Thumbnails view";
+"menu.viewBrief" = "Brief";
+"menu.viewFull" = "Full";
+"menu.viewTree" = "Tree";
+"menu.viewThumbnails" = "Thumbnails";
+"view.thumbnailSize" = "Thumbnail size";

@@ -7,9 +7,18 @@ public struct TabState: Sendable, Codable, Equatable {
     public var sort: SortSpec
     public var filter: String
     public var history: NavigationHistory
+    /// Layout of this tab (1.3). Files saved by 1.2 have no key and open as `.full`.
+    public var viewMode: ViewMode = .full
     public var folder: URL { history.current }
     public init(folder: URL, sort: SortSpec = SortSpec(key: .name), filter: String = "") {
         self.sort = sort; self.filter = filter; history = NavigationHistory(start: folder)
+    }
+    private enum CodingKeys: String, CodingKey { case sort, filter, history, viewMode }
+    public init(from d: any Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        sort = try c.decode(SortSpec.self, forKey: .sort); filter = try c.decode(String.self, forKey: .filter)
+        history = try c.decode(NavigationHistory.self, forKey: .history)
+        viewMode = (try? c.decodeIfPresent(ViewMode.self, forKey: .viewMode)) ?? .full
     }
 }
 
@@ -43,7 +52,7 @@ public struct PaneTabs: Sendable, Codable, Equatable {
     /// Cmd+T: new tab at the current folder (own sort, filter and history).
     public mutating func open() {
         var t = TabState(folder: current.folder, sort: current.sort)
-        t.filter = ""
+        t.filter = ""; t.viewMode = current.viewMode
         tabs.insert(t, at: active + 1); active += 1
     }
     /// Closes any tab (the last one is kept). The active tab stays the same tab unless it is the one closed.
@@ -99,6 +108,8 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
     public var multiRename = MultiRenameSpec()
     /// Recent and saved servers (1.3). No credentials, ever.
     public var network = NetworkState()
+    /// Thumbnail edge in points, one value for all tabs (1.3); see `ThumbnailSize`.
+    public var thumbnailSize = ThumbnailSize.default
     /// False only in files saved before seeding existed: places are then seeded once on restore.
     /// A seeded list the user emptied stays empty.
     public private(set) var placesSeeded = true
@@ -108,7 +119,7 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
         places = .defaults(home: home, volumes: volumes)
     }
 
-    private enum CodingKeys: String, CodingKey { case left, right, places, recent, mode, accent, zoom, renameInline, railVisible, railWidth, railCollapsed, placesSeeded, updates, multiRename, network }
+    private enum CodingKeys: String, CodingKey { case left, right, places, recent, mode, accent, zoom, renameInline, railVisible, railWidth, railCollapsed, placesSeeded, updates, multiRename, network, thumbnailSize }
     public init(from d: any Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         left = try c.decode(PaneTabs.self, forKey: .left); right = try c.decode(PaneTabs.self, forKey: .right)
@@ -122,6 +133,7 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
         updates = try c.decodeIfPresent(UpdaterState.self, forKey: .updates) ?? UpdaterState()
         multiRename = try c.decodeIfPresent(MultiRenameSpec.self, forKey: .multiRename) ?? MultiRenameSpec()
         network = try c.decodeIfPresent(NetworkState.self, forKey: .network) ?? NetworkState()
+        thumbnailSize = ThumbnailSize.clamp((try? c.decodeIfPresent(Int.self, forKey: .thumbnailSize)) ?? ThumbnailSize.default)
     }
 
     public func encoded() throws -> Data {

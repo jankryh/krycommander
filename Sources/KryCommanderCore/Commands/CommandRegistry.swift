@@ -47,6 +47,8 @@ public struct CommandRegistry: Sendable {
         .init("openVSCode", slash: "code"), .init("openTerminal", slash: "terminal", shortcut: "⌥⌘T"),
         .init("openClaude", slash: "claude"), .init("openCodex", slash: "codex"), .init("usageReport", slash: "usage"),
         .init("ask", slash: "ask"), .init("aiProposal", slash: "proposal"),
+        .init("viewBrief", slash: "brief", shortcut: "⌥⌘1"), .init("viewFull", slash: "full", shortcut: "⌥⌘2"),
+        .init("viewTree", slash: "tree", shortcut: "⌥⌘3"), .init("viewThumbnails", slash: "thumbs", shortcut: "⌥⌘4"),
     ]
 
     public init() {}
