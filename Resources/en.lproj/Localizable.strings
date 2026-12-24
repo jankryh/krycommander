@@ -500,3 +500,9 @@
 "sync.review.copyTo" = "Copy into %@";
 "sync.job" = "Synchronize folders";
 "sync.diff.unavailable" = "Needs FileMerge (Xcode command line tools) and two text files";
+"error.invalidServer" = "Not a server address I can connect to: %@ (use smb://, nfs://, afp:// or https://, without a password)";
+"network.error.auth" = "The server refused the login";
+"network.error.host" = "The server could not be found";
+"network.error.timeout" = "The server did not answer in time";
+"network.error.cancelled" = "Connection cancelled";
+"network.error.other" = "Could not connect to the server";

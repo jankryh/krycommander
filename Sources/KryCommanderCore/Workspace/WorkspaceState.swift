@@ -97,6 +97,8 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
     public var updates = UpdaterState()
     /// Last Multi-Rename settings (1.3).
     public var multiRename = MultiRenameSpec()
+    /// Recent and saved servers (1.3). No credentials, ever.
+    public var network = NetworkState()
     /// False only in files saved before seeding existed: places are then seeded once on restore.
     /// A seeded list the user emptied stays empty.
     public private(set) var placesSeeded = true
@@ -106,7 +108,7 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
         places = .defaults(home: home, volumes: volumes)
     }
 
-    private enum CodingKeys: String, CodingKey { case left, right, places, recent, mode, accent, zoom, renameInline, railVisible, railWidth, railCollapsed, placesSeeded, updates, multiRename }
+    private enum CodingKeys: String, CodingKey { case left, right, places, recent, mode, accent, zoom, renameInline, railVisible, railWidth, railCollapsed, placesSeeded, updates, multiRename, network }
     public init(from d: any Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         left = try c.decode(PaneTabs.self, forKey: .left); right = try c.decode(PaneTabs.self, forKey: .right)
@@ -119,6 +121,7 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
         placesSeeded = try c.decodeIfPresent(Bool.self, forKey: .placesSeeded) ?? false
         updates = try c.decodeIfPresent(UpdaterState.self, forKey: .updates) ?? UpdaterState()
         multiRename = try c.decodeIfPresent(MultiRenameSpec.self, forKey: .multiRename) ?? MultiRenameSpec()
+        network = try c.decodeIfPresent(NetworkState.self, forKey: .network) ?? NetworkState()
     }
 
     public func encoded() throws -> Data {
@@ -154,7 +157,7 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
     }
 }
 
-public enum RailSection: String, Sendable, Codable, CaseIterable { case places, recentFolders, recentFiles }
+public enum RailSection: String, Sendable, Codable, CaseIterable { case places, network, volumes, recentFolders, recentFiles }
 
 public enum RailLayout {
     public static let defaultWidth = 180.0, range = 140.0...400.0

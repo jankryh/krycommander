@@ -160,9 +160,9 @@ import Foundation
     @Test("a second Run click is refused until the batch has finished")
     func gate() {
         var g = ProposalGate()
-        #expect(g.begin())
-        #expect(!g.begin())       // double click
+        let ok = g.begin(); #expect(ok)
+        let again = g.begin(); #expect(!again)   // double click
         g.finish()
-        #expect(g.begin())
+        let ok2 = g.begin(); #expect(ok2)
     }
 }

@@ -500,3 +500,9 @@
 "sync.review.copyTo" = "Kopírovat do %@";
 "sync.job" = "Synchronizace složek";
 "sync.diff.unavailable" = "Potřebuje FileMerge (nástroje příkazové řádky Xcode) a dva textové soubory";
+"error.invalidServer" = "Tuhle adresu serveru nelze použít: %@ (použij smb://, nfs://, afp:// nebo https://, bez hesla)";
+"network.error.auth" = "Server odmítl přihlášení";
+"network.error.host" = "Server se nepodařilo najít";
+"network.error.timeout" = "Server neodpověděl včas";
+"network.error.cancelled" = "Připojení bylo zrušeno";
+"network.error.other" = "K serveru se nepodařilo připojit";
