@@ -58,7 +58,8 @@ struct SyncView: View {
     /// Folders carry subtree totals from the compare (counted off the main thread, symlinks not followed); "—" = no such side.
     private func side(_ s: CompareSide?) -> String {
         guard let s else { return "—" }
-        return s.kind == .directory ? L("sync.folder", s.items) : "\(formatBytes(s.size))  \(formatDate(s.modified))"
+        if s.kind == .directory { return s.items == 0 ? L("sync.folder.empty") : L("sync.folder", count("sync.files", s.items)) }
+        return "\(formatBytes(s.size))  \(formatDate(s.modified))"
     }
     private func status(_ s: CompareStatus) -> (String, Color) {
         switch s {
@@ -69,14 +70,21 @@ struct SyncView: View {
         case .typeConflict: (L("sync.status.conflict"), .red)
         }
     }
-    private func applyTitle(_ n: Int) -> String {
-        L(n == 1 ? "sync.apply.one" : (2...4).contains(n) ? "sync.apply.few" : "sync.apply.many", n)
+    private static let czech = uiLocale.language.languageCode?.identifier == "cs"
+    /// "4 files" / "4 soubory": key + .one/.few/.many from Core's PluralForm.
+    private func count(_ key: String, _ n: Int) -> String {
+        let f = PluralForm.of(n, czech: Self.czech)
+        return L(key + (f == .one ? ".one" : f == .few ? ".few" : ".many"), n)
+    }
+    private func applyTitle(_ n: Int) -> String { count("sync.apply", n) }
+    private func counts(_ t: SyncSummary.Totals) -> String {
+        ([count("sync.files", t.files)] + (t.folders > 0 ? [count("sync.folders", t.folders)] : [])).joined(separator: ", ")
     }
     private func summaryLine(_ s: SyncSummary) -> String {
         var parts: [String] = []
-        if s.toRight.rows > 0 { parts.append(L("sync.summary.toRight", s.toRight.files, formatBytes(s.toRight.bytes))) }
-        if s.toLeft.rows > 0 { parts.append(L("sync.summary.toLeft", s.toLeft.files, formatBytes(s.toLeft.bytes))) }
-        if s.trash.rows > 0 { parts.append(L("sync.summary.trash", s.trash.files, formatBytes(s.trash.bytes))) }
+        if s.toRight.rows > 0 { parts.append(L("sync.summary.toRight", counts(s.toRight), formatBytes(s.toRight.bytes))) }
+        if s.toLeft.rows > 0 { parts.append(L("sync.summary.toLeft", counts(s.toLeft), formatBytes(s.toLeft.bytes))) }
+        if s.trash.rows > 0 { parts.append(L("sync.summary.trash", counts(s.trash), formatBytes(s.trash.bytes))) }
         return parts.isEmpty ? L("sync.summary.none") : parts.joined(separator: "  ·  ")
     }
 

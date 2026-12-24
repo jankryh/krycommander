@@ -38,12 +38,13 @@ struct MultiRenameSheet: View {
                 Toggle(L("multirename.replaceAll"), isOn: $spec.replaceAll)
             }
             HStack {
-                Picker(L("multirename.case"), selection: $spec.caseMode) {
+                Text(L("multirename.case")).font(.caption).foregroundStyle(.secondary)   // same label style and left edge as the counter fields
+                Picker("", selection: $spec.caseMode) {
                     Text(L("multirename.case.unchanged")).tag(RenameCase.unchanged)
                     Text(L("multirename.case.lower")).tag(RenameCase.lower)
                     Text(L("multirename.case.upper")).tag(RenameCase.upper)
                     Text(L("multirename.case.firstUpper")).tag(RenameCase.firstUpper)
-                }.frame(width: 320)
+                }.labelsHidden().frame(width: 200)
                 Spacer()
             }
             HStack(spacing: 16) {

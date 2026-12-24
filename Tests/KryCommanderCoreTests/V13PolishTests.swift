@@ -10,7 +10,7 @@ import Foundation
                                   "L/eq": .file("1", modified: Date(timeIntervalSince1970: 1000)), "R/eq": .file("1", modified: Date(timeIntervalSince1970: 1000))])
         var r = try await FolderCompare.compare(left: t.path("L"), right: t.path("R"), options: CompareOptions())
         let s = SyncPlanner.summary(r)
-        #expect(s.toRight == .init(rows: 2, files: 3, bytes: 8) && s.toLeft == .init(rows: 1, files: 1, bytes: 2) && s.trash.rows == 0)
+        #expect(s.toRight == .init(rows: 2, files: 3, folders: 1, bytes: 8) && s.toLeft == .init(rows: 1, files: 1, bytes: 2) && s.trash.rows == 0)
         #expect(s.changes == 3)
         r.show = [.leftOnly]                                           // hidden rows are not applied, so not counted
         #expect(SyncPlanner.summary(r).changes == 2 && SyncPlanner.summary(r).toLeft.rows == 0)
@@ -65,5 +65,14 @@ import Foundation
         #expect(VolumeList.containing(URL(fileURLWithPath: "/Volumes/nas/a/b"), in: [boot, nas, usb])?.name == "nas")
         #expect(VolumeList.containing(URL(fileURLWithPath: "/Volumes/nasty/a"), in: [boot, nas, usb])?.name == "HD")
         #expect(VolumeList.containing(URL(fileURLWithPath: "/Users/x"), in: [nas, usb]) == nil)
+    }
+}
+
+@Suite struct PluralFormTests {
+    @Test("Czech 1 / 2-4 / 5+ and 0, English one/other")
+    func forms() {
+        let cs = [0, 1, 2, 4, 5, 11, 22].map { PluralForm.of($0, czech: true) }
+        #expect(cs == [.many, .one, .few, .few, .many, .many, .many])
+        #expect([0, 1, 2, 4].map { PluralForm.of($0, czech: false) } == [.many, .one, .many, .many])
     }
 }

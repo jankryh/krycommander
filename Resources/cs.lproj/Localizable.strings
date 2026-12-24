@@ -487,9 +487,9 @@
 "sync.apply.one" = "Použít %d změnu…";
 "sync.apply.few" = "Použít %d změny…";
 "sync.apply.many" = "Použít %d změn…";
-"sync.summary.toRight" = "→ %d souborů, %@";
-"sync.summary.toLeft" = "← %d souborů, %@";
-"sync.summary.trash" = "Do Koše: %d souborů, %@";
+"sync.summary.toRight" = "→ %@, %@";
+"sync.summary.toLeft" = "← %@, %@";
+"sync.summary.trash" = "Do Koše: %@, %@";
 "sync.summary.none" = "Není co použít";
 "sync.status.equal" = "Shodné";
 "sync.status.different" = "Rozdílné";
@@ -511,7 +511,7 @@
 "sync.show.different" = "Rozdílné";
 "sync.show.leftOnly" = "Jen vlevo";
 "sync.show.rightOnly" = "Jen vpravo";
-"sync.folder" = "složka, %d souborů";
+"sync.folder" = "složka, %@";
 "sync.cycle" = "Kliknutím změníš směr";
 "sync.review.title" = "Provést synchronizaci";
 "sync.review.trash" = "Přesunout do Koše";
@@ -555,3 +555,10 @@
 "menu.viewTree" = "Strom";
 "menu.viewThumbnails" = "Náhledy";
 "view.thumbnailSize" = "Velikost náhledů";
+"sync.folder.empty" = "prázdná složka";
+"sync.files.one" = "%d soubor";
+"sync.files.few" = "%d soubory";
+"sync.files.many" = "%d souborů";
+"sync.folders.one" = "%d složka";
+"sync.folders.few" = "%d složky";
+"sync.folders.many" = "%d složek";

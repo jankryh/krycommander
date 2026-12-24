@@ -72,12 +72,21 @@ public enum SyncPlanner {
 
 public struct SyncSummary: Sendable, Equatable {
     public struct Totals: Sendable, Equatable {
-        public var rows = 0, files = 0
+        public var rows = 0, files = 0, folders = 0
         public var bytes: Int64 = 0
-        mutating func add(_ s: CompareSide) { rows += 1; files += s.items; bytes += s.size }
+        mutating func add(_ s: CompareSide) { rows += 1; files += s.items; bytes += s.size; if s.kind == .directory { folders += 1 } }
     }
     public var toRight = Totals(), toLeft = Totals(), trash = Totals()
     public init() {}
     /// The N of "Apply N changes": one per row that is copied or trashed.
     public var changes: Int { toRight.rows + toLeft.rows + trash.rows }
+}
+
+/// Count word form: English one/other, Czech 1 / 2-4 / 5+ (`many` = other).
+public enum PluralForm: Sendable {
+    case one, few, many
+    public static func of(_ n: Int, czech: Bool) -> PluralForm {
+        if n == 1 { return .one }
+        return czech && (2...4).contains(n) ? .few : .many
+    }
 }

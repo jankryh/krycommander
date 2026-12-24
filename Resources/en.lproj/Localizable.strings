@@ -487,9 +487,9 @@
 "sync.apply.one" = "Apply %d change…";
 "sync.apply.few" = "Apply %d changes…";
 "sync.apply.many" = "Apply %d changes…";
-"sync.summary.toRight" = "→ %d files, %@";
-"sync.summary.toLeft" = "← %d files, %@";
-"sync.summary.trash" = "To Trash: %d files, %@";
+"sync.summary.toRight" = "→ %@, %@";
+"sync.summary.toLeft" = "← %@, %@";
+"sync.summary.trash" = "To Trash: %@, %@";
 "sync.summary.none" = "Nothing to apply";
 "sync.status.equal" = "Equal";
 "sync.status.different" = "Different";
@@ -511,7 +511,7 @@
 "sync.show.different" = "Different";
 "sync.show.leftOnly" = "Left only";
 "sync.show.rightOnly" = "Right only";
-"sync.folder" = "folder, %d files";
+"sync.folder" = "folder, %@";
 "sync.cycle" = "Click to change the direction";
 "sync.review.title" = "Apply synchronization";
 "sync.review.trash" = "Move to Trash";
@@ -555,3 +555,10 @@
 "menu.viewTree" = "Tree";
 "menu.viewThumbnails" = "Thumbnails";
 "view.thumbnailSize" = "Thumbnail size";
+"sync.folder.empty" = "empty folder";
+"sync.files.one" = "%d file";
+"sync.files.few" = "%d files";
+"sync.files.many" = "%d files";
+"sync.folders.one" = "%d folder";
+"sync.folders.few" = "%d folders";
+"sync.folders.many" = "%d folders";
