@@ -47,6 +47,15 @@ public struct RenameRow: Sendable, Equatable {
 public enum MultiRename {
     /// Regex work is capped: the user types the pattern (V13: bounded in size and in matcher steps).
     public static let maxPatternLength = 200
+    /// Digits the counter field accepts (`newName` clamps to the same range).
+    public static let digitsRange = 1...20
+    /// Counter fields: digits clamped to range; a step of 0 would give every file the same number, so it becomes 1.
+    public static func sanitized(_ s: MultiRenameSpec) -> MultiRenameSpec {
+        var s = s
+        s.counterDigits = min(max(s.counterDigits, digitsRange.lowerBound), digitsRange.upperBound)
+        if s.counterStep == 0 { s.counterStep = 1 }
+        return s
+    }
     static let regexStepBudget = 2_000
 
     /// New name of item number `index` (0-based, pane order). Masks → search & replace → case conversion.

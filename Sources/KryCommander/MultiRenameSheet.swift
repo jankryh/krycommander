@@ -36,19 +36,28 @@ struct MultiRenameSheet: View {
                 Toggle(L("multirename.regex"), isOn: $spec.regex)
                 Toggle(L("multirename.caseSensitive"), isOn: $spec.caseSensitive)
                 Toggle(L("multirename.replaceAll"), isOn: $spec.replaceAll)
+            }
+            HStack {
                 Picker(L("multirename.case"), selection: $spec.caseMode) {
                     Text(L("multirename.case.unchanged")).tag(RenameCase.unchanged)
                     Text(L("multirename.case.lower")).tag(RenameCase.lower)
                     Text(L("multirename.case.upper")).tag(RenameCase.upper)
                     Text(L("multirename.case.firstUpper")).tag(RenameCase.firstUpper)
-                }.frame(width: 220)
+                }.frame(width: 320)
+                Spacer()
             }
-            HStack {
-                Stepper(L("multirename.counterStart", spec.counterStart), value: $spec.counterStart)
-                Stepper(L("multirename.counterStep", spec.counterStep), value: $spec.counterStep)
-                Stepper(L("multirename.counterDigits", spec.counterDigits), value: $spec.counterDigits, in: 1...10)
+            HStack(spacing: 16) {
+                number(L("multirename.counterStart"), \.counterStart)
+                number(L("multirename.counterStep"), \.counterStep)
+                number(L("multirename.counterDigits"), \.counterDigits)
+                Spacer()
             }
             if let e = r.error { Text(message(for: e)).foregroundStyle(.red) }
+            HStack {
+                Text(L("multirename.col.original")).frame(maxWidth: .infinity, alignment: .leading)
+                Text("").frame(width: 14)
+                Text(L("multirename.col.new")).frame(maxWidth: .infinity, alignment: .leading)
+            }.font(.caption.bold()).foregroundStyle(.secondary).padding(.horizontal, 8)
             List(Array(r.rows.enumerated()), id: \.offset) { _, row in
                 HStack {
                     Text(row.item.name).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
@@ -66,6 +75,16 @@ struct MultiRenameSheet: View {
             }
         }
         .padding(16).frame(width: 720, height: 560)
+    }
+
+    /// Editable integer with a stepper; every edit goes through Core (`MultiRename.sanitized`: digits 1...20, step ≠ 0).
+    private func number(_ title: String, _ kp: WritableKeyPath<MultiRenameSpec, Int>) -> some View {
+        let v = Binding(get: { spec[keyPath: kp] }, set: { spec[keyPath: kp] = $0; spec = MultiRename.sanitized(spec) })
+        return HStack(spacing: 4) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            TextField("", value: v, format: .number.grouping(.never)).textFieldStyle(.roundedBorder).frame(width: 60).multilineTextAlignment(.trailing)
+            Stepper("", value: v).labelsHidden()
+        }
     }
 
     private func field(_ title: String, _ text: Binding<String>) -> some View {

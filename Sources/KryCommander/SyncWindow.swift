@@ -50,12 +50,44 @@ struct SyncView: View {
     let apply: (CompareResult) -> Void
     let openDiff: (CompareRow) -> Void
 
+    private static let nameMin: CGFloat = 200, sideW: CGFloat = 170, arrowW: CGFloat = 32, statusW: CGFloat = 90
+
     private func symbol(_ d: SyncDirection) -> String {
         switch d { case .toRight: "→"; case .toLeft: "←"; case .equal: "="; case .skip: "⏸"; case .trash: "🗑" }
     }
+    /// Folders carry subtree totals from the compare (counted off the main thread, symlinks not followed); "—" = no such side.
     private func side(_ s: CompareSide?) -> String {
         guard let s else { return "—" }
-        return s.kind == .directory ? L("sync.folder", s.items) : "\(formatBytes(s.size))  \(s.modified.formatted(date: .numeric, time: .shortened))"
+        return s.kind == .directory ? L("sync.folder", s.items) : "\(formatBytes(s.size))  \(formatDate(s.modified))"
+    }
+    private func status(_ s: CompareStatus) -> (String, Color) {
+        switch s {
+        case .equal: (L("sync.status.equal"), .secondary)
+        case .different: (L("sync.status.different"), .orange)
+        case .leftOnly: (L("sync.status.leftOnly"), .blue)
+        case .rightOnly: (L("sync.status.rightOnly"), .green)
+        case .typeConflict: (L("sync.status.conflict"), .red)
+        }
+    }
+    private func applyTitle(_ n: Int) -> String {
+        L(n == 1 ? "sync.apply.one" : (2...4).contains(n) ? "sync.apply.few" : "sync.apply.many", n)
+    }
+    private func summaryLine(_ s: SyncSummary) -> String {
+        var parts: [String] = []
+        if s.toRight.rows > 0 { parts.append(L("sync.summary.toRight", s.toRight.files, formatBytes(s.toRight.bytes))) }
+        if s.toLeft.rows > 0 { parts.append(L("sync.summary.toLeft", s.toLeft.files, formatBytes(s.toLeft.bytes))) }
+        if s.trash.rows > 0 { parts.append(L("sync.summary.trash", s.trash.files, formatBytes(s.trash.bytes))) }
+        return parts.isEmpty ? L("sync.summary.none") : parts.joined(separator: "  ·  ")
+    }
+
+    private var headers: some View {
+        HStack {
+            Text(L("sync.col.name")).frame(maxWidth: .infinity, alignment: .leading)
+            Text(L("sync.col.left")).frame(width: Self.sideW, alignment: .leading)
+            Text("⇄").frame(width: Self.arrowW)
+            Text(L("sync.col.right")).frame(width: Self.sideW, alignment: .leading)
+            Text(L("sync.col.status")).frame(width: Self.statusW, alignment: .leading)
+        }.font(.caption.bold()).foregroundStyle(.secondary).padding(.horizontal, 8)
     }
 
     var body: some View {
@@ -68,7 +100,8 @@ struct SyncView: View {
                 Toggle(L("sync.hidden"), isOn: $model.options.includeHidden)
                 TextField(L("sync.filter"), text: $model.options.filter).textFieldStyle(.roundedBorder).frame(width: 160)
                 if model.busy { Button(L("sync.cancel")) { model.cancel() } }
-                else { Button(L("sync.compare")) { model.compare() }.keyboardShortcut(.defaultAction) }
+                else if model.result == nil { Button(L("sync.compare")) { model.compare() }.keyboardShortcut(.defaultAction) }
+                else { Button(L("sync.compare")) { model.compare() } }
             }
             HStack {
                 Picker(L("sync.mode"), selection: Binding(get: { model.mode }, set: model.setMode)) {
@@ -85,23 +118,33 @@ struct SyncView: View {
             if model.busy { ProgressView().controlSize(.small) }
             if let e = model.error { Text(e).foregroundStyle(.red) }
             if let res = model.result {
+                headers
                 List(res.visibleRows) { row in
+                    let st = status(row.status)
                     HStack {
-                        Text(row.relativePath).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                        Text(side(row.left)).frame(width: 190, alignment: .trailing)
-                        Button(symbol(res.direction(of: row))) { model.cycle(row) }.buttonStyle(.plain).frame(width: 32)
+                        Text(row.relativePath).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
+                        Text(side(row.left)).frame(width: Self.sideW, alignment: .leading)
+                        Button(symbol(res.direction(of: row))) { model.cycle(row) }.buttonStyle(.plain).frame(width: Self.arrowW)
                             .help(L("sync.cycle"))
-                        Text(side(row.right)).frame(width: 190, alignment: .trailing)
+                        Text(side(row.right)).frame(width: Self.sideW, alignment: .leading)
+                        Text(st.0).foregroundStyle(st.1).frame(width: Self.statusW, alignment: .leading)
                     }.font(.system(size: 12)).contentShape(Rectangle())
                         .onTapGesture(count: 2) { openDiff(row) }
                         .help(model.diffToolPresent ? "" : L("sync.diff.unavailable"))
                 }
+                let sum = SyncPlanner.summary(res)   // same visible rows and directions the plan is built from
                 HStack {
+                    Text(summaryLine(sum)).font(.caption).foregroundStyle(.secondary)
                     Spacer()
-                    Button(L("sync.apply")) { apply(res) }.disabled(model.busy)
+                    Button(applyTitle(sum.changes)) { apply(res) }
+                        .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                        .disabled(model.busy || sum.changes == 0)
                 }
+            } else if !model.busy {
+                Text(L("sync.empty")).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 40)
             }
-        }.padding(12).frame(minWidth: 860, minHeight: 520)
+            Spacer(minLength: 0)
+        }.padding(12).frame(minWidth: 860, minHeight: 520, alignment: .top)
     }
 }
 

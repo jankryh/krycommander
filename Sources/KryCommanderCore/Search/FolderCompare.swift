@@ -70,7 +70,7 @@ public enum FolderCompare {
                 guard let other = twin[foldedName(name)] else { continue }
                 taken.insert(raw(name)); taken.insert(raw(other))
                 if let m = match, !m(name) || !m(other) { continue }
-                let a = side(l.appendingPathComponent(name)), b = side(r.appendingPathComponent(other))
+                let a = try side(l.appendingPathComponent(name)).map(totals), b = try side(r.appendingPathComponent(other)).map(totals)
                 rows.append(CompareRow(relativePath: rel.isEmpty ? name : rel + "/" + name, left: a, right: b, status: .typeConflict))
             }
             var seen = Set<[UInt8]>()
@@ -89,7 +89,9 @@ public enum FolderCompare {
                 case (let a?, let b?):
                     if a.kind == .directory, b.kind == .directory { if options.recursive { stack.append(relPath) }; continue }
                     if let m = match, a.kind != .directory, b.kind != .directory, !m(name) { continue }
-                    rows.append(CompareRow(relativePath: relPath, left: a, right: b, status: try status(a, b, options, reader)))
+                    let st = try status(a, b, options, reader)
+                    // A folder facing a file keeps its real subtree totals, never a misleading 0 files.
+                    rows.append(CompareRow(relativePath: relPath, left: st == .typeConflict ? try totals(a) : a, right: st == .typeConflict ? try totals(b) : b, status: st))
                 case (nil, nil): break
                 }
             }

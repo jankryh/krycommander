@@ -54,4 +54,30 @@ public enum SyncPlanner {
         if plans.isEmpty { throw .noOp }
         return plans
     }
+
+    /// What Apply does, from the same rows and directions `plans` uses (visible rows only).
+    public static func summary(_ result: CompareResult) -> SyncSummary {
+        var s = SyncSummary()
+        for row in result.visibleRows {
+            switch result.direction(of: row) {
+            case .toRight: if let l = row.left { s.toRight.add(l) }
+            case .toLeft: if let r = row.right { s.toLeft.add(r) }
+            case .trash: if let t = row.left ?? row.right { s.trash.add(t) }
+            case .equal, .skip: break
+            }
+        }
+        return s
+    }
+}
+
+public struct SyncSummary: Sendable, Equatable {
+    public struct Totals: Sendable, Equatable {
+        public var rows = 0, files = 0
+        public var bytes: Int64 = 0
+        mutating func add(_ s: CompareSide) { rows += 1; files += s.items; bytes += s.size }
+    }
+    public var toRight = Totals(), toLeft = Totals(), trash = Totals()
+    public init() {}
+    /// The N of "Apply N changes": one per row that is copied or trashed.
+    public var changes: Int { toRight.rows + toLeft.rows + trash.rows }
 }
