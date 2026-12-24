@@ -30,8 +30,21 @@ fi
 SHA256="$(shasum -a 256 "$DMG" | cut -d' ' -f1)"
 echo "SHA-256: $SHA256  $DMG"
 
-# After `gh release create v$VERSION "$DMG"`, run with BUMP_CASK=1 to update the Homebrew cask
+# Detached Ed25519 signature over the final (stapled) DMG bytes; the private key is only in the login Keychain.
+# A failed signature or a failed self-check stops the release (set -e), so no DMG ships without a valid .sig.
+rm -f "$DMG.sig"
+swift Tools/sign_update.swift sign "$DMG"
+swift Tools/sign_update.swift verify "$DMG"
+[ -s "$DMG.sig" ] || { echo "Missing $DMG.sig" >&2; exit 1; }
+
+# UPLOAD=1 uploads the DMG and its signature to the existing GitHub release v$VERSION.
+if [ "${UPLOAD:-0}" = 1 ]; then
+    gh release upload "v$VERSION" "$DMG" "$DMG.sig" --clobber
+fi
+
+# After `gh release create v$VERSION "$DMG" "$DMG.sig"` (or UPLOAD=1), run with BUMP_CASK=1 to update the Homebrew cask
 # (jankryh/homebrew-tap) to this version; it only bumps when the release asset exists.
+# The cask must declare `auto_updates true` so `brew upgrade` does not fight the in-app updater.
 TAP="${TAP_DIR:-$HOME/Projects/homebrew-tap}"
 if [ "${BUMP_CASK:-0}" = 1 ] && [ -f "$TAP/Casks/krycommander.rb" ]; then
     sed -i '' -E "s/^  version \".*\"/  version \"$VERSION\"/; s/^  sha256 \".*\"/  sha256 \"$SHA256\"/" "$TAP/Casks/krycommander.rb"
