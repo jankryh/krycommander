@@ -1,0 +1,8 @@
+drwxr-xr-x  4 0      0           0 Jan  2  2020 .
+drwxr-xr-x  2 0      0           0 Jan  2  2020 ./dir
+drwxr-xr-x  2 0      0           0 Jan  2  2020 ./sub
+-rw-r--r--  1 0      0           6 Jan  2  2020 ./příloha.txt
+-rw-r--r--  1 0      0           6 Dec 20 10:30 ./with space.txt
+lrwxrwxrwx  1 0      0          13 Jan  2  2020 ./link -> dir/hello.txt
+-rw-r--r--  1 0      0           1 Dec 20 10:30 ./sub/-dash.txt
+-rw-r--r--  1 0      0           6 Jan  2  2020 ./dir/hello.txt

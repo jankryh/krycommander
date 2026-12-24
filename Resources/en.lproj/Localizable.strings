@@ -446,3 +446,5 @@
 "jobs.quit.confirm" = "Cancel and Quit";
 "menu.jobs" = "Operations…";
 "cmd.jobs" = "Show running operations";
+"error.encryptedArchive" = "Encrypted archives are not supported: %@";
+"error.unsafeArchive" = "Unsafe archive content refused, nothing was extracted: %@";

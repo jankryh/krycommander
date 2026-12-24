@@ -446,3 +446,5 @@
 "jobs.quit.confirm" = "Zrušit a ukončit";
 "menu.jobs" = "Operace…";
 "cmd.jobs" = "Zobrazit běžící operace";
+"error.encryptedArchive" = "Šifrované archivy nejsou podporované: %@";
+"error.unsafeArchive" = "Nebezpečný obsah archivu byl odmítnut, nic se nerozbalilo: %@";

@@ -1,0 +1,11 @@
+-rw-r--r--  0 user   staff       5 Jan  2  2020 ok.txt
+-rw-r--r--  0 user   staff       5 Jan  2  2020 ../escape.txt
+-rw-r--r--  0 user   staff       5 Jan  2  2020 dir/../../escape2.txt
+-rw-r--r--  0 user   staff       5 Jan  2  2020 /tmp/abs.txt
+-rw-r--r--  0 user   staff       5 Jan  2  2020 ./-rf
+-rw-r--r--  0 user   staff       5 Jan  2  2020 nul\000name.txt
+lrwxrwxrwx  0 user   staff       0 Jan  2  2020 link -> /etc
+hrw-r--r--  0 user   staff       0 Jan  2  2020 hard link to ok.txt
+crw-r--r--  0 user   staff     1,3 Jan  2  2020 dev/null
+prw-r--r--  0 user   staff       0 Jan  2  2020 fifo
+-rw-r--r--  0 user   staff       5 Jan  2  2020 back\\slash.txt

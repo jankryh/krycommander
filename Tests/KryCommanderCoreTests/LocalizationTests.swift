@@ -21,7 +21,7 @@ import Foundation
             .noOp, .typeMismatch("x"), .symlinkAtDestination("x"), .conflictExists("x"), .changedSinceReview("x"),
             .invalidName("x"), .verifyFailed("x"), .unsupported("x"), .io(path: "x", message: "y"),
             .changedSince("x"), .originalOccupied("x"), .missingInTrash("x"), .alreadyUndone("x"), .notUndoable("x"),
-            .unsupportedArchive("x"), .corruptArchive("x"),
+            .unsupportedArchive("x"), .corruptArchive("x"), .encryptedArchive("x"), .unsafeArchive("x"),
             .notEditable("x"), .changedOnDisk("x"), .invalidContent("x"), .selfTarget("x")]
         #expect(Set(errors.map(\.localizationKey)) == Set(CoreError.allLocalizationKeys))
         for k in CoreError.allLocalizationKeys { #expect(en.contains(k) && cs.contains(k), "missing \(k)") }

@@ -12,6 +12,9 @@ public enum DropRules {
     }
 
     /// Builds the plan the review sheet shows for a drop/paste.
+    /// A drop onto a browsed archive is only possible for ZIP; every other format is read-only (ADR 0008).
+    public static func acceptsDrop(ontoArchive archive: URL) -> Bool { ArchiveFormat.detect(archive)?.isReadOnly == false }
+
     public static func plan(_ kind: OperationKind, _ sources: [URL], into folder: URL, policy: ConflictPolicy = .skip,
                             planner: Planner = Planner()) throws(CoreError) -> OperationPlan {
         kind == .move ? try planner.move(sources, into: folder, policy: policy)
