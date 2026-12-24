@@ -106,3 +106,12 @@ public struct BatchRunner: Sendable {
         return BatchReport(batchID: batch, steps: report, precheck: nil)
     }
 }
+
+/// Refuses a second AI batch while one is queued or running (a double click on "Run" must not enqueue it twice).
+public struct ProposalGate: Sendable, Equatable {
+    public private(set) var pending = false
+    public init() {}
+    /// True when the caller may enqueue; the gate stays closed until `finish()`.
+    public mutating func begin() -> Bool { if pending { return false }; pending = true; return true }
+    public mutating func finish() { pending = false }
+}
