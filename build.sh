@@ -35,6 +35,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <key>CFBundleLocalizations</key><array><string>en</string><string>cs</string></array>
 <key>NSPrincipalClass</key><string>NSApplication</string>
 <key>NSHighResolutionCapable</key><true/>
+<key>NSLocalNetworkUsageDescription</key><string>KryCommander looks for file servers (SMB) on your network so you can connect to them. / KryCommander hledá ve tvé síti souborové servery (SMB), ke kterým se můžeš připojit.</string>
+<key>NSBonjourServices</key><array><string>_smb._tcp</string></array>
 </dict></plist>
 PLIST
 # Developer ID if present (stable TCC grants), else ad-hoc.

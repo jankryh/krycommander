@@ -527,3 +527,4 @@
 "menu.volumesRight" = "Volumes of Right Pane";
 "cmd.volumesLeft" = "Volumes of left pane";
 "cmd.volumesRight" = "Volumes of right pane";
+"settings.discovery" = "Find SMB servers on the local network";

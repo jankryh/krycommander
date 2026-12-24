@@ -527,3 +527,4 @@
 "menu.volumesRight" = "Disky pravého panelu";
 "cmd.volumesLeft" = "Disky levého panelu";
 "cmd.volumesRight" = "Disky pravého panelu";
+"settings.discovery" = "Hledat SMB servery v místní síti";

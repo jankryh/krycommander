@@ -124,3 +124,11 @@ extension MainWindowController {
         activate(pane); pane.go(to: url); pane.focus()
     }
 }
+
+// MARK: Bonjour (V13-AC-61)
+extension MainWindowController {
+    func applyDiscovery() {
+        bonjour.onChange = { [weak self] found in self?.discoveredServers = found; self?.refreshRail() }
+        if workspace.network.discovery { bonjour.start() } else { bonjour.stop() }
+    }
+}

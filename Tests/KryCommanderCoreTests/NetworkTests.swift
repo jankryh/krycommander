@@ -146,3 +146,14 @@ import Foundation
         #expect(try JSONDecoder().decode(WorkspaceState.self, from: JSONSerialization.data(withJSONObject: obj)).railCollapsed == [.places, .recentFiles])
     }
 }
+
+@Suite struct NetworkCommandTests {
+    @Test("V13-AC-72 connectServer and the volume popups are registered with unique ids and slash names; discovery defaults on and round-trips")
+    func commands() throws {
+        for id in ["connectServer", "volumesLeft", "volumesRight"] { #expect(CommandRegistry.byID(id) != nil, "\(id)") }
+        #expect(CommandRegistry.byID("connectServer")?.slash == "connect" && CommandRegistry.byID("connectServer")?.shortcut == "⌘K")
+        #expect(NetworkState().discovery)
+        var n = NetworkState(); n.discovery = false
+        #expect(try JSONDecoder().decode(NetworkState.self, from: JSONEncoder().encode(n)).discovery == false)
+    }
+}

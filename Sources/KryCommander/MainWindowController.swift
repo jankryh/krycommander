@@ -28,6 +28,7 @@ import KryCommanderCore
     var connectModel: ConnectModel?
     var volumeFacts: [VolumeFacts] = []
     var discoveredServers: [ServerURL] = []
+    let bonjour = BonjourBrowser()
     let volumeQueue = DispatchQueue(label: "volumes", qos: .utility)
     var volumeObservers: [any NSObjectProtocol] = []
     private(set) var active: PaneViewController
@@ -114,6 +115,7 @@ import KryCommanderCore
         applyAppearance(); for p in [left, right] { p.applyZoom() }
         applyRail(); installRailControls()
         watchVolumes()
+        applyDiscovery()
         ops.onStatus = { [weak self] in self?.status.stringValue = $0 }
         ops.journal = journal
         ops.onJobs = { [weak self] in self?.jobsChanged($0) }
@@ -251,6 +253,7 @@ import KryCommanderCore
                 if s.updates.autoCheck != self.workspace.updates.autoCheck {
                     self.workspace.updates.autoCheck = s.updates.autoCheck; self.onUpdatesChanged?()
                 }
+                if s.network.discovery != self.workspace.network.discovery { self.workspace.network.discovery = s.network.discovery; self.applyDiscovery() }
                 self.applyAppearance()
                 if zoomChanged { self.setZoom(s.zoom) } else { self.persist() }
             }, close: close)

@@ -12,9 +12,11 @@ public struct NetworkState: Sendable, Codable, Equatable {
     public static let recentLimit = 10
     public private(set) var recent: [ServerURL] = []
     public private(set) var saved: [SavedServer] = []
+    /// Bonjour discovery of SMB servers (on by default; the system asks for the local network permission).
+    public var discovery = true
     public init() {}
 
-    private enum CodingKeys: String, CodingKey { case recent, saved }
+    private enum CodingKeys: String, CodingKey { case recent, saved, discovery }
     /// An entry that no longer parses (hand-edited file: password, other scheme) is dropped, not fatal for the whole workspace.
     public init(from d: any Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -25,6 +27,7 @@ public struct NetworkState: Sendable, Codable, Equatable {
             return out
         }
         recent = Array(try lossy(.recent, ServerURL.self).prefix(Self.recentLimit)); saved = try lossy(.saved, SavedServer.self)
+        discovery = try c.decodeIfPresent(Bool.self, forKey: .discovery) ?? true
     }
     private struct Skip: Decodable { init(from d: any Decoder) throws {} }
 
