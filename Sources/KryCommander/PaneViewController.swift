@@ -34,6 +34,8 @@ final class PaneTableView: NSTableView {
     var showHidden = false
     var onActivate: ((PaneViewController) -> Void)?
     var onSwitchPane: (() -> Void)?
+    var onVolumes: ((PaneViewController, NSView) -> Void)?   // drive popup (V13-AC-60)
+    let volumeButton = NSButton(title: "", target: nil, action: nil)
     var onCursorChange: (() -> Void)?
     var onDrop: (([URL], OperationKind) -> Void)?   // sources, kind -> review sheet
     var onError: ((CoreError) -> Void)?
@@ -173,7 +175,11 @@ final class PaneTableView: NSTableView {
         footer.fill = Theme.headerBg; footer.edges = [.top]; footer.translatesAutoresizingMaskIntoConstraints = false
         filterBox.fill = Theme.paneBg; filterBox.edges = [.top, .bottom, .left, .right]; filterBox.line = Theme.controlBorder
         filterBox.translatesAutoresizingMaskIntoConstraints = false; filterBox.addSubview(filterField)
-        for v in [accentBar, titleLabel, pathLabel, filterBox] { header.addSubview(v) }
+        volumeButton.image = NSImage(systemSymbolName: "externaldrive", accessibilityDescription: L("volumes.button"))
+        volumeButton.isBordered = false; volumeButton.toolTip = L("volumes.button"); volumeButton.setAccessibilityLabel(L("volumes.button"))
+        volumeButton.refusesFirstResponder = true; volumeButton.target = self; volumeButton.action = #selector(showVolumes)
+        volumeButton.translatesAutoresizingMaskIntoConstraints = false
+        for v in [accentBar, titleLabel, volumeButton, pathLabel, filterBox] { header.addSubview(v) }
         for v in [footerLabel, tagLabel] { footer.addSubview(v) }
         let root = BoxView(); root.fill = Theme.paneBg
         tabBar.fill = Theme.headerBg; tabBar.edges = [.bottom]; tabBar.translatesAutoresizingMaskIntoConstraints = false
@@ -191,6 +197,7 @@ final class PaneTableView: NSTableView {
             accentBar.leadingAnchor.constraint(equalTo: header.leadingAnchor), accentBar.topAnchor.constraint(equalTo: header.topAnchor),
             accentBar.trailingAnchor.constraint(equalTo: header.trailingAnchor), accentBar.heightAnchor.constraint(equalToConstant: 2),
             titleLabel.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 12),
+            volumeButton.leadingAnchor.constraint(equalTo: titleLabel.trailingAnchor, constant: 8), volumeButton.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
             titleLabel.topAnchor.constraint(equalTo: header.topAnchor, constant: 6),
             pathLabel.topAnchor.constraint(equalTo: tabBar.bottomAnchor, constant: 4),
             pathLabel.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 10),
@@ -221,6 +228,7 @@ final class PaneTableView: NSTableView {
 
     var window: NSWindow? { view.window }
     func focus() { view.window?.makeFirstResponder(table) }
+    @objc func showVolumes() { onVolumes?(self, volumeButton) }
     func setActive(_ a: Bool) { if a { onActivate?(self) } }
 
     // MARK: loading (off the main thread; generation guards stale results)

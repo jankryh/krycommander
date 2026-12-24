@@ -521,3 +521,9 @@
 "rail.network" = "NETWORK";
 "rail.volumes" = "VOLUMES";
 "rail.eject" = "Eject";
+"volumes.button" = "Volumes";
+"volumes.none" = "No volumes";
+"menu.volumesLeft" = "Volumes of Left Pane";
+"menu.volumesRight" = "Volumes of Right Pane";
+"cmd.volumesLeft" = "Volumes of left pane";
+"cmd.volumesRight" = "Volumes of right pane";

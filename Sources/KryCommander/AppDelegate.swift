@@ -99,6 +99,8 @@ import AppKit
             item("menu.back", #selector(MainWindowController.goBack), "[", [.command]),
             item("menu.forward", #selector(MainWindowController.goForward), "]", [.command]),
             item("menu.goTo", #selector(MainWindowController.goToFolder), "G", [.command, .shift]),
+            item("menu.volumesLeft", #selector(MainWindowController.volumesLeft), "1", [.command, .control]),
+            item("menu.volumesRight", #selector(MainWindowController.volumesRight), "2", [.command, .control]),
             .separator(),
             item("menu.parent", #selector(MainWindowController.parent), up),
             item("menu.home", #selector(MainWindowController.goHome), "H", [.command, .shift]),

@@ -96,3 +96,31 @@ extension MainWindowController {
         reloadVolumes()
     }
 }
+
+// MARK: drive popup (V13-AC-60)
+extension MainWindowController {
+    @objc func volumesLeft() { showVolumePopup(for: left, from: left.volumeButton) }
+    @objc func volumesRight() { showVolumePopup(for: right, from: right.volumeButton) }
+
+    /// Menu of the volumes read by `reloadVolumes` (never read here); choosing one navigates that pane.
+    func showVolumePopup(for pane: PaneViewController, from anchor: NSView) {
+        let menu = NSMenu()
+        let sections = VolumeList.sections(volumeFacts)
+        if sections.isEmpty { menu.addItem(withTitle: L("volumes.none"), action: nil, keyEquivalent: "") }
+        for (i, s) in sections.enumerated() {
+            if i > 0 { menu.addItem(.separator()) }
+            for v in s.volumes {
+                let item = NSMenuItem(title: v.name, action: #selector(volumeChosen(_:)), keyEquivalent: "")
+                item.target = self; item.representedObject = [pane, v.url] as [AnyObject]
+                item.image = NSImage(systemSymbolName: v.isNetwork ? "network" : v.isEjectable ? "externaldrive" : "internaldrive", accessibilityDescription: nil)
+                menu.addItem(item)
+            }
+        }
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: anchor.bounds.height), in: anchor)
+    }
+
+    @objc private func volumeChosen(_ item: NSMenuItem) {
+        guard let a = item.representedObject as? [AnyObject], let pane = a[0] as? PaneViewController, let url = a[1] as? URL else { return }
+        activate(pane); pane.go(to: url); pane.focus()
+    }
+}

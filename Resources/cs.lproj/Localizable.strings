@@ -521,3 +521,9 @@
 "rail.network" = "SÍŤ";
 "rail.volumes" = "DISKY";
 "rail.eject" = "Vysunout";
+"volumes.button" = "Disky";
+"volumes.none" = "Žádné disky";
+"menu.volumesLeft" = "Disky levého panelu";
+"menu.volumesRight" = "Disky pravého panelu";
+"cmd.volumesLeft" = "Disky levého panelu";
+"cmd.volumesRight" = "Disky pravého panelu";

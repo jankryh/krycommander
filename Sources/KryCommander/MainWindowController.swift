@@ -97,6 +97,7 @@ import KryCommanderCore
             p.onActivate = { [weak self] in self?.activate($0) }
             p.host = self
             p.onSwitchPane = { [weak self] in self?.switchPane() }
+            p.onVolumes = { [weak self] pane, anchor in self?.showVolumePopup(for: pane, from: anchor) }
             p.onCursorChange = { [weak self] in self?.ql.refresh(); self?.syncPreview() }
             p.onUnhandledKey = { [weak self] k in self?.usage.log(.unhandledKey(k)) }
             p.onDrop = { [weak self, weak p] urls, kind in if let p { self?.review(kind, urls, into: p.state.folder) } }
@@ -296,6 +297,8 @@ import KryCommanderCore
         case "multiRename": multiRename()
         case "sync": compareFolders()
         case "connectServer": connectToServer()
+        case "volumesLeft": volumesLeft()
+        case "volumesRight": volumesRight()
         case "newFolder": if arg.isEmpty { newFolder() } else { makeFolder(named: arg) }
         case "clone": clone()
         case "trash": trashTargets()
