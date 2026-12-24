@@ -26,7 +26,8 @@ import KryCommanderCore
                 res.setMode(mode); res.show = show
                 result = res
             } catch is CancellationError { /* Cancel pressed: no rows */ }
-            catch { self.error = message(for: error) }
+            catch let e as CoreError { self.error = message(for: e) }
+            catch { self.error = error.localizedDescription }
             busy = false
         }
     }
