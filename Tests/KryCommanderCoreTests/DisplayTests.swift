@@ -46,6 +46,11 @@ import Foundation
         #expect(Display.size(999, locale: cs) == "999 B"); #expect(Display.size(999, locale: en) == "999 B")
         #expect(Display.size(3_700_000) == "3.7 MB")
     }
+    @Test("V12-AC-29 bare cs (what the app passes) is Czech too")
+    func bareCs() {
+        let c = Locale(identifier: "cs")
+        #expect(Display.isCzech(c) && Display.size(1_500_000, locale: c) == "1,5 MB" && !Display.isCzech(en))
+    }
     @Test("V12-AC-30 dates follow the locale")
     func dates() {
         let d = Date(timeIntervalSince1970: 1_798_106_400), utc = TimeZone(identifier: "UTC")!   // 2026-12-24 10:00 UTC

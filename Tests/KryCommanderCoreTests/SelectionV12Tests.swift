@@ -23,6 +23,25 @@ import Foundation
         p.click(row: 0); #expect(p.cursor == 0 && p.selection == ["a", "c", "d"])
         p.markRange(toRow: 2)                                            // anchor kept at c (click on .. sets none)
         #expect(p.selection == ["a", "b", "c", "d"])
+        var q = pane(["a", "b", "c", "d"]); q.click(row: 3); q.click(row: 0)
+        q.markRange(toRow: 4); #expect(q.selection == ["c", "d"])        // an anchor on .. would mark a, b too
+    }
+
+    @Test("V12-AC-19 Shift+click pivots on the anchor, not on the cursor")
+    func rangePivot() {
+        var p = pane(["a", "b", "c", "d", "e"])
+        p.click(row: 3); p.move(.up); p.move(.up)           // anchor c, cursor a
+        p.markRange(toRow: 5); #expect(p.selection == ["c", "d", "e"])
+        p.markRange(toRow: 1); #expect(p.selection == ["a", "b", "c", "d", "e"] && p.cursor == 1)
+    }
+
+    @Test("V12-AC-21 select-by-pattern skips symlinks to folders, marks symlinks to files")
+    func selectSkipsFolderLinks() throws {
+        let t = try TempDir.make(["dir/": .folder, "f.txt": .file("x"), "lf.txt": .symlink("f.txt"), "ld.txt": .symlink("dir")])
+        var p = PaneState(folder: t.url)
+        p.load(try DirectoryLister().list(t.url, showHidden: false))
+        p.markMatching("*.txt", select: true)
+        #expect(p.selection == ["f.txt", "lf.txt"])
     }
 
     @Test("V12-AC-18 Cmd+click toggles, sets cursor and anchor; .. only moves the cursor")

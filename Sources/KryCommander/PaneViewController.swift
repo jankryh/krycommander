@@ -121,8 +121,10 @@ final class PaneTableView: NSTableView {
     override func loadView() {
         // Fixed columns are measured from the mono font (+12 pt cell padding); only Name flexes.
         func fit(_ s: String) -> CGFloat { ceil((s as NSString).size(withAttributes: [.font: Theme.mono]).width) + 12 }
+        // Longest sample in the active locale (2-digit day, month and hour; cs "31. 12. 2026 23:59").
+        let dateW = Theme.columnWidth(formatDate(Date(timeIntervalSince1970: 1_798_000_000)).count)
         for (id, key, w, mn) in [("glyph", "", fit("[/]"), fit("[/]")), ("name", "col.name", 260.0, 120.0),
-                                 ("size", "col.size", Theme.columnWidth(9), Theme.columnWidth(9)), ("date", "col.date", Theme.columnWidth(16), Theme.columnWidth(16))] {
+                                 ("size", "col.size", Theme.columnWidth(9), Theme.columnWidth(9)), ("date", "col.date", dateW, dateW)] {
             let c = NSTableColumn(identifier: .init(id)); c.width = w; c.minWidth = mn
             if id != "name" { c.maxWidth = w }
             let h = ThemedHeaderCell(); h.set(title: key.isEmpty ? "" : L(key), right: id == "size" || id == "date")
@@ -465,9 +467,9 @@ final class PaneTableView: NSTableView {
         let pb = NSPasteboard.general; pb.clearContents()
         pb.writeObjects(state.targets.map { $0.url as NSURL })
     }
-    func copyPathToPasteboard() {
+    func copyPathToPasteboard(_ urls: [URL]? = nil) {
         let pb = NSPasteboard.general; pb.clearContents()
-        pb.setString(state.targets.map(\.url.path).joined(separator: "\n"), forType: .string)
+        pb.setString((urls ?? state.targets.map(\.url)).map(\.path).joined(separator: "\n"), forType: .string)
     }
     func pasteboardURLs() -> [URL] {
         NSPasteboard.general.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []

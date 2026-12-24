@@ -21,17 +21,19 @@ final class TabItemView: NSStackView {
         close.target = self; close.action = #selector(closeClicked)
         close.attributedTitle = NSAttributedString(string: "× ", attributes: [.font: Theme.mono, .foregroundColor: Theme.secondary])
         close.toolTip = L("tab.closeHelp"); close.setAccessibilityLabel(L("tab.closeHelp"))
-        close.isHidden = !(canClose && active)
+        showClose(canClose && active)
         addArrangedSubview(title)
         if canClose { addArrangedSubview(close) }
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
     }
     required init?(coder: NSCoder) { fatalError() }
 
+    /// The × keeps its slot (alpha, not isHidden: a hidden arranged view leaves the stack and the tab width jumps).
+    private func showClose(_ on: Bool) { close.alphaValue = on ? 1 : 0; close.isEnabled = on }
     @objc private func select() { onSelect?() }
     @objc private func closeClicked() { onClose?() }
-    override func mouseEntered(with e: NSEvent) { if canClose { close.isHidden = false } }
-    override func mouseExited(with e: NSEvent) { close.isHidden = !(canClose && isActive) }
+    override func mouseEntered(with e: NSEvent) { if canClose { showClose(true) } }
+    override func mouseExited(with e: NSEvent) { showClose(canClose && isActive) }
     override func otherMouseUp(with e: NSEvent) { if e.buttonNumber == 2, canClose { onClose?() } else { super.otherMouseUp(with: e) } }
     override func menu(for event: NSEvent) -> NSMenu? {
         let m = NSMenu()
