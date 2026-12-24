@@ -147,6 +147,26 @@ import Foundation
     }
 }
 
+@Suite struct NetworkDecodeTests {
+    @Test("a bad network.discovery value falls back to true and keeps the other workspace fields")
+    func tolerantDiscovery() throws {
+        var s = WorkspaceState(home: URL(fileURLWithPath: "/h"), volumes: [])
+        s.railWidth = 222
+        var obj = try #require(JSONSerialization.jsonObject(with: s.encoded()) as? [String: Any])
+        obj["network"] = ["discovery": "yes", "recent": [] as [String]]
+        let d = try JSONDecoder().decode(WorkspaceState.self, from: JSONSerialization.data(withJSONObject: obj))
+        #expect(d.network.discovery && d.railWidth == 222)
+    }
+}
+
+@Suite struct ServerURLUserTests {
+    @Test("an encoded colon or a second @ in the user part is refused like a password")
+    func encodedPassword() {
+        for s in ["smb://u%3Apw@h", "smb://u%3apw@h", "smb://u@@h"] { #expect(throws: CoreError.self) { try ServerURL.parse(s) }; }
+        #expect((try? ServerURL.parse("smb://u@h"))?.user == "u")
+    }
+}
+
 @Suite struct NetworkCommandTests {
     @Test("V13-AC-72 connectServer and the volume popups are registered with unique ids and slash names; discovery defaults on and round-trips")
     func commands() throws {

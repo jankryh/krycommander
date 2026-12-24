@@ -34,7 +34,7 @@ public struct ServerURL: Sendable, Equatable, Hashable, Codable {
         var user: String?
         if let at = auth.lastIndex(of: "@") {
             let u = String(auth[..<at]); auth = String(auth[auth.index(after: at)...])
-            guard !u.contains(":") else { throw bad }          // user:password
+            guard !u.contains(":"), !u.contains("@"), !u.lowercased().contains("%3a") else { throw bad }   // user:password, also encoded
             user = u.isEmpty ? nil : u
         }
         var host = auth, port: Int?

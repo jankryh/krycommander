@@ -373,4 +373,20 @@ final class CancelMidFileCopier: FileCopier, @unchecked Sendable {
         #expect(await q.current().first { $0.id == id }?.state == .cancelled)
         #expect(t.exists("root/a.txt") && !t.exists("root/a2.txt"))
     }
+
+    @Test("a job cancelled while RUNNING never fires its skipped hook (a proposal reports exactly once, from its body)")
+    func cancelledWhileRunningNotSkipped() async throws {
+        let log = Log(), hold = Latch(), started = Latch()
+        var job = okJob("run", log: log, hold: hold, started: started)
+        job.skipped = { Task { await log.add("skipped") } }
+        let q = JobQueue()
+        let id = await q.enqueue(job)
+        await started.wait()
+        await q.cancel(id)
+        await hold.release()
+        await q.waitUntilIdle()
+        try await Task.sleep(nanoseconds: 100_000_000)
+        #expect(await log.lines.filter { $0 == "skipped" }.isEmpty)
+        #expect(await log.lines.contains("end run"))
+    }
 }
