@@ -46,7 +46,10 @@ func store(_ key: Curve25519.Signing.PrivateKey) {
 
 func publicText(_ key: Curve25519.Signing.PrivateKey) -> String { key.publicKey.rawRepresentation.base64EncodedString() }
 
-func read(_ path: String) -> Data { (try? Data(contentsOf: URL(fileURLWithPath: path))) ?? die("Cannot read \(path)") }
+func read(_ path: String) -> Data {
+    guard let d = try? Data(contentsOf: URL(fileURLWithPath: path)) else { die("Cannot read \(path)") }
+    return d
+}
 
 let args = Array(CommandLine.arguments.dropFirst())
 switch (args.first, args.count) {

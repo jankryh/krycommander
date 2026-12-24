@@ -98,10 +98,10 @@ import KryCommanderCore
         wc.window?.subtitle = L("update.installing")
         defer { wc.window?.subtitle = "" }
         switch await UpdatePipeline.run(installer, running: UpdateInstaller.running, releaseVersion: offer.version) {
-        case .failure(let r): info(L("update.failed"), L(r.localizationKey))
+        case .failure(let r): info(L("update.installFailed"), L(r.localizationKey))
         case .success(let staged):
             do { try installer.launchHelper(staged: staged) } catch {
-                await installer.removeStaging(); info(L("update.failed"), L(UpdateRefusal.helper.localizationKey)); return
+                await installer.removeStaging(); info(L("update.installFailed"), L(UpdateRefusal.helper.localizationKey)); return
             }
             NSApp.terminate(nil)   // cancelled quit (e.g. unsaved editor): the helper gives up after 120 s and touches nothing
         }

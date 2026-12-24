@@ -20,7 +20,7 @@ public struct BundleFacts: Sendable, Equatable {
 }
 
 public enum UpdateCandidate {
-    /// Identity and anti-downgrade: same bundle id, `(short version, build)` strictly newer, short version == release tag.
+    /// Identity and anti-downgrade: same bundle id, short version >= running, build strictly greater, short version == release tag.
     public static func validateIdentity(running: BundleFacts, candidate: BundleFacts, releaseVersion: AppVersion) -> UpdateRefusal? {
         guard candidate.bundleID == running.bundleID else { return .bundleMismatch }
         guard let rv = AppVersion(running.shortVersion), let cv = AppVersion(candidate.shortVersion),

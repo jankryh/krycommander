@@ -372,6 +372,7 @@
 "settings.updates.auto" = "Check for updates automatically";
 "update.upToDate" = "You're up to date (KryCommander %@).";
 "update.failed" = "Couldn't check for updates";
+"update.installFailed" = "Couldn't install the update";
 "update.available" = "KryCommander %@ is available";
 "update.availableText" = "You have %@.";
 "update.install" = "Install and Restart";

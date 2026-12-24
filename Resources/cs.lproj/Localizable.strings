@@ -372,6 +372,7 @@
 "settings.updates.auto" = "Kontrolovat aktualizace automaticky";
 "update.upToDate" = "Máš aktuální verzi (KryCommander %@).";
 "update.failed" = "Aktualizace se nepodařilo zkontrolovat";
+"update.installFailed" = "Aktualizaci se nepodařilo nainstalovat";
 "update.available" = "Je dostupný KryCommander %@";
 "update.availableText" = "Máš verzi %@.";
 "update.install" = "Nainstalovat a restartovat";
