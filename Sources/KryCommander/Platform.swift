@@ -39,22 +39,6 @@ struct WorkspaceTrash: Trash {
     func stop() { source?.cancel(); source = nil; pending?.cancel() }
 }
 
-/// Runs the ZIP command argv with `Process` off the main thread. No shell, exact argv from Core.
-enum ZipTool {
-    static let run: ZipRunner = { c in
-        try await Task.detached {
-            let p = Process()
-            p.executableURL = URL(fileURLWithPath: c.executable); p.arguments = c.arguments; p.currentDirectoryURL = c.cwd
-            let err = Pipe(); p.standardError = err; p.standardOutput = FileHandle.nullDevice
-            try p.run(); p.waitUntilExit()
-            guard p.terminationStatus == 0 else {
-                let msg = String(data: err.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? "exit \(p.terminationStatus)"
-                throw CoreError.io(path: c.executable, message: msg)
-            }
-        }.value
-    }
-}
-
 /// Open / Open With / packages.
 @MainActor enum Launchers {
     static func open(_ url: URL) { NSWorkspace.shared.open(url) }

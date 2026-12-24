@@ -131,7 +131,7 @@
 "cmd.zoomReset" = "Reset zoom";
 "cmd.toggleRail" = "Toggle Places/Recent rail";
 "cmd.addPlace" = "Add folder to Places";
-"cmd.zip" = "Create / extract ZIP";
+"cmd.zip" = "Create / extract archive";
 "cmd.home" = "Go home";
 "cmd.quickLook" = "Quick Look";
 
@@ -204,9 +204,9 @@
 "rail.recentFiles" = "RECENT FILES";
 "rail.rename" = "Rename";
 "rail.remove" = "Remove";
-"menu.zip" = "Create / Extract ZIP…";
-"zip.create" = "Create ZIP";
-"zip.extract" = "Extract ZIP";
+"menu.zip" = "Create / Extract Archive…";
+"zip.create" = "Create archive";
+"zip.extract" = "Extract archive";
 "zip.insert" = "Add to ZIP";
 "zip.archive" = "Archive";
 "zip.newName" = "New archive: %@";
@@ -448,3 +448,4 @@
 "cmd.jobs" = "Show running operations";
 "error.encryptedArchive" = "Encrypted archives are not supported: %@";
 "error.unsafeArchive" = "Unsafe archive content refused, nothing was extracted: %@";
+"zip.format" = "Format";

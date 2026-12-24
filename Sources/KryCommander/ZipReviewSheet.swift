@@ -6,6 +6,7 @@ import KryCommanderCore
 struct ZipReviewSheet: View {
     @State var plan: ZipPlan
     let replan: ((ConflictPolicy) -> ZipPlan?)?
+    var replanFormat: ((ArchiveFormat) -> ZipPlan?)? = nil
     let confirm: (ZipPlan) -> Void
     let cancel: () -> Void
 
@@ -13,11 +14,18 @@ struct ZipReviewSheet: View {
         switch plan.kind { case .create: L("zip.create"); case .extract: L("zip.extract"); case .insert: L("zip.insert") }
     }
 
+    private static func name(_ f: ArchiveFormat) -> String { f == .zip ? "ZIP" : f == .sevenZip ? "7z" : f.fileExtension }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title).font(.headline)
             Text("\(plan.kind == .insert ? L("zip.archive") : L("review.destination")): \(plan.kind == .insert ? plan.archive.path : plan.destination.path)")
                 .lineLimit(2)
+            if plan.kind == .create, let replanFormat {
+                Picker(L("zip.format"), selection: Binding(get: { plan.format }, set: { if let p = replanFormat($0) { plan = p } })) {
+                    ForEach(ArchiveFormat.creatable, id: \.self) { Text(Self.name($0)).tag($0) }
+                }.pickerStyle(.segmented)
+            }
             if plan.kind == .create { Text(L("zip.newName", plan.archive.lastPathComponent)) }
             List(plan.operation.topLevel, id: \.group) { n in
                 let skipped = n.resolution == .skip

@@ -370,7 +370,7 @@ final class PaneTableView: NSTableView {
         if state.isOnParentRow { goParent(); return }
         guard let e = state.cursorEntry else { return }
         if let dir = DirectoryLister.folderTarget(of: e) { go(to: dir) }   // folders and symlinks to folders
-        else if e.url.pathExtension.lowercased() == "zip" { enterZip(e.url) }       // browse like a folder (M2-AC-18)
+        else if ArchiveFormat.detect(e.url) != nil { enterZip(e.url) }       // ZIP, 7z, rar, iso, tar family, cpio, xar: browse like a folder (M2-AC-18, V13-AC-26)
         else { onOpenFile?(e.url); Launchers.open(e.url) }
     }
 
@@ -467,7 +467,7 @@ final class PaneTableView: NSTableView {
         guard let urls = info.draggingPasteboard.readObjects(forClasses: [NSURL.self],
                                                              options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty
         else { return false }
-        if let z = zip { onZipDrop?(urls, z.archive); return true }      // dropping onto a browsed ZIP = insert review
+        if let z = zip { if DropRules.acceptsDrop(ontoArchive: z.archive) { onZipDrop?(urls, z.archive) }; return true }   // ZIP = insert review; other archives are read-only
         let fromPane = (info.draggingSource as? NSTableView) is PaneTableView
         let flags = NSEvent.modifierFlags
         let vols = DeviceVolumeResolver()

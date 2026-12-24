@@ -5,6 +5,8 @@ import KryCommanderCore
 struct ZipView {
     let archive: URL
     var prefix: String = ""        // "" or "dir/sub/"
+    var format: ArchiveFormat { ArchiveFormat.detect(archive) ?? .zip }
+    var listing: Task<Void, Never>?   // running `tar -tv`: cancelled when the pane leaves the archive
 }
 
 /// File promise for dragging a member out to Finder or the other pane (M2-AC-28): extracts through Core's planner/executor
@@ -25,7 +27,7 @@ final class ZipPromiseDelegate: NSObject, NSFilePromiseProviderDelegate, Sendabl
             do {
                 let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("krycommander-drag-\(UUID().uuidString)")
                 try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
-                let plan = try ZipPlanner().extract(archive, members: [member], into: tmp)
+                let plan = try await ArchiveTool.extractPlan(archive, members: [member], into: tmp)
                 let out = await OperationsController.runTemp(plan)
                 if let e = out.error { throw e }
                 try FileManager.default.moveItem(at: tmp.appendingPathComponent(name), to: url)
@@ -44,28 +46,35 @@ extension PaneViewController {
         state.enter(state.folder); table.reloadData(); reloadZip(); onTabsChanged?()
     }
 
-    func leaveZip(focus name: String?) { zip = nil; state.enter(state.folder); table.reloadData(); reload(focus: name) }
+    func leaveZip(focus name: String?) { zip?.listing?.cancel(); zip = nil; state.enter(state.folder); table.reloadData(); reload(focus: name) }
 
     func reloadZip() {
         guard let z = zip else { return }
         loadGeneration += 1
         let gen = loadGeneration
-        Task { [weak self] in
-            let result = await Task.detached { () -> Result<([ZipEntry], Date), CoreError> in
-                do throws(CoreError) {
-                    let all = try ZipReader.entries(of: z.archive)
-                    return .success((all, (try? FileMark.of(z.archive))?.modified ?? Date()))
-                } catch { return .failure(error) }
-            }.value
-            guard let self, gen == self.loadGeneration else { return }
+        z.listing?.cancel()
+        let task = Task { [weak self] in
+            let result: Result<([ZipEntry], Date), CoreError>
+            if z.format == .zip {
+                result = await Task.detached { () -> Result<([ZipEntry], Date), CoreError> in
+                    do throws(CoreError) {
+                        let all = try ZipReader.entries(of: z.archive)
+                        return .success((all, (try? FileMark.of(z.archive))?.modified ?? Date()))
+                    } catch { return .failure(error) }
+                }.value
+            } else {
+                result = await ArchiveTool.entries(of: z.archive)      // `tar -tv`: off the main thread, 60 s limit, cancellable, cached
+            }
+            guard let self, gen == self.loadGeneration, !Task.isCancelled else { return }
             switch result {
             case .success(let (all, modified)):
                 self.state.load(ZipBrowser.entries(all, in: z.prefix, archive: z.archive, modified: modified))
                 self.table.reloadData(); self.syncTableCursorPublic(); self.updateChrome()
-            case .failure(let e):                 // ZIP64 / corrupt: say so, go back to the real folder
+            case .failure(let e):                 // ZIP64 / corrupt / encrypted: say so, go back to the real folder
                 self.onError?(e); self.leaveZip(focus: z.archive.lastPathComponent)
             }
         }
+        zip?.listing = task
     }
 
     /// Return / double click inside a browsed ZIP: folders navigate, `..` goes up, files are extracted to a temp folder and opened.

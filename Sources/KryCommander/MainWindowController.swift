@@ -360,9 +360,9 @@ import KryCommanderCore
 
     // MARK: ZIP (Core: ZipReader, ZipPlanner, ZipExecutor; the app runs the tool and shows the review)
 
-    func presentZip(_ plan: ZipPlan, replan: ((ConflictPolicy) -> ZipPlan?)? = nil) {
+    func presentZip(_ plan: ZipPlan, replan: ((ConflictPolicy) -> ZipPlan?)? = nil, replanFormat: ((ArchiveFormat) -> ZipPlan?)? = nil) {
         showSheet { close in
-            ZipReviewSheet(plan: plan, replan: replan,
+            ZipReviewSheet(plan: plan, replan: replan, replanFormat: replanFormat,
                            confirm: { [weak self] p in close(); self?.ops.run(zip: p) }, cancel: close)
         }
     }
@@ -375,35 +375,43 @@ import KryCommanderCore
     }
 
     func reviewExtract(_ archive: URL, members: [String]?, into folder: URL) {
-        do { presentZip(try ZipPlanner().extract(archive, members: members, into: folder)) } catch { alert(message(for: error)) }
+        status.stringValue = L("status.working")           // a big ISO or 7z is listed by a full scan: off the main thread, with the status line
+        Task { @MainActor in
+            do throws(CoreError) { presentZip(try await ArchiveTool.extractPlan(archive, members: members, into: folder)); status.stringValue = "" }
+            catch { status.stringValue = ""; if error != .noOp { alert(message(for: error)) } }
+        }
     }
 
-    /// Cmd+Shift+A: in a browsed ZIP or with a ZIP under the cursor = extract to the other pane; otherwise create a ZIP of the targets in the other pane.
+    /// Cmd+Shift+A: in a browsed archive or with an archive under the cursor = extract to the other pane; otherwise create an archive of the targets in the other pane.
     @objc func zipAction() { zip(active.state.targets) }
     /// Shared by ⇧⌘A and the context menu: same target, the other pane's folder.
     func zip(_ t: [Entry]) {
-        do {
-            if let z = active.zip { presentZip(try ZipPlanner().extract(z.archive, members: active.zipMemberTargets(), into: other.state.folder)); return }
-            if t.count == 1, t[0].url.pathExtension.lowercased() == "zip" { reviewExtract(t[0].url, members: nil, into: other.state.folder); return }
-            try compress(t)
-        } catch { alert(message(for: error)) }
+        if let z = active.zip { reviewExtract(z.archive, members: active.zipMemberTargets(), into: other.state.folder); return }
+        if t.count == 1, ArchiveFormat.detect(t[0].url) != nil { reviewExtract(t[0].url, members: nil, into: other.state.folder); return }
+        do { try compress(t) } catch { alert(message(for: error)) }
     }
 
-    /// ZIP of `t` in the other pane's folder (⇧⌘A and the context menu share this).
-    func compress(_ t: [Entry]) throws(CoreError) { presentZip(try ZipPlanner().create(t.map(\.url), in: other.state.folder)) }
+    /// Archive of `t` in the other pane's folder (⇧⌘A and the context menu share this); the review sheet offers ZIP / tar.gz / tar.xz / 7z.
+    func compress(_ t: [Entry]) throws(CoreError) {
+        let urls = t.map(\.url), folder = other.state.folder
+        presentZip(try ZipPlanner().create(urls, in: folder),
+                   replanFormat: { try? ZipPlanner().create(urls, in: folder, format: $0) })
+    }
 
     /// Return on a member: extract it to a temp folder through the planner (unsafe members excluded), then open it.
     func openZipMember(_ archive: URL, _ member: String) {
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("krycommander-open-\(UUID().uuidString)")
         do {
             try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
-            let plan = try ZipPlanner().extract(archive, members: [member], into: tmp)
             status.stringValue = L("status.working")
             Task { @MainActor in
-                let out = await OperationsController.runTemp(plan)
-                if let e = out.error { alert(message(for: e)); return }
-                status.stringValue = L("status.done")
-                if let first = out.created.first { Launchers.open(first) }
+                do throws(CoreError) {
+                    let plan = try await ArchiveTool.extractPlan(archive, members: [member], into: tmp)
+                    let out = await OperationsController.runTemp(plan)
+                    if let e = out.error { alert(message(for: e)); return }
+                    status.stringValue = L("status.done")
+                    if let first = out.created.first { Launchers.open(first) }
+                } catch { status.stringValue = ""; alert(message(for: error)) }
             }
         } catch let e as CoreError { alert(message(for: e)) } catch { alert(error.localizedDescription) }   // createDirectory throws untyped
     }

@@ -38,7 +38,7 @@ import KryCommanderCore
     }
 
     func run(zip plan: ZipPlan) {
-        queue.enqueueLater(.zip(plan, title: title(plan.operation), run: ZipTool.run, trash: WorkspaceTrash(), journal: journal))
+        queue.enqueueLater(.zip(plan, title: title(plan.operation), run: ArchiveTool.run, trash: WorkspaceTrash(), journal: journal))
     }
 
     func run(undo plan: UndoPlan) { run(undoBatch: [plan]) }
@@ -105,6 +105,6 @@ extension OperationsController {
     /// Temporary extraction for Return / drag-out: not a user operation, so no journal and no queue entry.
     /// Kept here so the adapter stays the only place that builds Core executors.
     nonisolated static func runTemp(_ plan: ZipPlan) async -> Outcome {
-        await ZipExecutor(run: ZipTool.run, trash: WorkspaceTrash(), journal: nil).execute(plan)
+        await ZipExecutor(run: ArchiveTool.run, trash: WorkspaceTrash(), journal: nil).execute(plan)
     }
 }

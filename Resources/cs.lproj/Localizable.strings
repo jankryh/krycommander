@@ -131,7 +131,7 @@
 "cmd.zoomReset" = "Původní velikost";
 "cmd.toggleRail" = "Přepnout panel Místa/Nedávné";
 "cmd.addPlace" = "Přidat složku do Míst";
-"cmd.zip" = "Vytvořit / rozbalit ZIP";
+"cmd.zip" = "Vytvořit / rozbalit archiv";
 "cmd.home" = "Domů";
 "cmd.quickLook" = "Rychlý náhled";
 
@@ -204,9 +204,9 @@
 "rail.recentFiles" = "NEDÁVNÉ SOUBORY";
 "rail.rename" = "Přejmenovat";
 "rail.remove" = "Odebrat";
-"menu.zip" = "Vytvořit / rozbalit ZIP…";
-"zip.create" = "Vytvořit ZIP";
-"zip.extract" = "Rozbalit ZIP";
+"menu.zip" = "Vytvořit / rozbalit archiv…";
+"zip.create" = "Vytvořit archiv";
+"zip.extract" = "Rozbalit archiv";
 "zip.insert" = "Přidat do ZIP";
 "zip.archive" = "Archiv";
 "zip.newName" = "Nový archiv: %@";
@@ -448,3 +448,4 @@
 "cmd.jobs" = "Zobrazit běžící operace";
 "error.encryptedArchive" = "Šifrované archivy nejsou podporované: %@";
 "error.unsafeArchive" = "Nebezpečný obsah archivu byl odmítnut, nic se nerozbalilo: %@";
+"zip.format" = "Formát";
