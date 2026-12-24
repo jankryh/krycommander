@@ -6,8 +6,11 @@ extension TreeState {
     public var targetEntries: [Entry] { entries(for: targets) }
 
     public func entries(for urls: [URL]) -> [Entry] {
-        let want = Set(urls.map(\.path))
-        return listedEntries.filter { want.contains($0.url.path) }.sorted { $0.url.path < $1.url.path }
+        // A path never listed (restored mark) gets a plain directory entry.
+        Set(urls.map(\.path)).sorted().map { p in
+            entry(p) ?? Entry(url: URL(fileURLWithPath: p, isDirectory: true), name: (p as NSString).lastPathComponent, kind: .directory,
+                              size: nil, modified: Date(timeIntervalSince1970: 0), isHidden: false, isPackage: false, mark: .none)
+        }
     }
 
     public mutating func clearMarks() { marks = [] }

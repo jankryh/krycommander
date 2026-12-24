@@ -9,17 +9,22 @@ public struct TreeRow: Sendable, Equatable {
 public struct TreeState: Sendable {
     public typealias Children = @Sendable (URL) -> [Entry]?
     public private(set) var root: URL
-    public var showHidden = false { didSet { cache = [:]; rebuild() } }
+    public var showHidden = false { didSet { cache = [:]; stale = []; rebuild() } }
     public var filter = "" { didSet { rebuild() } }
     public private(set) var rows: [TreeRow] = []
     public private(set) var cursorPath: String?
     public internal(set) var marks: Set<String> = []
     private var expanded: Set<String> = []
     private var cache: [String: [Entry]] = [:]
-    var listedEntries: [Entry] { cache.values.flatMap { $0 } }
-    private let children: Children
+    /// Every folder entry ever listed; survives `refresh()` so marks in a collapsed branch keep their entry.
+    private var known: [String: Entry] = [:]
+    /// Folders the last rebuild needed but has no (fresh) listing for; only filled without a `children` provider.
+    public private(set) var missing: [URL] = []
+    private var stale: Set<String> = []
+    private let children: Children?
 
-    public init(root: URL, showHidden: Bool = false, children: @escaping Children) {
+    /// Without `children` the owner lists folders itself (off the main thread): it reads `missing` and calls `supply`.
+    public init(root: URL, showHidden: Bool = false, children: Children? = nil) {
         self.root = root; self.children = children; self.showHidden = showHidden
         rebuild(); cursorPath = rows.first?.url.path
     }
@@ -29,16 +34,38 @@ public struct TreeState: Sendable {
 
     /// Lazy: a folder is listed the first time it is expanded (or needed for a filter); an unreadable one is empty.
     private mutating func kids(_ u: URL) -> [Entry] {
-        if let c = cache[u.path] { return c }
-        let k = sorted((children(u) ?? []).filter { $0.kind == .directory && (showHidden || !$0.isHidden) }, by: SortSpec(key: .name))
-        cache[u.path] = k
+        if let c = cache[u.path], !stale.contains(u.path) { return c }
+        guard let children else {
+            if !missing.contains(u) { missing.append(u) }
+            return cache[u.path] ?? []
+        }
+        return store(u, children(u))
+    }
+
+    private mutating func store(_ u: URL, _ list: [Entry]?) -> [Entry] {
+        let k = sorted((list ?? []).filter { $0.kind == .directory && (showHidden || !$0.isHidden) }, by: SortSpec(key: .name))
+        cache[u.path] = k; stale.remove(u.path)
+        for e in k { known[e.url.path] = e }
         return k
     }
 
+    /// Delivers the listing of a folder (nil = unreadable). Ignored unless the last rebuild asked for that folder, so a
+    /// late answer for a collapsed or re-rooted folder does nothing.
+    public mutating func supply(_ url: URL, _ list: [Entry]?) {
+        guard missing.contains(url) else { return }
+        _ = store(url, list); rebuild()
+    }
+
+    func entry(_ path: String) -> Entry? { known[path] }
+
     /// Forgets the listed children (the folder changed on disk); expansion, marks and cursor stay.
-    public mutating func refresh() { cache = [:]; rebuild() }
+    public mutating func refresh() {
+        if children == nil { stale = Set(cache.keys) } else { cache = [:] }   // owner-listed: old rows stay until the new listing arrives
+        rebuild()
+    }
 
     private mutating func rebuild() {
+        missing = []
         var out: [TreeRow] = []
         var stack: [(Entry, Int)] = kids(root).reversed().map { ($0, 0) }
         while let (e, d) = stack.popLast() {
@@ -94,7 +121,7 @@ public struct TreeState: Sendable {
     public var enterTarget: URL? { cursorRow?.url }
 
     public mutating func reroot(_ url: URL) {
-        root = url; expanded = []; cache = [:]; marks = []; filter = ""; cursorPath = nil
+        root = url; expanded = []; cache = [:]; known = [:]; stale = []; marks = []; filter = ""; cursorPath = nil
         rebuild(); cursorPath = rows.first?.url.path
     }
 

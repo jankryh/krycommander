@@ -45,6 +45,7 @@ final class PaneTableView: NSTableView {
     let scroll = NSScrollView()
     var canvas: ItemCanvas?
     var tree: TreeState?
+    var treeGen = 0, treePending: Set<String> = []     // listings in flight; the generation drops answers from before a refresh
     let modeControl = NSSegmentedControl(labels: ["", "", "", ""], trackingMode: .selectOne, target: nil, action: nil)
     let thumbSlider = NSSlider(value: Double(ThumbnailSize.default), minValue: Double(ThumbnailSize.range.lowerBound), maxValue: Double(ThumbnailSize.range.upperBound), target: nil, action: nil)
     private let pathLabel = CrumbBar()   // clickable mono breadcrumbs: each component navigates the pane
@@ -264,7 +265,7 @@ final class PaneTableView: NSTableView {
                 self.state.load(entries)
                 if let name = name ?? self.pendingFocus { self.state.focus(name) }
                 if self.pendingFocus.map({ n in entries.contains { $0.name == n } }) == true { self.pendingFocus = nil }
-                self.tree?.refresh()
+                self.treeGen += 1; self.treePending = []; self.tree?.refresh()
                 self.table.reloadData(); self.syncTableCursor(); self.updateChrome(); self.renderMode()
             case .failure(let e): self.onError?(e)
             }

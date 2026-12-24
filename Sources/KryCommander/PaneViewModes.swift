@@ -45,9 +45,10 @@ extension PaneViewController {
         case .tree:
             let root = state.folder
             if tree?.root.standardizedFileURL != root.standardizedFileURL {
-                let l = lister
-                tree = TreeState(root: root, showHidden: showHidden) { try? l.list($0, showHidden: true) }   // shortcut: listed on the main thread when a folder is expanded; move off-main if a slow volume hurts
+                treeGen += 1; treePending = []
+                tree = TreeState(root: root, showHidden: showHidden)
             }
+            feedTree()
             if tree?.showHidden != showHidden { tree?.showHidden = showHidden }
             if tree?.filter != state.filter { tree?.filter = state.filter }
             guard let t = tree else { return }
@@ -61,9 +62,31 @@ extension PaneViewController {
         }
         if let t = c as? ThumbCanvas {
             t.cell = CGFloat(host?.workspace.thumbnailSize ?? ThumbnailSize.default)
-            if t.folder != state.folder { t.folder = state.folder }
+            if t.folder != state.folder {
+                t.folder = state.folder; t.onNetwork = true      // unknown = network: nothing is requested until the volume is known
+                let f = state.folder
+                Task { [weak t] in
+                    let local = await Task.detached { (try? f.resourceValues(forKeys: [.volumeIsLocalKey]))?.volumeIsLocal ?? false }.value
+                    guard let t, t.folder == f else { return }
+                    t.onNetwork = !local; t.reload()
+                }
+            }
         }
         c.reload(); c.scrollToCursor()
+    }
+
+    /// Lists the folders the tree is waiting for off the main thread and feeds the results back.
+    func feedTree() {
+        guard let t = tree else { return }
+        let l = lister, gen = treeGen
+        for u in t.missing where treePending.insert(u.path).inserted {
+            Task { [weak self] in
+                let list = await Task.detached { try? l.list(u, showHidden: true) }.value
+                guard let self, gen == self.treeGen else { return }
+                self.treePending.remove(u.path)
+                self.tree?.supply(u, list); self.renderMode()
+            }
+        }
     }
 
     @objc func modeChanged() { setMode(ViewMode.allCases[max(modeControl.selectedSegment, 0)]) }
