@@ -107,10 +107,12 @@ public enum MultiRename {
             var i = 0
             while i < tpl.count {
                 let c = tpl[i]; i += 1
-                if c == "\\", i < tpl.count { out.unicodeScalars.append(tpl[i]); i += 1 }
+                if c == "\\" { if i < tpl.count { out.unicodeScalars.append(tpl[i]); i += 1 } }   // a trailing `\` is dropped, like Foundation
                 else if c == "$", i < tpl.count, (0x30...0x39).contains(tpl[i].value) {
-                    var g = 0
-                    while i < tpl.count, (0x30...0x39).contains(tpl[i].value), g * 10 + Int(tpl[i].value) - 0x30 < m.numberOfRanges { g = g * 10 + Int(tpl[i].value) - 0x30; i += 1 }
+                    // The first digit always names the group (out of range = empty); more digits only extend a non-zero group that exists.
+                    var g = Int(tpl[i].value) - 0x30; i += 1
+                    while g > 0, i < tpl.count, (0x30...0x39).contains(tpl[i].value), g * 10 + Int(tpl[i].value) - 0x30 < m.numberOfRanges { g = g * 10 + Int(tpl[i].value) - 0x30; i += 1 }
+                    guard g < m.numberOfRanges else { continue }
                     let r = m.range(at: g)
                     if r.location != NSNotFound { out += ns.substring(with: r) }
                 } else { out.unicodeScalars.append(c) }
@@ -124,14 +126,16 @@ public enum MultiRename {
     public static func preview(items: [RenameItem], spec: MultiRenameSpec, existing: Set<String>,
                                timeZone: TimeZone = .current) throws(CoreError) -> [RenameRow] {
         let names = try items.enumerated().map { (i, it) throws(CoreError) in try newName(it, index: i, spec: spec, timeZone: timeZone) }
-        let untouched = Naming.foldedSet(existing.subtracting(items.map(\.name)))
+        // Case + NFC only (what a case-insensitive volume compares); a different diacritic is a different name.
+        func fold(_ n: String) -> String { n.precomposedStringWithCanonicalMapping.lowercased() }
+        let untouched = Set(existing.subtracting(items.map(\.name)).map(fold))
         var count: [String: Int] = [:]
-        for n in names { count[FileInfo.fold(n), default: 0] += 1 }
+        for n in names { count[fold(n), default: 0] += 1 }
         // Unchanged items also keep their name, so a changed row aiming at it is a duplicate too.
         var keep: [String: Int] = [:]
-        for (it, n) in zip(items, names) where it.name == n { keep[FileInfo.fold(n)] = 1 }
+        for (it, n) in zip(items, names) where it.name == n { keep[fold(n)] = 1 }
         return zip(items, names).map { it, n in
-            let f = FileInfo.fold(n)
+            let f = fold(n)
             if it.name == n { return RenameRow(item: it, newName: n, status: .unchanged, reason: nil) }
             do { try Naming.validate(n, existing: []) }
             catch { return RenameRow(item: it, newName: n, status: .invalid, reason: (error as? CoreError) ?? .invalidName(n)) }

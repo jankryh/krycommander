@@ -108,6 +108,35 @@ import Foundation
         #expect(try MultiRename.newName(item(n), index: 0, spec: s) == "_" + String(n.unicodeScalars.dropFirst()))
     }
 
+    @Test("regex template matches Foundation: \\x escape, multi-digit $NN, out-of-range $N empty, trailing backslash dropped, $01 = group 0 + 1")
+    func regexTemplate() throws {
+        var s = MultiRenameSpec(); s.regex = true; s.search = "(a)(b)"
+        func r(_ t: String) throws -> String { s.replace = t; return try MultiRename.newName(item("ab"), index: 0, spec: s) }
+        #expect(try r("\\$1") == "$1")           // \x escape
+        #expect(try r("\\n") == "n")
+        #expect(try r("$2$1") == "ba")
+        #expect(try r("$3") == "")                // out of range
+        #expect(try r("x\\") == "x")              // trailing backslash
+        #expect(try r("$01") == "ab1")            // group 0, then "1"
+        s.search = "(a)(b)()()()()()()()()()"     // 11 groups
+        #expect(try r("$10") == "")               // group 10 exists (empty)
+        #expect(try r("$11") == "")               // group 11 exists, not group 1 + "1"
+        s.search = "(a)(b)"
+        #expect(try r("$10") == "a0")             // only 2 groups: $1 then "0"
+    }
+
+    @Test("rename duplicate check folds case and NFC but not diacritics")
+    func renameFold() throws {
+        var s = MultiRenameSpec(); s.extMask = ""
+        func status(_ mask: String, existing: String) throws -> RenameStatus {
+            s.nameMask = mask
+            return try MultiRename.preview(items: [item("x")], spec: s, existing: ["x", existing])[0].status
+        }
+        #expect(try status("e", existing: "E") == .exists)                    // case
+        #expect(try status("e", existing: "\u{E9}") == .ok)                   // e vs é are different names
+        #expect(try status("\u{E9}", existing: "e\u{301}") == .exists)        // NFC == NFD
+    }
+
     @Test("V13-AC-34 preview flags invalid, duplicate (case-insensitive, also against unchanged batch items) and exists; unchanged stay out; canStart")
     func preview() throws {
         var s = MultiRenameSpec(); s.nameMask = "[N2-]"; s.extMask = "[E]"
