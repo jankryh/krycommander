@@ -1,1 +1,1 @@
-PLACEHOLDER: replace this whole file with the one-line base64 public key printed by `swift Tools/sign_update.swift generate`. Until then the app refuses to install updates.
+cUJ5prGiWNKdWGAPUHT/zseqCACVgPZMTqxzcWSEVX4=
