@@ -5,6 +5,12 @@ import KryCommanderCore
 final class PaneTableView: NSTableView {
     weak var pane: PaneViewController?
     override var acceptsFirstResponder: Bool { true }
+    override func mouseDown(with event: NSEvent) {
+        let row = row(at: convert(event.locationInWindow, from: nil))
+        if pane?.handleMouseDown(event, row: row) == true { return }
+        super.mouseDown(with: event)
+        if row >= 0, pane?.zip == nil, event.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty { pane?.state.click(row: row) }
+    }
     override func keyDown(with event: NSEvent) {
         if pane?.handleKey(event) != true { pane?.reportUnhandled(event); super.keyDown(with: event) }
     }
@@ -383,6 +389,11 @@ final class PaneTableView: NSTableView {
             if !sizing.isEmpty { cancelSizes(); return true }
             if !state.filter.isEmpty { state.filter = "" } else { state.deselectAll() }
         default:
+            // Empty filter: + / - open the pattern field, * inverts (a filter that starts with those is typed via ⌘F).
+            if state.filter.isEmpty, mods.isEmpty || shift, let ch = event.characters, ch == "+" || ch == "-" || ch == "*" {
+                if ch != "*" { selectByPattern(select: ch == "+"); return true }
+                state.invertMarks(); break
+            }
             guard mods.isEmpty || shift, let c = event.characters, c.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) && !(0xF700...0xF8FF).contains($0.value) }),
                   !c.isEmpty, event.keyCode != 49 || !state.filter.isEmpty else { return false }
             state.filter += c

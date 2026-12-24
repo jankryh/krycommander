@@ -352,3 +352,7 @@
 "settings.language.system" = "Systém";
 "settings.language.restart" = "Nový jazyk se projeví po restartu KryCommanderu.";
 "settings.language.relaunch" = "Restartovat";
+"select.title" = "Vybrat soubory";
+"deselect.title" = "Zrušit výběr souborů";
+"select.ok" = "OK";
+"select.cancel" = "Zrušit";

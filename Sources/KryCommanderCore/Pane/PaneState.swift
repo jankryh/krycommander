@@ -89,6 +89,69 @@ public struct PaneState: Sendable {
         for e in visible[min(a, n)...max(a, n)] where e.name != Self.parentRowName { selection.insert(e.name) }
     }
 
+    // MARK: mouse (Total Commander rules) — rows are indices into `visible`
+
+    private func name(atRow r: Int) -> String? { visible.indices.contains(r) ? visible[r].name : nil }
+
+    /// Plain click: cursor only, marks untouched; the clicked row becomes the range anchor.
+    public mutating func click(row: Int) {
+        guard let n = name(atRow: row) else { return }
+        cursorName = n
+        if n != Self.parentRowName { anchor = n }
+    }
+
+    /// Cmd+click: toggles the row's mark (never `..`), moves the cursor, sets the anchor.
+    public mutating func toggleMark(row: Int) {
+        guard let n = name(atRow: row) else { return }
+        cursorName = n
+        guard n != Self.parentRowName else { return }
+        if selection.remove(n) == nil { selection.insert(n) }
+        anchor = n
+    }
+
+    /// Shift+click: marks anchor…row (the cursor when there is no anchor); the anchor stays as the pivot.
+    public mutating func markRange(toRow row: Int) {
+        guard let n = name(atRow: row) else { return }
+        let from = anchor.flatMap { a in visible.firstIndex { $0.name == a } } ?? cursor ?? row
+        for e in visible[min(from, row)...max(from, row)] where e.name != Self.parentRowName { selection.insert(e.name) }
+        cursorName = n
+    }
+
+    /// Right-click target rule (same as drag): a marked row → all marked entries, otherwise only that row.
+    /// The cursor moves to the row; marks never change. `..` or an invalid row → `[]`.
+    public mutating func contextTargets(row: Int) -> [Entry] {
+        guard let n = name(atRow: row), n != Self.parentRowName else { return [] }
+        cursorName = n
+        return selection.contains(n) ? targets : [visible[row]]
+    }
+
+    // MARK: select by pattern (+ − *)
+
+    private func isFile(_ e: Entry) -> Bool {
+        e.name != Self.parentRowName && (e.kind == .file || (e.kind == .symlink && DirectoryLister.folderTarget(of: e) == nil))
+    }
+
+    /// Select marks matching files only; deselect unmarks matching files and folders. Visible rows only.
+    /// An empty or invalid pattern changes nothing.
+    public mutating func markMatching(_ pattern: String, select: Bool) {
+        guard let m = Glob.anyOf(pattern) else { return }
+        for e in visible where e.name != Self.parentRowName && m(e.name) {
+            if select { if isFile(e) { selection.insert(e.name) } } else { selection.remove(e.name) }
+        }
+    }
+
+    /// Inverts the marks of the visible files; folders and `..` are untouched.
+    public mutating func invertMarks() {
+        for e in visible where isFile(e) { if selection.remove(e.name) == nil { selection.insert(e.name) } }
+    }
+
+    /// Pre-filled pattern: `*.ext` of the file under the cursor, otherwise `*.*`.
+    public var defaultSelectPattern: String {
+        guard let e = cursorEntry, e.kind != .directory else { return "*.*" }
+        let ext = (e.name as NSString).pathExtension
+        return ext.isEmpty ? "*.*" : "*." + ext
+    }
+
     public mutating func selectAll() { selection = Set(visible.map(\.name)).subtracting([Self.parentRowName]) }
     public mutating func deselectAll() { selection = []; anchor = nil }
 
