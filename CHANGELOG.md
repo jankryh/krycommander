@@ -2,6 +2,8 @@
 
 ## 1.2.0 (unreleased)
 
+- Requires macOS 26 Tahoe or later (was macOS 14).
+
 - Side rail: toolbar button, resizable width and collapsible sections, all remembered.
 - Right-click menus for items and for empty space (Compress to ZIP creates the archive in the other pane, like Shift+Cmd+A).
 - Tabs: close button, middle-click, tab menu, Shift+Cmd+T reopens the last closed tabs.

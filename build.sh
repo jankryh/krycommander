@@ -29,7 +29,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <key>CFBundleVersion</key><string>$BUILD</string>
 <key>KryCommanderCommit</key><string>$COMMIT</string>
 <key>KryCommanderBuildDate</key><string>$DATE</string>
-<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>CFBundleLocalizations</key><array><string>en</string><string>cs</string></array>
 <key>NSPrincipalClass</key><string>NSApplication</string>

@@ -27,8 +27,7 @@ extension TagColor {
     static func apply(_ color: TagColor, to urls: [URL]) -> Error? {
         let next = FinderTags.toggling(color, in: urls.map(names), locale: uiLocale)
         for (u, tags) in zip(urls, next) {
-            // URLResourceValues.tagNames is settable only on macOS 26+; NSURL.setResourceValue works on 14+.
-            do { try (u as NSURL).setResourceValue(tags, forKey: .tagNamesKey) } catch { return error }
+            do { var v = URLResourceValues(); v.tagNames = tags; var url = u; try url.setResourceValues(v) } catch { return error }
         }
         return nil
     }
