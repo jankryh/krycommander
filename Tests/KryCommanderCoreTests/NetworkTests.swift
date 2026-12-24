@@ -116,12 +116,12 @@ import Foundation
     @Test("V13-AC-55 volumes grouped network / external / internal, sorted by name, boot first; eject only for ejectable or network")
     func volumes() {
         let all = [Self.v("zeta", net: true), Self.v("USB b", int: false, eject: true), Self.v("Data"), Self.v("Macintosh HD", boot: true),
-                   Self.v("alpha", net: true), Self.v("usb a", int: false, eject: true), Self.v("Zed")]
+                   Self.v("alpha", net: true), Self.v("usb a", int: false, eject: true), Self.v("Zed"), Self.v("Dock", eject: true)]
         let s = VolumeList.sections(all)
         #expect(s.map(\.kind) == [.network, .external, .local])
-        #expect(s[0].volumes.map(\.name) == ["alpha", "zeta"] && s[1].volumes.map(\.name) == ["usb a", "USB b"])
+        #expect(s[0].volumes.map(\.name) == ["alpha", "zeta"] && s[1].volumes.map(\.name) == ["Dock", "usb a", "USB b"])
         #expect(s[2].volumes.map(\.name) == ["Macintosh HD", "Data", "Zed"])
-        #expect(all.filter(\.canEject).map(\.name).sorted() == ["USB b", "alpha", "usb a", "zeta"])
+        #expect(all.filter(\.canEject).map(\.name).sorted() == ["Dock", "USB b", "alpha", "usb a", "zeta"])
         #expect(!Self.v("Macintosh HD", net: true, boot: true).canEject && !Self.v("Data").canEject)
         #expect(VolumeList.sections([]).isEmpty)
     }

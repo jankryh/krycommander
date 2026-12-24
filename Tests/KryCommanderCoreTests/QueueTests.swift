@@ -351,4 +351,26 @@ final class CancelMidFileCopier: FileCopier, @unchecked Sendable {
         #expect(t.exists("root/a2.txt") && !t.exists("root/a.txt"))
         #expect(await q.current().first { $0.id == id }?.state == .completed)
     }
+
+    @Test("an AI proposal cancelled while queued still reports exactly once (the window's busy gate depends on it)")
+    func cancelledWhileQueuedReports() async throws {
+        let t = try TempDir.make(["root/a.txt": .file("A")])
+        let root = t.path("root").resolvingSymlinksInPath()
+        let src = root.appendingPathComponent("a.txt")
+        let step = ProposalStep(id: 0, kind: .rename, ref: nil, source: src, sourceMark: try FileMark.of(src),
+                                folder: nil, name: "a2.txt", plannedPath: nil)
+        let log = Log(), hold = Latch(), started = Latch()
+        let runner = BatchRunner(roots: [root], trash: FolderTrash(root: t.url), journal: nil)
+        let q = JobQueue()
+        await q.enqueue(okJob("copy", log: log, hold: hold, started: started))
+        await started.wait()
+        let id = await q.enqueue(.proposal([step], runner: runner, title: "ai") { r in Task { await log.add(r.steps.allSatisfy { $0.status == .cancelled } ? "report cancelled" : "report other") } })
+        await q.cancel(id)
+        await hold.release()
+        await q.waitUntilIdle()
+        try await Task.sleep(nanoseconds: 100_000_000)
+        #expect(await log.lines.filter { $0.hasPrefix("report") } == ["report cancelled"])
+        #expect(await q.current().first { $0.id == id }?.state == .cancelled)
+        #expect(t.exists("root/a.txt") && !t.exists("root/a2.txt"))
+    }
 }

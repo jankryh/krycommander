@@ -137,6 +137,17 @@ import Foundation
         #expect(try status("\u{E9}", existing: "e\u{301}") == .exists)        // NFC == NFD
     }
 
+    @Test("batchRename uses the same fold as the preview: é beside e is fine, NFC vs NFD and Foo vs foo are refused")
+    func batchRenameFold() throws {
+        let t = try TempDir.make(["x.txt": .file("X"), "e.txt": .file("E"), "e\u{301}.dat": .file("D"), "foo": .file("F")])
+        _ = try Planner().batchRename([(t.path("x.txt"), "\u{E9}.txt")])
+        #expect(throws: CoreError.alreadyExists("\u{E9}.dat")) { try Planner().batchRename([(t.path("x.txt"), "\u{E9}.dat")]) }
+        #expect(throws: CoreError.alreadyExists("Foo")) { try Planner().batchRename([(t.path("x.txt"), "Foo")]) }
+        var s = MultiRenameSpec(); s.extMask = "dat"; s.nameMask = "\u{E9}"
+        let row = try MultiRename.preview(items: [RenameItem(url: t.path("x.txt"), modified: Date())], spec: s, existing: ["x.txt", "e\u{301}.dat"])[0]
+        #expect(row.status == .exists)
+    }
+
     @Test("V13-AC-34 preview flags invalid, duplicate (case-insensitive, also against unchanged batch items) and exists; unchanged stay out; canStart")
     func preview() throws {
         var s = MultiRenameSpec(); s.nameMask = "[N2-]"; s.extMask = "[E]"

@@ -27,7 +27,7 @@ public struct NetworkState: Sendable, Codable, Equatable {
             return out
         }
         recent = Array(try lossy(.recent, ServerURL.self).prefix(Self.recentLimit)); saved = try lossy(.saved, SavedServer.self)
-        discovery = try c.decodeIfPresent(Bool.self, forKey: .discovery) ?? true
+        discovery = (try? c.decodeIfPresent(Bool.self, forKey: .discovery)) ?? true
     }
     private struct Skip: Decodable { init(from d: any Decoder) throws {} }
 
@@ -95,7 +95,7 @@ public struct MountAttempt: Sendable, Equatable {
     public static func errorKey(code: Int32) -> String {
         switch code {
         case 80, 13, 1, -6600: "network.error.auth"                       // EAUTH, EACCES, EPERM, kNetAuthErrorInternal
-        case 2, 50, 51, 64, 65, 68: "network.error.host"                  // ENOENT, ENETDOWN, ENETUNREACH, EHOSTDOWN, EHOSTUNREACH
+        case 2, 50, 51, 64, 65, 68: "network.error.host"                  // ENOENT, ENETDOWN, ENETUNREACH, EHOSTDOWN, EHOSTUNREACH (68 = EUSERS on Darwin, a harmless extra)
         case 60, -1001: "network.error.timeout"                           // ETIMEDOUT, NSURLErrorTimedOut
         case -128, 89: "network.error.cancelled"                          // userCanceledErr, ECANCELED
         default: "network.error.other"

@@ -26,7 +26,7 @@ extension Job {
     /// `report` receives the step-by-step result for the window.
     public static func proposal(_ steps: [ProposalStep], runner: BatchRunner, title: String,
                                 report: @escaping @Sendable (BatchReport) -> Void) -> Job {
-        Job(title: title) { gate, progress in
+        var job = Job(title: title) { gate, progress in
             gate.waitIfPaused()
             progress(OperationProgress(totalItems: steps.count, totalBytes: 0, started: Date()))
             let r = await runner.run(steps)
@@ -35,6 +35,9 @@ extension Job {
             let failed = r.precheck != nil || r.steps.contains { if case .failed = $0.status { return true }; return false }
             return Outcome(planID: r.batchID, status: failed ? .failed : r.completed ? .completed : .cancelled)
         }
+        // Cancelled before it started: the body never runs, so report here (the window's busy gate is released by the report).
+        job.skipped = { report(BatchReport(batchID: UUID(), steps: steps.map { ($0.id, .cancelled) }, precheck: nil)) }
+        return job
     }
 
     /// ZIP / archive plan through `ZipExecutor`.

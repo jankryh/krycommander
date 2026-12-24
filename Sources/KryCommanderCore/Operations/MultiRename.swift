@@ -126,8 +126,7 @@ public enum MultiRename {
     public static func preview(items: [RenameItem], spec: MultiRenameSpec, existing: Set<String>,
                                timeZone: TimeZone = .current) throws(CoreError) -> [RenameRow] {
         let names = try items.enumerated().map { (i, it) throws(CoreError) in try newName(it, index: i, spec: spec, timeZone: timeZone) }
-        // Case + NFC only (what a case-insensitive volume compares); a different diacritic is a different name.
-        func fold(_ n: String) -> String { n.precomposedStringWithCanonicalMapping.lowercased() }
+        let fold = Naming.foldCaseNFC
         let untouched = Set(existing.subtracting(items.map(\.name)).map(fold))
         var count: [String: Int] = [:]
         for n in names { count[fold(n), default: 0] += 1 }

@@ -9,6 +9,8 @@ public struct Job: Sendable {
     let body: Body
     /// Builds the follow-up job that retries `failures` (nil for jobs that cannot be retried).
     let retry: (@Sendable ([ItemFailure]) -> Job)?
+    /// Called when the job ends cancelled without its body ever running (cancelled while queued or paused).
+    var skipped: (@Sendable () -> Void)?
 
     public init(title: String, retry: (@Sendable ([ItemFailure]) -> Job)? = nil, body: @escaping Body) {
         self.title = title; self.body = body; self.retry = retry
@@ -171,6 +173,7 @@ public actor JobQueue {
         if let t = live[i].task { t.cancel(); live[i].gate.resume(); return }     // finishes through `finish`
         var e = live.remove(at: i)
         e.state = .cancelled; e.outcome = Outcome(planID: e.id, status: .cancelled)
+        e.job.skipped?()
         archive(e); startNext(); publish()
     }
 

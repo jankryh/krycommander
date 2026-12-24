@@ -164,12 +164,12 @@ public struct Planner: Sendable {
         guard sources.count == pairs.count, pairs.allSatisfy({ $0.0.deletingLastPathComponent().standardizedFileURL == parent.standardizedFileURL }) else {
             throw .unsupported("batchRename")
         }
-        var taken = Naming.foldedSet(Set(((try? FileManager().contentsOfDirectory(atPath: parent.path)) ?? [])).subtracting(sources))
+        var taken = Set(((try? FileManager().contentsOfDirectory(atPath: parent.path)) ?? []).filter { !sources.contains($0) }.map(Naming.foldCaseNFC))
         var nodes: [PlannedNode] = []
         for (g, (url, name)) in pairs.enumerated() {
             let info = try FileInfo.read(url)
             try Naming.validate(name, existing: [])
-            if !taken.insert(FileInfo.fold(name)).inserted { throw .alreadyExists(name) }
+            if !taken.insert(Naming.foldCaseNFC(name)).inserted { throw .alreadyExists(name) }
             nodes.append(PlannedNode(source: url, destination: parent.appendingPathComponent(name), kind: info.kind, sourceMark: info.mark,
                                      resolution: .rename(to: name), bytes: 0, items: 1, group: g))
         }
