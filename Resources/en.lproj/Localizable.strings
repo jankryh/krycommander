@@ -356,3 +356,9 @@
 "deselect.title" = "Deselect files";
 "select.ok" = "OK";
 "select.cancel" = "Cancel";
+"cmd.reopenTab" = "Reopen closed tab";
+"menu.reopenTab" = "Reopen Closed Tab";
+"tab.close" = "Close Tab";
+"tab.closeOthers" = "Close Other Tabs";
+"tab.duplicate" = "Duplicate Tab";
+"tab.closeHelp" = "Close tab";

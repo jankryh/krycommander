@@ -356,3 +356,9 @@
 "deselect.title" = "Zrušit výběr souborů";
 "select.ok" = "OK";
 "select.cancel" = "Zrušit";
+"cmd.reopenTab" = "Znovu otevřít zavřenou záložku";
+"menu.reopenTab" = "Znovu otevřít zavřenou záložku";
+"tab.close" = "Zavřít záložku";
+"tab.closeOthers" = "Zavřít ostatní záložky";
+"tab.duplicate" = "Duplikovat záložku";
+"tab.closeHelp" = "Zavřít záložku";

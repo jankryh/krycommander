@@ -79,9 +79,9 @@ final class PaneTableView: NSTableView {
     private var tabBarHeight: NSLayoutConstraint?
 
     /// Copy the live sort/filter back into the tab before leaving it.
-    private func syncTab() { tabs.current.sort = state.sort; tabs.current.filter = state.filter }
+    func syncTab() { tabs.current.sort = state.sort; tabs.current.filter = state.filter }
 
-    private func loadTab() {
+    func loadTab() {
         state = PaneState(folder: tabs.current.folder, sort: tabs.current.sort)
         state.filter = tabs.current.filter
         table.reloadData(); reload(); updateTabBar(); onTabsChanged?()
@@ -99,13 +99,12 @@ final class PaneTableView: NSTableView {
         tabBarHeight?.constant = 24          // always visible, also with one tab
         let labels = tabs.labels
         for i in tabs.tabs.indices {
-            let b = NSButton(title: "", target: self, action: #selector(tabClicked(_:)))
-            b.isBordered = false; b.tag = i; b.focusRingType = .none; b.refusesFirstResponder = true
-            let on = i == tabs.active
-            b.attributedTitle = NSAttributedString(string: " \(labels[i]) ", attributes: [
-                .font: on ? Theme.monoBold : Theme.mono, .foregroundColor: on ? Theme.accent : Theme.muted,
-                .underlineStyle: on ? NSUnderlineStyle.thick.rawValue : 0, .underlineColor: Theme.accent])
-            tabStack.addArrangedSubview(b)
+            let v = TabItemView(label: labels[i], active: i == tabs.active, canClose: tabs.tabs.count > 1)
+            v.onSelect = { [weak self] in self?.selectTab(i) }
+            v.onClose = { [weak self] in self?.closeTab(at: i) }
+            v.onCloseOthers = { [weak self] in self?.closeOtherTabs(keeping: i) }
+            v.onDuplicate = { [weak self] in self?.duplicateTab(at: i) }
+            tabStack.addArrangedSubview(v)
         }
         let plus = NSButton(title: "", target: self, action: #selector(plusClicked))
         plus.isBordered = false; plus.focusRingType = .none; plus.refusesFirstResponder = true
@@ -113,7 +112,7 @@ final class PaneTableView: NSTableView {
         tabStack.addArrangedSubview(plus)
     }
     @objc private func plusClicked() { newTab(); focus() }
-    @objc private func tabClicked(_ b: NSButton) { syncTab(); tabs.select(b.tag); loadTab(); focus() }
+    private func selectTab(_ i: Int) { syncTab(); tabs.select(i); loadTab(); focus() }
 
     override func loadView() {
         // Fixed columns are measured from the mono font (+12 pt cell padding); only Name flexes.

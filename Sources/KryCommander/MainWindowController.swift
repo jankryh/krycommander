@@ -358,6 +358,7 @@ import KryCommanderCore
         case "quickLook": quickLook()
         case "newTab": newTab()
         case "closeTab": closeTab()
+        case "reopenTab": reopenTab()
         case "back": goBack()
         case "forward": goForward()
         case "goTo": goToFolder()
@@ -399,6 +400,7 @@ import KryCommanderCore
 
     @objc func newTab() { active.newTab() }
     @objc func closeTab() { active.closeTab() }
+    @objc func reopenTab() { active.reopenTab() }
     @objc func nextTab() { active.cycleTab(1) }
     @objc func prevTab() { active.cycleTab(-1) }
     @objc func goBack() { active.goBack() }

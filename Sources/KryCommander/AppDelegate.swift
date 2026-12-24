@@ -91,6 +91,7 @@ import AppKit
         add("menu.workspace", [
             item("menu.newTab", #selector(MainWindowController.newTab), "t"),
             item("menu.closeTab", #selector(MainWindowController.closeTab), "w"),
+            item("menu.reopenTab", #selector(MainWindowController.reopenTab), "t", [.command, .shift]),
             item("menu.nextTab", #selector(MainWindowController.nextTab), "\t", [.control]),
             item("menu.prevTab", #selector(MainWindowController.prevTab), "\t", [.control, .shift]),
             item("menu.nextTab", #selector(MainWindowController.nextTab), "]", [.command, .shift]),

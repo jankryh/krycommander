@@ -17,6 +17,11 @@ public struct TabState: Sendable, Codable, Equatable {
 public struct PaneTabs: Sendable, Codable, Equatable {
     public internal(set) var tabs: [TabState]
     public private(set) var active: Int
+    struct ClosedTab: Sendable, Equatable { let index: Int; let tab: TabState }
+    static let closedLimit = 10
+    /// Reopen stack; not encoded (1.2 keeps it for the session only).
+    private var closed: [ClosedTab] = []
+    private enum CodingKeys: String, CodingKey { case tabs, active }
     public init(folder: URL) { tabs = [TabState(folder: folder)]; active = 0 }
 
     public var current: TabState {
@@ -39,9 +44,38 @@ public struct PaneTabs: Sendable, Codable, Equatable {
         t.filter = ""
         tabs.insert(t, at: active + 1); active += 1
     }
-    @discardableResult public mutating func close() -> Bool {
-        guard tabs.count > 1 else { return false }
-        tabs.remove(at: active); active = min(active, tabs.count - 1); return true
+    /// Closes any tab (the last one is kept). The active tab stays the same tab unless it is the one closed.
+    /// The closed tab and its index go on the reopen stack (session only, newest last, at most 10).
+    @discardableResult public mutating func close(at i: Int) -> Bool {
+        guard tabs.count > 1, tabs.indices.contains(i) else { return false }
+        remember(i)
+        tabs.remove(at: i)
+        if i < active { active -= 1 } else if i == active { active = min(active, tabs.count - 1) }
+        return true
+    }
+    @discardableResult public mutating func close() -> Bool { close(at: active) }
+    /// Closes every tab except `i`, which becomes active. The closest ones are pushed last (reopened first).
+    public mutating func closeOthers(keeping i: Int) {
+        guard tabs.indices.contains(i), tabs.count > 1 else { return }
+        for o in tabs.indices.filter({ $0 != i }).sorted(by: { (abs($0 - i), $0) > (abs($1 - i), $1) }) { remember(o) }
+        tabs = [tabs[i]]; active = 0
+    }
+    /// Copy of tab `i` (folder, history, sort, filter) inserted to its right and activated.
+    public mutating func duplicate(at i: Int) {
+        guard tabs.indices.contains(i) else { return }
+        tabs.insert(tabs[i], at: i + 1); active = i + 1
+    }
+    /// Reopens the most recently closed tab at its old index (clamped) and activates it.
+    @discardableResult public mutating func reopenClosed() -> Bool {
+        guard let c = closed.popLast() else { return false }
+        let at = min(c.index, tabs.count)
+        tabs.insert(c.tab, at: at); active = at
+        return true
+    }
+    public var canReopen: Bool { !closed.isEmpty }
+    private mutating func remember(_ i: Int) {
+        closed.append(ClosedTab(index: i, tab: tabs[i]))
+        if closed.count > Self.closedLimit { closed.removeFirst() }
     }
     public mutating func cycle(_ delta: Int) { active = ((active + delta) % tabs.count + tabs.count) % tabs.count }
     public mutating func select(_ i: Int) { if tabs.indices.contains(i) { active = i } }
