@@ -23,7 +23,7 @@ public struct PlannedNode: Sendable, Codable, Equatable {
 }
 
 public enum OperationKind: String, Sendable, Codable {
-    case copy, move, trash, rename, newFolder, clone, zipCreate, zipExtract, zipInsert, undo
+    case copy, move, trash, rename, batchRename, newFolder, clone, zipCreate, zipExtract, zipInsert, undo
 }
 public enum MoveStrategy: String, Sendable, Codable { case rename, copyVerifyTrash }
 public struct Totals: Sendable, Codable, Equatable {
@@ -57,6 +57,51 @@ public struct OperationPlan: Sendable, Codable, Identifiable {
     }
 }
 
+/// One top-level item that failed while the rest of the job went on (ADR 0007).
+public struct ItemFailure: Sendable, Codable, Equatable {
+    public let node: PlannedNode, error: CoreError
+    /// Set when only the final Trash step of a move failed (the copy is done and journaled): retry trashes just these.
+    public let trashOnly: [PlannedNode]?
+    public init(node: PlannedNode, error: CoreError, trashOnly: [PlannedNode]? = nil) {
+        self.node = node; self.error = error; self.trashOnly = trashOnly
+    }
+}
+
+extension OperationPlan {
+    /// A plan with only the failed items (same reviewed nodes and marks). Their parent folders that this plan creates become `.merge`.
+    public func retrying(_ failures: [ItemFailure]) -> OperationPlan {
+        let groups = Array(Set(failures.map(\.node.group))).sorted()
+        var top: [PlannedNode] = [], all: [PlannedNode] = []
+        for (new, g) in groups.enumerated() {
+            let failed = failures.map(\.node).filter { $0.group == g }
+            func isAncestor(_ d: PlannedNode) -> Bool {
+                d.kind == .directory && failed.contains { $0 != d && $0.destination.path.hasPrefix(d.destination.path + "/") }
+            }
+            let wholeGroup = failed.contains { f in topLevel.contains { $0 == f } }   // re-check failed before anything ran: redo the group
+            var keep: [PlannedNode] = []
+            for n in nodes where n.group == g {
+                if wholeGroup || failed.contains(n) { keep.append(n) }
+                else if isAncestor(n) {
+                    keep.append(PlannedNode(source: n.source, destination: n.destination, kind: n.kind, sourceMark: n.sourceMark,
+                                            resolution: .merge, bytes: n.bytes, items: n.items, group: g))
+                }
+            }
+            let bytes = wholeGroup ? topLevel.first { $0.group == g }?.bytes ?? 0 : failed.reduce(Int64(0)) { $0 + $1.bytes }
+            let items = wholeGroup ? topLevel.first { $0.group == g }?.items ?? 0 : failed.reduce(0) { $0 + $1.items }
+            let regroup = keep.map {
+                PlannedNode(source: $0.source, destination: $0.destination, kind: $0.kind, sourceMark: $0.sourceMark,
+                            resolution: $0.resolution, bytes: $0.bytes, items: $0.items, group: new)
+            }
+            all += regroup
+            if let t = regroup.first(where: { n in topLevel.contains { $0.group == g && $0.source == n.source } }) {
+                top.append(PlannedNode(source: t.source, destination: t.destination, kind: t.kind, sourceMark: t.sourceMark,
+                                       resolution: t.resolution, bytes: bytes, items: items, group: new))
+            }
+        }
+        return OperationPlan(kind: kind, policy: policy, destinationFolder: destinationFolder, topLevel: top, nodes: all, strategy: strategy)
+    }
+}
+
 public enum Effect: Sendable, Codable, Equatable {
     case created(URL, FileMark), moved(from: URL, to: URL, FileMark), trashed(original: URL, trashed: URL)
     case replaced(original: URL, trashed: URL), createdFolder(URL), removedEmptyFolder(URL), partial(URL)
@@ -67,9 +112,11 @@ public struct Outcome: Sendable, Codable {
     public let planID: UUID, status: Status
     public let created, replaced, merged, skipped, trashed, kept, partial: [URL]
     public let error: CoreError?
+    public let failures: [ItemFailure]
     public init(planID: UUID, status: Status, created: [URL] = [], replaced: [URL] = [], merged: [URL] = [],
                 skipped: [URL] = [], trashed: [URL] = [], kept: [URL] = [], partial: [URL] = [],
-                error: CoreError? = nil) {
+                error: CoreError? = nil, failures: [ItemFailure] = []) {
+        self.failures = failures
         self.planID = planID; self.status = status; self.created = created; self.replaced = replaced
         self.merged = merged; self.skipped = skipped; self.trashed = trashed; self.kept = kept
         self.partial = partial; self.error = error

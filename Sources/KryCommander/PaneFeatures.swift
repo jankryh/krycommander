@@ -88,6 +88,7 @@ extension PaneViewController {
     }
 
     func beginInlineRename() {
+        guard canvas == nil else { host?.renameSheet(); return }   // inline editing needs a table cell; other modes use the sheet
         guard let row = state.cursor, state.cursorEntry != nil,
               let cell = table.view(atColumn: table.column(withIdentifier: .init("name")), row: row, makeIfNecessary: true) as? NSTableCellView,
               let tf = cell.textField else { return }

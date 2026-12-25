@@ -6,33 +6,40 @@ public struct Place: Sendable, Codable, Equatable, Identifiable {
     public let url: URL
 }
 
-/// Saved places of the side rail.
+/// Favorites of the side rail (the Codable key stays `places`, so saved files keep working).
 public struct Places: Sendable, Codable, Equatable {
     public private(set) var items: [Place] = []
     public init() {}
 
-    /// First-launch list: Home, Desktop, Documents, Downloads, Applications + mounted volumes.
-    public static func defaults(home: URL, volumes: [URL]) -> Places {
+    /// First-launch list: Home, Desktop, Documents, Downloads, Applications. No volumes (they live in Network / Volumes).
+    public static func defaults(home: URL) -> Places {
         var p = Places()
         p.add(home, name: "Home")
         for n in ["Desktop", "Documents", "Downloads"] { p.add(home.appendingPathComponent(n, isDirectory: true)) }
         p.add(URL(fileURLWithPath: "/Applications", isDirectory: true))
-        for v in volumes { p.add(v) }
         return p
     }
-    /// Mounted volumes under /Volumes (empty where the folder does not exist, e.g. Linux).
-    public static func mountedVolumes() -> [URL] {
-        let root = URL(fileURLWithPath: "/Volumes", isDirectory: true)
-        let u = (try? FileManager().contentsOfDirectory(at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
-        return u.sorted { $0.path < $1.path }
+
+    /// One-time migration: drops untouched seed entries of mounted volumes (under /Volumes, name still the last
+    /// path component). A renamed entry is the user's choice and stays.
+    public mutating func dropUntouchedVolumes() {
+        items.removeAll {
+            let c = $0.url.standardizedFileURL.pathComponents
+            return c.count == 3 && c[0] == "/" && c[1] == "Volumes" && $0.name == c[2]
+        }
     }
 
-    /// Deduplicated by standardized path; default name = last path component.
+    /// The folder a drop or "add" means: a folder itself, a file's parent folder.
+    public static func folder(for url: URL, isDirectory: (URL) -> Bool = { var d: ObjCBool = false; return FileManager().fileExists(atPath: $0.path, isDirectory: &d) && d.boolValue }) -> URL {
+        isDirectory(url) ? url : url.deletingLastPathComponent()
+    }
+
+    /// Deduplicated by standardized path; default name = last path component. `at` clamps to the list.
     @discardableResult
-    public mutating func add(_ url: URL, name: String? = nil) -> Bool {
+    public mutating func add(_ url: URL, name: String? = nil, at index: Int? = nil) -> Bool {
         let u = url.standardizedFileURL
         guard !items.contains(where: { $0.id == u.path }) else { return false }
-        items.append(Place(name: name ?? (u.path == "/" ? "/" : u.lastPathComponent), url: u))
+        items.insert(Place(name: name ?? (u.path == "/" ? "/" : u.lastPathComponent), url: u), at: min(max(index ?? items.count, 0), items.count))
         return true
     }
     public mutating func rename(_ id: String, to name: String) {
@@ -40,6 +47,12 @@ public struct Places: Sendable, Codable, Equatable {
         items[i].name = name
     }
     public mutating func remove(_ id: String) { items.removeAll { $0.id == id } }
+    /// Moves `id` to just before `target` (nil = to the end); no-op for unknown ids.
+    public mutating func move(_ id: String, before target: String?) {
+        guard let from = items.firstIndex(where: { $0.id == id }), target != id else { return }
+        let p = items.remove(at: from)
+        items.insert(p, at: target.flatMap { t in items.firstIndex { $0.id == t } } ?? items.count)
+    }
     public mutating func move(from: Int, to: Int) {
         guard items.indices.contains(from), items.indices.contains(to) else { return }
         items.insert(items.remove(at: from), at: to)

@@ -94,7 +94,10 @@ public struct BatchRunner: Sendable {
             do {
                 let outcome = await exec.run(try plan(s)) { _ in }
                 switch outcome.status {
-                case .completed: report.append((s.id, .done))
+                case .completed:
+                    // Items that failed do not fail the job (ADR 0007), but a proposal step must not count as done.
+                    if let f = outcome.failures.first { report.append((s.id, .failed(f.error))); stop = true }
+                    else { report.append((s.id, .done)) }
                 case .cancelled: report.append((s.id, .cancelled)); stop = true
                 case .failed: report.append((s.id, .failed(outcome.error ?? .io(path: "", message: "")))); stop = true
                 }
@@ -102,4 +105,13 @@ public struct BatchRunner: Sendable {
         }
         return BatchReport(batchID: batch, steps: report, precheck: nil)
     }
+}
+
+/// Refuses a second AI batch while one is queued or running (a double click on "Run" must not enqueue it twice).
+public struct ProposalGate: Sendable, Equatable {
+    public private(set) var pending = false
+    public init() {}
+    /// True when the caller may enqueue; the gate stays closed until `finish()`.
+    public mutating func begin() -> Bool { if pending { return false }; pending = true; return true }
+    public mutating func finish() { pending = false }
 }

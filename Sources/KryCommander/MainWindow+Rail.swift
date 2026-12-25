@@ -18,9 +18,16 @@ extension MainWindowController {
             open: { [weak self] url in self?.active.go(to: url); self?.active.focus() },
             rename: { [weak self] id, name in self?.workspace.places.rename(id, to: name); self?.refreshRail(); self?.persist() },
             remove: { [weak self] id in self?.workspace.places.remove(id); self?.refreshRail(); self?.persist() },
+            add: { [weak self] url, index in self?.addFavorite(url, at: index) },
+            move: { [weak self] id, target in self?.workspace.places.move(id, before: target); self?.refreshRail(); self?.persist() },
+            openInNewTab: { [weak self] in self?.openFavoriteInNewTab($0) },
             setExpanded: { [weak self] section, open in   // no refresh: the List already shows the new state
                 if open { self?.workspace.railCollapsed.remove(section) } else { self?.workspace.railCollapsed.insert(section) }
-                self?.persist() }))
+                self?.persist() },
+            network: workspace.network, volumes: volumeFacts, discovered: discoveredServers,
+            openServer: { [weak self] in self?.openServer($0) },
+            removeServer: { [weak self] id in self?.workspace.network.remove(id); self?.refreshRail(); self?.persist() },
+            eject: { [weak self] in self?.eject($0) }))
         v.translatesAutoresizingMaskIntoConstraints = false
         v.sizingOptions = []   // do not let the List's ideal height override the box: it must scroll, not clip
         railBox.fill = Theme.headerBg; railBox.edges = [.right]; railBox.addSubview(v, positioned: .below, relativeTo: nil)

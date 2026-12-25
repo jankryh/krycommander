@@ -1,7 +1,7 @@
 import SwiftUI
 import KryCommanderCore
 
-/// Side rail (Cmd+Option+S): Places (rename/remove, Return navigates) and Recent folders/files (KryCommander's own history).
+/// Side rail (Cmd+Option+S): Favorites (drag in, reorder, rename, remove, Ctrl+1...9) and Recent folders/files (KryCommander's own history).
 struct RailView: View {
     let places: Places
     let recent: RecentActivity
@@ -9,8 +9,19 @@ struct RailView: View {
     let open: (URL) -> Void
     let rename: (String, String) -> Void
     let remove: (String) -> Void
+    let add: (URL, Int?) -> Void
+    let move: (String, String?) -> Void
+    let openInNewTab: (URL) -> Void
     let setExpanded: (RailSection, Bool) -> Void
+    // Network and Volumes (V13-AC-59); the facts were read off the main thread.
+    let network: NetworkState
+    let volumes: [VolumeFacts]
+    let discovered: [ServerURL]
+    let openServer: (ServerURL) -> Void
+    let removeServer: (String) -> Void
+    let eject: (URL) -> Void
     @State private var renaming: String?
+    @State private var selected: String?
     @State private var newName = ""
 
     /// Seeded places keep their stored name, but are shown the way Finder shows them (localized folder names).
@@ -43,23 +54,78 @@ struct RailView: View {
         .accessibilityLabel(title).accessibilityValue(b.wrappedValue ? "expanded" : "collapsed")
     }
 
+    private func volumeRow(_ v: VolumeFacts) -> some View {
+        HStack {
+            Image(systemName: v.isNetwork ? "network" : v.isEjectable ? "externaldrive" : "internaldrive")
+            Text(v.name).lineLimit(1); Spacer()
+            if v.canEject {
+                Button { eject(v.url) } label: { Image(systemName: "eject.fill") }
+                    .buttonStyle(.plain).help(L("rail.eject")).accessibilityLabel(L("rail.eject"))
+            }
+        }
+        .contentShape(Rectangle()).onTapGesture { open(v.url) }
+    }
+
     var body: some View {
-        List {
+        List(selection: $selected) {
             Section { if expanded(.places).wrappedValue {
-                ForEach(places.items) { p in
-                    Group {
-                        if renaming == p.id {
-                            TextField("", text: $newName).onSubmit { rename(p.id, newName); renaming = nil }
-                        } else {
-                            Text(Self.displayName(p)).onTapGesture(count: 2) { open(p.url) }.onTapGesture { open(p.url) }
+                let favs = VolumeList.places(places.items, hidingNetworkIn: volumes)
+                if favs.isEmpty { Text(L("rail.dragHere")).foregroundStyle(.secondary).font(.system(size: 11)) }
+                ForEach(Array(favs.enumerated()), id: \.element.id) { i, p in
+                    HStack {
+                        Group {
+                            if renaming == p.id {
+                                TextField("", text: $newName).onSubmit { rename(p.id, newName); renaming = nil }
+                            } else {
+                                Text(Self.displayName(p)).lineLimit(1)
+                                    .onTapGesture(count: 2) { newName = p.name; renaming = p.id }
+                                    .onTapGesture { selected = p.id; open(p.url) }
+                            }
                         }
+                        Spacer()
+                        if i < 9 { Text("\(i + 1)").font(.system(size: 9)).foregroundStyle(.tertiary).help("⌃\(i + 1)") }   // Ctrl+1...9
                     }
+                    .tag(p.id)
                     .contextMenu {
+                        Button(L("rail.openNewTab")) { openInNewTab(p.url) }
+                        Button(L("ctx.showInFinder")) { NSWorkspace.shared.activateFileViewerSelecting([p.url]) }
                         Button(L("rail.rename")) { newName = p.name; renaming = p.id }
                         Button(L("rail.remove")) { remove(p.id) }
                     }
                 }
+                .onMove { from, to in
+                    guard let f = from.first, favs.indices.contains(f) else { return }
+                    move(favs[f].id, to < favs.count ? favs[to].id : nil)
+                }
+                // Folders from a pane or Finder, dropped at the indicated position (a file adds its parent folder).
+                .onInsert(of: [.fileURL]) { to, providers in
+                    let at = to < favs.count ? places.items.firstIndex { $0.id == favs[to].id } : nil
+                    for p in providers {
+                        _ = p.loadObject(ofClass: URL.self) { url, _ in
+                            if let url { DispatchQueue.main.async { add(url, at) } }
+                        }
+                    }
+                }
             } } header: { header(L("rail.places"), .places) }
+            Section { if expanded(.network).wrappedValue {
+                ForEach(network.saved) { s in
+                    HStack {
+                        Image(systemName: VolumeList.mounted(s.server, in: volumes) != nil ? "externaldrive.connected.to.line.below.fill" : "server.rack")
+                        Text(s.name).lineLimit(1); Spacer()
+                    }
+                    .contentShape(Rectangle()).onTapGesture { openServer(s.server) }
+                    .contextMenu { Button(L("rail.remove")) { removeServer(s.id) } }
+                }
+                ForEach(volumes.filter(\.isNetwork), id: \.url) { v in volumeRow(v) }
+                // Found by Bonjour and not saved yet (V13-AC-61).
+                ForEach(discovered.filter { d in !network.saved.contains { $0.server == d } }, id: \.string) { d in
+                    HStack { Image(systemName: "wifi"); Text(d.display).lineLimit(1); Spacer() }
+                        .foregroundStyle(.secondary).contentShape(Rectangle()).onTapGesture { openServer(d) }
+                }
+            } } header: { header(L("rail.network"), .network) }
+            Section { if expanded(.volumes).wrappedValue {
+                ForEach(VolumeList.disks(volumes), id: \.url) { v in volumeRow(v) }
+            } } header: { header(L("rail.volumes"), .volumes) }
             Section { if expanded(.recentFolders).wrappedValue {
                 ForEach(recent.items(Array(recent.folders.prefix(15))), id: \.url) { r in
                     Text(r.url.lastPathComponent.isEmpty ? "/" : r.url.lastPathComponent)
@@ -75,6 +141,7 @@ struct RailView: View {
                 }
             } } header: { header(L("rail.recentFiles"), .recentFiles) }
         }
+        .onDeleteCommand { if let s = selected, places.items.contains(where: { $0.id == s }) { remove(s) } }   // Delete with the rail focused
         .font(.system(size: 12, design: .monospaced)).listStyle(.sidebar)
         .scrollContentBackground(.hidden).background(Color(nsColor: Theme.headerBg))
     }

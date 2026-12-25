@@ -72,7 +72,7 @@ import Foundation
     @Test("V12-AC-02 railWidth and railCollapsed round-trip; a 1.1 file decodes with the defaults")
     func persist() throws {
         let home = URL(fileURLWithPath: "/h")
-        var s = WorkspaceState(home: home, volumes: [])
+        var s = WorkspaceState(home: home)
         #expect(s.railWidth == 180 && s.railCollapsed.isEmpty)
         s.railWidth = 260; s.railCollapsed = [.recentFiles, .places]
         let back = try JSONDecoder().decode(WorkspaceState.self, from: s.encoded())

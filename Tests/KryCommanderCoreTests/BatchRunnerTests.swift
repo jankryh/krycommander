@@ -155,3 +155,14 @@ import Foundation
         #expect(mode == 0o600)
     }
 }
+
+@Suite struct ProposalGateTests {
+    @Test("a second Run click is refused until the batch has finished")
+    func gate() {
+        var g = ProposalGate()
+        let ok = g.begin(); #expect(ok)
+        let again = g.begin(); #expect(!again)   // double click
+        g.finish()
+        let ok2 = g.begin(); #expect(ok2)
+    }
+}

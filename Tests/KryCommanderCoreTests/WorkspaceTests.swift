@@ -38,7 +38,7 @@ import Foundation
     func roundTrip() throws {
         let tmp = try TempDir.make(["a/b/c": .folder])
         let home = tmp.path("home")
-        var s = WorkspaceState(home: home, volumes: [])
+        var s = WorkspaceState(home: home)
         #expect(s.mode == .dark && s.zoom.percent == 100 && s.renameInline && s.accent == .orange)   // defaults
         s.left.current.history.visit(tmp.path("a/b/c"))
         s.right.current.history.visit(Self.u("/nonexistent-krc/x/y"))
@@ -91,19 +91,19 @@ import Foundation
 
     @Test("M2-AC-05 places are seeded when never saved, an emptied saved list stays empty")
     func placesSeed() throws {
-        let home = Self.u("/Users/jan"), vol = Self.u("/Volumes/USB")
-        let s = WorkspaceState(home: home, volumes: [vol])
-        #expect(s.places.items.map(\.name) == ["Home", "Desktop", "Documents", "Downloads", "Applications", "USB"])
+        let home = Self.u("/Users/jan")
+        let s = WorkspaceState(home: home)
+        #expect(s.places.items.map(\.name) == ["Home", "Desktop", "Documents", "Downloads", "Applications"])
         // saved before seeding existed (no placesSeeded key, empty list) -> seeded once
-        var json = try JSONSerialization.jsonObject(with: WorkspaceState(home: home, volumes: []).encoded()) as! [String: Any]
+        var json = try JSONSerialization.jsonObject(with: WorkspaceState(home: home).encoded()) as! [String: Any]
         json["places"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(Places())); json["placesSeeded"] = nil
         let legacy = try JSONSerialization.data(withJSONObject: json)
-        let r = try WorkspaceState.restore(from: legacy, home: home, volumes: [vol], exists: { _ in true })
-        #expect(r.places.items.count == 6)
+        let r = try WorkspaceState.restore(from: legacy, home: home, exists: { _ in true })
+        #expect(r.places.items.count == 5)
         // saved by this version with every place removed -> stays empty
-        var e = WorkspaceState(home: home, volumes: [vol])
+        var e = WorkspaceState(home: home)
         for p in e.places.items { e.places.remove(p.id) }
-        let r2 = try WorkspaceState.restore(from: e.encoded(), home: home, volumes: [vol], exists: { _ in true })
+        let r2 = try WorkspaceState.restore(from: e.encoded(), home: home, exists: { _ in true })
         #expect(r2.places.items.isEmpty)
     }
 

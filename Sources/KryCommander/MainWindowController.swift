@@ -3,86 +3,6 @@ import SwiftUI
 import KryCommanderCore
 @preconcurrency import QuickLookUI
 
-/// Runs reviewed plans with the Core Executor and maps progress to the status line. Decides nothing.
-@MainActor final class OperationsController {
-    var onStatus: ((String) -> Void)?
-    var onFinished: (() -> Void)?
-    var onError: ((String) -> Void)?
-    var journal: Journal?
-    private var task: Task<Void, Never>?
-    private var lastUpdate = Date.distantPast
-    var isRunning: Bool { task != nil }
-
-    func run(_ plan: OperationPlan) {
-        guard task == nil else { return }
-        let exec = Executor(trash: WorkspaceTrash(), journal: journal)
-        task = Task { [weak self] in
-            let outcome = await exec.run(plan) { p in
-                Task { @MainActor in self?.show(p) }      // throttled to ~10/s in show()
-            }
-            self?.finish(outcome)
-        }
-    }
-
-    /// ZIP plans: Core stages and verifies, the app only runs the tool (`ZipTool`).
-    func run(zip plan: ZipPlan) {
-        guard task == nil else { return }
-        let exec = ZipExecutor(run: ZipTool.run, trash: WorkspaceTrash(), journal: journal)
-        onStatus?(L("status.working"))
-        task = Task { [weak self] in self?.finish(await exec.execute(plan)) }
-    }
-
-    /// Reviewed undo (the plan was shown and confirmed before this call).
-    func run(undo plan: UndoPlan) {
-        guard task == nil else { return }
-        let exec = UndoExecutor(trash: WorkspaceTrash(), journal: journal)
-        onStatus?(L("status.working"))
-        task = Task { [weak self] in
-            let r = await exec.run(plan)
-            self?.task = nil
-            if let e = r.error { self?.onError?(L("undo.partial", r.done.count, r.notDone.count, message(for: e))) }
-            else { self?.onStatus?(L("status.done")) }
-            self?.onFinished?()
-        }
-    }
-
-    /// Batch undo (AI proposals): the plans were shown and confirmed before this call.
-    func run(undoBatch plans: [UndoPlan]) {
-        guard task == nil else { return }
-        let exec = UndoExecutor(trash: WorkspaceTrash(), journal: journal)
-        onStatus?(L("status.working"))
-        task = Task { [weak self] in
-            let reports = await exec.run(batch: plans)
-            self?.task = nil
-            if let e = reports.last(where: { !$0.completed })?.error {
-                let done = reports.filter(\.completed).count
-                self?.onError?(L("undo.partial", done, plans.count - done, message(for: e)))
-            } else { self?.onStatus?(L("status.done")) }
-            self?.onFinished?()
-        }
-    }
-
-    private func finish(_ outcome: Outcome) {
-        task = nil
-        switch outcome.status {
-        case .completed: onStatus?(L("status.done"))
-        case .cancelled: onStatus?(L("status.cancelled"))
-        case .failed: onStatus?(L("status.failed")); if let e = outcome.error { onError?(message(for: e)) }
-        }
-        onFinished?()
-    }
-
-    func cancel() { task?.cancel() }
-
-    private func show(_ p: OperationProgress) {
-        let now = Date()
-        guard now.timeIntervalSince(lastUpdate) > 0.1 || p.doneItems == p.totalItems else { return }
-        lastUpdate = now
-        let eta = p.eta(now: now).map { Duration.seconds($0).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .narrow)) } ?? "…"
-        onStatus?(L("status.progress", p.doneItems, p.totalItems, formatBytes(p.doneBytes), formatBytes(p.totalBytes), eta))
-    }
-}
-
 @MainActor final class QuickLookController: NSObject, @preconcurrency QLPreviewPanelDataSource {
     var currentURL: () -> URL? = { nil }
     func toggle() {
@@ -100,6 +20,17 @@ import KryCommanderCore
     let ql = QuickLookController()
     let status = themedLabel("", color: Theme.secondary)
     private let freeSpace = themedLabel(color: Theme.muted)
+    let jobsButton = NSButton(title: "", target: nil, action: nil)
+    var jobsPopover: NSPopover?
+    var syncWindow: NSWindow?
+    // Network locations (item 5)
+    let mounter = NetworkMounter()
+    var connectModel: ConnectModel?
+    var volumeFacts: [VolumeFacts] = []
+    var discoveredServers: [ServerURL] = []
+    let bonjour = BonjourBrowser()
+    let volumeQueue = DispatchQueue(label: "volumes", qos: .utility)
+    var volumeObservers: [any NSObjectProtocol] = []
     private(set) var active: PaneViewController
     var other: PaneViewController { active === left ? right : left }
     let split = NSSplitView()
@@ -136,7 +67,7 @@ import KryCommanderCore
         let root = BoxView(); root.fill = Theme.appBg; w.contentView = root
         let actions = Self.actionBar(target: self)
         let bar = BoxView(); bar.fill = Theme.headerBg; bar.edges = [.top]; bar.translatesAutoresizingMaskIntoConstraints = false
-        bar.addSubview(status); bar.addSubview(freeSpace)
+        bar.addSubview(status); bar.addSubview(freeSpace); bar.addSubview(jobsButton); setupJobsButton()
         let titleBand = TitleBarBand(); titleBand.translatesAutoresizingMaskIntoConstraints = false
         for v in [titleBand, split, actions, bar, railHost] { root.addSubview(v) }
         NSLayoutConstraint.activate([titleBand.topAnchor.constraint(equalTo: root.topAnchor), titleBand.heightAnchor.constraint(equalToConstant: 28),
@@ -157,7 +88,8 @@ import KryCommanderCore
             bar.bottomAnchor.constraint(equalTo: root.bottomAnchor), bar.heightAnchor.constraint(equalToConstant: 24),
             status.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 10), status.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
             freeSpace.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -10), freeSpace.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
-            status.trailingAnchor.constraint(lessThanOrEqualTo: freeSpace.leadingAnchor, constant: -8),
+            jobsButton.trailingAnchor.constraint(equalTo: freeSpace.leadingAnchor, constant: -8), jobsButton.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
+            status.trailingAnchor.constraint(lessThanOrEqualTo: jobsButton.leadingAnchor, constant: -8),
         ])
         root.layoutSubtreeIfNeeded()
         split.setPosition(root.bounds.width / 2, ofDividerAt: 0)   // equal halves at start
@@ -166,6 +98,7 @@ import KryCommanderCore
             p.onActivate = { [weak self] in self?.activate($0) }
             p.host = self
             p.onSwitchPane = { [weak self] in self?.switchPane() }
+            p.onVolumes = { [weak self] pane, anchor in self?.showVolumePopup(for: pane, from: anchor) }
             p.onCursorChange = { [weak self] in self?.ql.refresh(); self?.syncPreview() }
             p.onUnhandledKey = { [weak self] k in self?.usage.log(.unhandledKey(k)) }
             p.onDrop = { [weak self, weak p] urls, kind in if let p { self?.review(kind, urls, into: p.state.folder) } }
@@ -181,11 +114,14 @@ import KryCommanderCore
         Theme.applyZoom(workspace.zoom); Theme.applyAccent(workspace.accent)
         applyAppearance(); for p in [left, right] { p.applyZoom() }
         applyRail(); installRailControls()
+        watchVolumes()
+        applyDiscovery()
         ops.onStatus = { [weak self] in self?.status.stringValue = $0 }
         ops.journal = journal
+        ops.onJobs = { [weak self] in self?.jobsChanged($0) }
         ops.onFinished = { [weak self] in self?.left.reload(); self?.right.reload(); self?.updateFreeSpace() }
         ops.onError = { [weak self] in self?.alert($0) }
-        ql.currentURL = { [weak self] in self?.active.state.cursorEntry?.url }
+        ql.currentURL = { [weak self] in self?.active.cursorURL }
         errorReporter = { [weak self] key in Task { @MainActor in self?.usage.log(.error(key: key)) } }
         KryApplication.onAction = { [weak self] sel, sender in self?.logAction(sel, sender: sender) }
         left.reload(); right.reload()
@@ -239,14 +175,14 @@ import KryCommanderCore
     @objc func moveToOther() { transfer(.move) }
     /// Cmd+Shift+C/M: into a browsed ZIP = insert review (M2-AC-28); out of one = extract review; else the normal copy/move review.
     func transfer(_ kind: OperationKind, _ urls: [URL]? = nil) {
-        let urls = urls ?? active.state.targets.map(\.url)
+        let urls = urls ?? active.targetEntries.map(\.url)
         if let z = other.zip { reviewInsert(urls, into: z.archive); return }
         if let z = active.zip { reviewExtract(z.archive, members: active.zipMemberTargets(), into: other.state.folder); return }
         review(kind, urls, into: other.state.folder)
     }
     @objc func paste() { review(.copy, active.pasteboardURLs(), into: active.state.folder) }
     @objc func pasteMove() { review(.move, active.pasteboardURLs(), into: active.state.folder) }
-    @objc func trashTargets() { trash(active.state.targets.map(\.url)) }
+    @objc func trashTargets() { trash(active.targetEntries.map(\.url)) }
     func trash(_ urls: [URL]) {
         do { present(try planner.trash(urls)) } catch { alert(message(for: error)) }
     }
@@ -258,7 +194,7 @@ import KryCommanderCore
         a.beginSheetModal(for: window!) { if $0 == .alertFirstButtonReturn { done(f.stringValue) } }
     }
     private func runDirect(_ build: () throws(CoreError) -> OperationPlan) {
-        do { ops.run(try build()) } catch { alert(message(for: error)) }   // the name sheet is the approval
+        do { ops.runImmediate(try build()) } catch { alert(message(for: error)) }   // the name sheet is the approval
     }
     @objc func newFolder() {
         prompt(L("prompt.newFolder")) { [self] n in makeFolder(named: n) }
@@ -269,17 +205,18 @@ import KryCommanderCore
     }
     /// Rename sheet (the palette's `/rename` without argument).
     func renameSheet() {
-        guard let e = active.state.cursorEntry else { return }
+        guard let e = active.cursorTarget else { return }
         prompt(L("prompt.rename"), initial: e.name) { [self] n in renameTo(n, e.url) }
     }
     func renameTo(_ n: String, _ url: URL? = nil) {
-        guard let url = url ?? active.state.cursorEntry?.url else { return }
+        guard let url = url ?? active.cursorURL else { return }
         let pane = [left, right].first { $0.state.folder.standardizedFileURL == url.deletingLastPathComponent().standardizedFileURL } ?? active
         pane.pendingFocus = n   // keep the cursor on the renamed item after the reload
         runDirect { () throws(CoreError) in try planner.rename(url, to: n) }
     }
     @objc func rename() {
-        if workspace.renameInline, active.state.cursorEntry != nil { active.beginInlineRename() } else { renameSheet() }
+        if active.state.targets.count >= 2, active.state.selection.count >= 2, active.zip == nil { multiRename(); return }
+        if workspace.renameInline, active.cursorTarget != nil { active.beginInlineRename() } else { renameSheet() }
     }
 
     // MARK: folder sizes, zoom, appearance (Core: FolderSizer, ZoomLevel, WorkspaceState)
@@ -316,13 +253,14 @@ import KryCommanderCore
                 if s.updates.autoCheck != self.workspace.updates.autoCheck {
                     self.workspace.updates.autoCheck = s.updates.autoCheck; self.onUpdatesChanged?()
                 }
+                if s.network.discovery != self.workspace.network.discovery { self.workspace.network.discovery = s.network.discovery; self.applyDiscovery() }
                 self.applyAppearance()
                 if zoomChanged { self.setZoom(s.zoom) } else { self.persist() }
             }, close: close)
         }
     }
     @objc func clone() {
-        guard let e = active.state.cursorEntry else { return }
+        guard let e = active.cursorTarget else { return }
         do { present(try planner.clone(e.url, as: nil)) } catch { alert(message(for: error)) }   // Copy plan: review sheet like every Copy
     }
     @objc func cancelOperation() { ops.cancel(); ai.cancel() }
@@ -359,11 +297,20 @@ import KryCommanderCore
         case "copy": copyToOther()
         case "move": moveToOther()
         case "rename": if arg.isEmpty { rename() } else { renameTo(arg) }
+        case "multiRename": multiRename()
+        case "sync": compareFolders()
+        case "connectServer": connectToServer()
+        case "volumesLeft": volumesLeft()
+        case "volumesRight": volumesRight()
         case "newFolder": if arg.isEmpty { newFolder() } else { makeFolder(named: arg) }
         case "clone": clone()
         case "trash": trashTargets()
         case "refresh": refresh()
         case "hidden": toggleHidden()
+        case "viewBrief": viewBrief()
+        case "viewFull": viewFull()
+        case "viewTree": viewTree()
+        case "viewThumbnails": viewThumbnails()
         case "home": goHome()
         case "quickLook": quickLook()
         case "newTab": newTab()
@@ -374,6 +321,7 @@ import KryCommanderCore
         case "goTo": goToFolder()
         case "undo": undoLast()
         case "operations": showOperations()
+        case "jobs": showJobs()
         case "sizes": allFolderSizes()
         case "zip": zipAction()
         case "search": search()
@@ -435,9 +383,9 @@ import KryCommanderCore
 
     // MARK: ZIP (Core: ZipReader, ZipPlanner, ZipExecutor; the app runs the tool and shows the review)
 
-    func presentZip(_ plan: ZipPlan, replan: ((ConflictPolicy) -> ZipPlan?)? = nil) {
+    func presentZip(_ plan: ZipPlan, replan: ((ConflictPolicy) -> ZipPlan?)? = nil, replanFormat: ((ArchiveFormat) throws(CoreError) -> ZipPlan)? = nil) {
         showSheet { close in
-            ZipReviewSheet(plan: plan, replan: replan,
+            ZipReviewSheet(plan: plan, replan: replan, replanFormat: replanFormat,
                            confirm: { [weak self] p in close(); self?.ops.run(zip: p) }, cancel: close)
         }
     }
@@ -450,36 +398,43 @@ import KryCommanderCore
     }
 
     func reviewExtract(_ archive: URL, members: [String]?, into folder: URL) {
-        do { presentZip(try ZipPlanner().extract(archive, members: members, into: folder)) } catch { alert(message(for: error)) }
+        status.stringValue = L("status.working")           // a big ISO or 7z is listed by a full scan: off the main thread, with the status line
+        Task { @MainActor in
+            do throws(CoreError) { presentZip(try await ArchiveTool.extractPlan(archive, members: members, into: folder)); status.stringValue = "" }
+            catch { status.stringValue = ""; if error != .noOp { alert(message(for: error)) } }
+        }
     }
 
-    /// Cmd+Shift+A: in a browsed ZIP or with a ZIP under the cursor = extract to the other pane; otherwise create a ZIP of the targets in the other pane.
-    @objc func zipAction() { zip(active.state.targets) }
+    /// Cmd+Shift+A: in a browsed archive or with an archive under the cursor = extract to the other pane; otherwise create an archive of the targets in the other pane.
+    @objc func zipAction() { zip(active.targetEntries) }
     /// Shared by ⇧⌘A and the context menu: same target, the other pane's folder.
     func zip(_ t: [Entry]) {
-        do {
-            if let z = active.zip { presentZip(try ZipPlanner().extract(z.archive, members: active.zipMemberTargets(), into: other.state.folder)); return }
-            if t.count == 1, t[0].url.pathExtension.lowercased() == "zip" { reviewExtract(t[0].url, members: nil, into: other.state.folder); return }
-            try compress(t)
-        } catch { alert(message(for: error)) }
+        if let z = active.zip { reviewExtract(z.archive, members: active.zipMemberTargets(), into: other.state.folder); return }
+        if t.count == 1, ArchiveFormat.detect(t[0].url) != nil { reviewExtract(t[0].url, members: nil, into: other.state.folder); return }
+        do { try compress(t) } catch { alert(message(for: error)) }
     }
 
-    /// ZIP of `t` in the other pane's folder (⇧⌘A and the context menu share this).
-    func compress(_ t: [Entry]) throws(CoreError) { presentZip(try ZipPlanner().create(t.map(\.url), in: other.state.folder)) }
+    /// Archive of `t` in the other pane's folder (⇧⌘A and the context menu share this); the review sheet offers ZIP / tar.gz / tar.xz / 7z.
+    func compress(_ t: [Entry]) throws(CoreError) {
+        let urls = t.map(\.url), folder = other.state.folder
+        presentZip(try ZipPlanner().create(urls, in: folder),
+                   replanFormat: { (f: ArchiveFormat) throws(CoreError) in try ZipPlanner().create(urls, in: folder, format: f) })
+    }
 
     /// Return on a member: extract it to a temp folder through the planner (unsafe members excluded), then open it.
     func openZipMember(_ archive: URL, _ member: String) {
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("krycommander-open-\(UUID().uuidString)")
         do {
             try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
-            let plan = try ZipPlanner().extract(archive, members: [member], into: tmp)
-            let exec = ZipExecutor(run: ZipTool.run, trash: WorkspaceTrash(), journal: nil)   // temp extraction is not an undoable user operation
             status.stringValue = L("status.working")
             Task { @MainActor in
-                let out = await exec.execute(plan)
-                if let e = out.error { alert(message(for: e)); return }
-                status.stringValue = L("status.done")
-                if let first = out.created.first { Launchers.open(first) }
+                do throws(CoreError) {
+                    let plan = try await ArchiveTool.extractPlan(archive, members: [member], into: tmp)
+                    let out = await OperationsController.runTemp(plan)
+                    if let e = out.error { alert(message(for: e)); return }
+                    status.stringValue = L("status.done")
+                    if let first = out.created.first { Launchers.open(first) }
+                } catch { status.stringValue = ""; alert(message(for: error)) }
             }
         } catch let e as CoreError { alert(message(for: e)) } catch { alert(error.localizedDescription) }   // createDirectory throws untyped
     }
@@ -491,11 +446,25 @@ import KryCommanderCore
     var railWidthConstraint: NSLayoutConstraint?
     var railView: NSHostingView<RailView>?
 
-    @objc func addPlace() {
-        workspace.places.add(active.state.folder)
+    /// Adds a folder (a file adds its parent) at `index`; a duplicate is refused with a status message.
+    func addFavorite(_ url: URL, at index: Int? = nil) {
+        let f = Places.folder(for: url)
+        let added = workspace.places.add(f, at: index)
         if workspace.railVisible { refreshRail() }
-        status.stringValue = L("status.placeAdded", active.state.folder.lastPathComponent); persist()
+        status.stringValue = L(added ? "status.placeAdded" : "status.favExists", f.lastPathComponent)
+        if added { persist() }
     }
+    @objc func addPlace() { addFavorite(active.state.folder) }
+
+    /// Ctrl+1...9 (menu item tag = n).
+    @objc func jumpFavorite(_ sender: NSMenuItem) {
+        let favs = VolumeList.places(workspace.places.items, hidingNetworkIn: volumeFacts)   // the order the rail shows
+        guard (1...9).contains(sender.tag), favs.indices.contains(sender.tag - 1) else { return }
+        let p = favs[sender.tag - 1]
+        active.go(to: p.url); active.focus()
+    }
+
+    func openFavoriteInNewTab(_ url: URL) { active.newTab(); active.go(to: url); active.focus() }
 
     @objc func search() {
         let root = active.state.folder
@@ -558,6 +527,16 @@ import KryCommanderCore
     @objc func sortName() { active.sort(.name) }
     @objc func sortDate() { active.sort(.date) }
     @objc func sortSize() { active.sort(.size) }
+    /// View menu, header segmented control and palette: the active pane's tab.
+    @objc func viewBrief() { active.setMode(.brief) }
+    @objc func viewFull() { active.setMode(.full) }
+    @objc func viewTree() { active.setMode(.tree) }
+    @objc func viewThumbnails() { active.setMode(.thumbnails) }
+    func setThumbnailSize(_ v: Int) {
+        workspace.thumbnailSize = ThumbnailSize.clamp(v)
+        for p in [left, right] { p.thumbSlider.integerValue = workspace.thumbnailSize; p.renderMode() }
+        persist()
+    }
     @objc func toggleHidden() { showHidden.toggle(); for p in [left, right] { p.showHidden = showHidden; p.reload() } }
     @objc func refresh() { active.reload() }
     @objc func goHome() { active.go(to: FileManager.default.homeDirectoryForCurrentUser) }

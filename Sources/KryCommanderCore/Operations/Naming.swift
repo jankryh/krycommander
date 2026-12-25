@@ -2,12 +2,14 @@ import Foundation
 
 /// Pure name rules. Never touches the disk: callers pass the names that already exist.
 public enum Naming {
+    /// Case + NFC only (what a case-insensitive volume compares); a different diacritic is a different name.
+    static func foldCaseNFC(_ s: String) -> String { s.precomposedStringWithCanonicalMapping.lowercased() }
     static func foldedSet(_ names: Set<String>) -> Set<String> { Set(names.map(FileInfo.fold)) }
 
     /// `existing` = names of the *other* items in the folder (exclude the item being renamed).
     public static func validate(_ name: String, existing: Set<String>) throws(CoreError) {
         if name.isEmpty || name.first!.isWhitespace || name.last!.isWhitespace || name == "." || name == ".." || name.contains("/") || name.contains(":")
-            || name.unicodeScalars.contains(where: { $0.value == 0 }) || name.utf8.count > 255 {
+            || name.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F }) || name.utf8.count > 255 {
             throw .invalidName(name)
         }
         if foldedSet(existing).contains(FileInfo.fold(name)) { throw .alreadyExists(name) }

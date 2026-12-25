@@ -10,6 +10,7 @@ import KryCommanderCore
     var task: Task<Void, Never>?
     var pending: ProposalReview?
     var pendingRoots: [URL] = []
+    var gate = ProposalGate()
     var answerPanel: NSPanel?
     var isRunning: Bool { task != nil }
 

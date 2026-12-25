@@ -43,3 +43,10 @@ import Foundation
         #expect(throws: CoreError.invalidName("a/b")) { try Naming.validate("a/b", existing: []) }
     }
 }
+
+@Suite struct NamingControlCharTests {
+    @Test("validate refuses newline, tab and other control characters", arguments: ["a\nb", "a\tb", "a\u{1}b", "a\u{7F}b", "a\r"])
+    func control(name: String) {
+        #expect(throws: CoreError.invalidName(name)) { try Naming.validate(name, existing: []) }
+    }
+}

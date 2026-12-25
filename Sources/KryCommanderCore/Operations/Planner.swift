@@ -66,6 +66,26 @@ public struct Planner: Sendable {
                              strategy: strategy)
     }
 
+    /// One copy plan with a destination folder per source (folder sync). Every destination folder must exist and lie under `root`;
+    /// conflicts follow `policy`. A source that already IS its destination (same identity) is refused.
+    public func copy(pairs: [(source: URL, folder: URL)], root: URL, policy: ConflictPolicy) throws(CoreError) -> OperationPlan {
+        if pairs.isEmpty { throw .noOp }
+        let resolver = ConflictResolver(policy: policy, identity: identity)
+        var takenIn: [String: Set<String>] = [:]
+        var nodes: [PlannedNode] = [], top: [PlannedNode] = []
+        for (g, p) in pairs.enumerated() {
+            guard try FileInfo.read(p.folder).kind == .directory else { throw .typeMismatch(p.folder.path) }
+            if FileIdentity.isSelfCopy(source: p.source, into: p.folder, as: nil, identity: identity) { throw .selfTarget(p.source.lastPathComponent) }
+            let key = p.folder.standardizedFileURL.path
+            if takenIn[key] == nil { takenIn[key] = ConflictResolver.foldedNames(in: p.folder) }
+            let before = nodes.count
+            try resolver.place(p.source, try FileInfo.read(p.source), into: p.folder, name: p.source.lastPathComponent,
+                               taken: &takenIn[key]!, group: g, fresh: false, nodes: &nodes)
+            top.append(summary(nodes[before...]))
+        }
+        return OperationPlan(kind: .copy, policy: policy, destinationFolder: root, topLevel: top, nodes: nodes, strategy: nil)
+    }
+
     /// Top-level node of a group with subtree totals.
     private func summary(_ group: ArraySlice<PlannedNode>) -> PlannedNode {
         let h = group.first!
@@ -133,6 +153,27 @@ public struct Planner: Sendable {
                                sourceMark: info.mark, resolution: .rename(to: name), bytes: 0, items: 1, group: 0)
         return OperationPlan(kind: .rename, policy: .stopOnConflict, destinationFolder: parent, topLevel: [node],
                              nodes: [node], strategy: .rename)
+    }
+
+    /// One plan for many renames inside one folder. Names may take each other's place (a→b, b→a), the executor orders that.
+    /// Refuses invalid names, duplicates in the batch and clashes with items that are not renamed.
+    public func batchRename(_ pairs: [(URL, String)]) throws(CoreError) -> OperationPlan {
+        guard let first = pairs.first else { throw .noOp }
+        let parent = first.0.deletingLastPathComponent()
+        let sources = Set(pairs.map { $0.0.lastPathComponent })
+        guard sources.count == pairs.count, pairs.allSatisfy({ $0.0.deletingLastPathComponent().standardizedFileURL == parent.standardizedFileURL }) else {
+            throw .unsupported("batchRename")
+        }
+        var taken = Set(((try? FileManager().contentsOfDirectory(atPath: parent.path)) ?? []).filter { !sources.contains($0) }.map(Naming.foldCaseNFC))
+        var nodes: [PlannedNode] = []
+        for (g, (url, name)) in pairs.enumerated() {
+            let info = try FileInfo.read(url)
+            try Naming.validate(name, existing: [])
+            if !taken.insert(Naming.foldCaseNFC(name)).inserted { throw .alreadyExists(name) }
+            nodes.append(PlannedNode(source: url, destination: parent.appendingPathComponent(name), kind: info.kind, sourceMark: info.mark,
+                                     resolution: .rename(to: name), bytes: 0, items: 1, group: g))
+        }
+        return OperationPlan(kind: .batchRename, policy: .stopOnConflict, destinationFolder: parent, topLevel: nodes, nodes: nodes, strategy: .rename)
     }
 
     public func newFolder(in folder: URL, name: String) throws(CoreError) -> OperationPlan {

@@ -98,17 +98,15 @@ extension MainWindowController {
 
     private func runBatch(_ steps: [ProposalStep]) {
         guard !steps.isEmpty else { return }
-        guard !ai.isRunning, !ops.isRunning else { status.stringValue = L("ai.busy"); return }
+        guard ai.gate.begin() else { status.stringValue = L("ai.busy"); return }   // cleared in batchFinished
+        // One queue job (ADR 0007): it waits behind a running copy, and a copy the user starts meanwhile waits behind it.
         let runner = BatchRunner(roots: ai.pendingRoots, trash: WorkspaceTrash(), journal: journal)
         status.stringValue = L("status.working")
-        ai.task = Task { [weak self] in
-            let r = await runner.run(steps)
-            self?.batchFinished(r)
-        }
+        ops.run(proposal: steps, runner: runner) { [weak self] r in DispatchQueue.main.async { self?.batchFinished(r) } }
     }
 
     private func batchFinished(_ r: BatchReport) {
-        ai.task = nil
+        ai.gate.finish()
         if let e = r.precheck {                          // nothing was touched: the proposal stays open for another try
             status.stringValue = L("status.failed"); alert(L("ai.batch.precheck", message(for: e))); return
         }

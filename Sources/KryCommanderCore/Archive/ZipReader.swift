@@ -5,6 +5,15 @@ public struct ZipEntry: Sendable, Equatable {
     public let size: Int64, compressedSize: Int64
     public let isDirectory: Bool, isEncrypted: Bool, isUnsafe: Bool
     public let method: UInt16
+    /// Non-ZIP archives (tar listing): modification time, link flag and the exact name tar knows (for `-x` member patterns).
+    public let modified: Date?, isLink: Bool, archiveName: String
+
+    public init(name: String, size: Int64, compressedSize: Int64, isDirectory: Bool, isEncrypted: Bool, isUnsafe: Bool,
+                method: UInt16, modified: Date? = nil, isLink: Bool = false, archiveName: String? = nil) {
+        self.name = name; self.size = size; self.compressedSize = compressedSize; self.isDirectory = isDirectory
+        self.isEncrypted = isEncrypted; self.isUnsafe = isUnsafe; self.method = method
+        self.modified = modified; self.isLink = isLink; self.archiveName = archiveName ?? name
+    }
 }
 
 /// Reads the End Of Central Directory + central directory only (no decompression). ADR 0002.

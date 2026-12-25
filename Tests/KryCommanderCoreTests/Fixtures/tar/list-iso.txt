@@ -1,0 +1,8 @@
+dr-xr-xr-x  4 0      0        2048 Dec 24 15:40 .
+dr-xr-xr-x  2 0      0        2048 Jan  2  2020 dir
+dr-xr-xr-x  2 0      0        2048 Jan  2  2020 sub
+-r--r--r--  1 0      0           6 Jan  2  2020 příloha.txt
+-r--r--r--  1 0      0           6 Dec 20 10:30 with space.txt
+-r--r--r--  1 0      0           1 Dec 20 10:30 sub/-dash.txt
+-r--r--r--  1 0      0           6 Jan  2  2020 dir/hello.txt
+lr-xr-xr-x  1 0      0           0 Jan  2  2020 link -> dir/hello.txt

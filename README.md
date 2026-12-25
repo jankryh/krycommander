@@ -8,7 +8,7 @@ KryCommander shows two folders side by side and lets you copy, move, rename and 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-dark.png">
-  <img src="docs/images/screenshot-light.png" alt="KryCommander: two panes with a Swift project on the left and Documents with Finder tags on the right, places and recent folders in the side rail">
+  <img src="docs/images/screenshot-light.png" alt="KryCommander: two panes with a Swift project on the left and Documents with Finder tags on the right, favorites and recent folders in the side rail">
 </picture>
 
 **Requirements:** macOS 26 Tahoe or later, Apple Silicon.
@@ -32,11 +32,16 @@ The app is signed with a Developer ID and notarized by Apple, so it opens withou
 - **Two panes, keyboard first.** Tab switches panes, Return opens, Cmd+↑ goes up, typing filters the list. A `..` row and a clickable path bar take you anywhere with the mouse too.
 - **Safe file operations.** Copy, move, clone, rename, new folder and Move to Trash. Each operation is planned first and shown for review, with a conflict policy (stop and ask, skip, keep both, replace older, replace all). Files are never overwritten in place: a replaced file goes to the Trash.
 - **Undo.** Every operation is recorded in a journal. Cmd+Z shows what undo will do and then reverses it, including Trash restores.
-- **Tabs, history and places.** Tabs in each pane (close with ×, middle-click or the tab menu; Shift+Cmd+T reopens one), back and forward history, a resizable side rail with saved places and recent folders.
+- **Tabs, history and favorites.** Tabs in each pane (close with ×, middle-click or the tab menu; Shift+Cmd+T reopens one), back and forward history, a resizable side rail with favorites you manage yourself (drag a folder in, reorder, Ctrl+1…9 to jump) and recent folders.
 - **Mouse and patterns.** Total Commander style marking (Cmd+click, Shift+click), select or deselect by pattern such as `*.jpg;*.png`, right-click menus for items and empty space, Finder tag dots and a Tags menu. Sizes and dates follow the UI language.
 - **Command palette.** Shift+Cmd+P runs any command by name or with a `/slash` command (`/zip`, `/sizes`, `/terminal`, …).
 - **Search.** Recursive filename search (Shift+Cmd+F) and folder sizes (Cmd+L).
-- **ZIP.** Browse a ZIP like a folder, create and extract archives with the tools built into macOS.
+- **Background operations.** Copy, move, Trash, archive and sync run in a queue while you keep working. The Operations popover (Option+Cmd+J, or the status bar) shows progress, speed and time left, with pause, resume and cancel.
+- **Archives.** Browse ZIP, 7z, RAR, ISO, tar, tar.gz, tar.bz2, tar.xz, cpio and xar like folders and extract by copying to the other pane. Create ZIP, tar.gz, tar.xz or 7z. Uses the tools built into macOS, no extra downloads.
+- **Multi-Rename Tool.** Mark two or more items and press Shift+Cmd+R: name and extension masks (`[N]`, `[E]`, `[C]` counter, `[P]` parent folder, date parts), search and replace with regular expressions, case conversion, a live before/after list. Undoable.
+- **Compare and sync folders** (`/sync`). Compare the two panes by size and date or by content, choose a direction per file, then Update both (never deletes) or Mirror one side (deletions go to the Trash). Reviewed and undoable.
+- **Network and disks.** Connect to Server (Cmd+K) for SMB, NFS, AFP and WebDAV, with recent servers and SMB servers found on your network. Network and Disks sections in the side rail with eject, and a disk menu above each pane (Ctrl+Cmd+1 / Ctrl+Cmd+2).
+- **View modes.** Brief, Full, Tree and Thumbnails per tab, from the View menu, the pane header or Option+Cmd+1…4.
 - **Preview and editor.** A preview pane (Option+Cmd+P) for text with syntax highlighting, JSON, images and PDF. A built-in text editor (Cmd+E) for quick fixes.
 - **AI assistant (optional, off by default).** Ask questions about your files and let the AI propose renames or moves. See [AI and privacy](#ai-and-privacy).
 - **Look.** Dark and light mode, an orange accent (blue, green, purple or the system accent in Settings), zoom (Cmd+= / Cmd+-).
@@ -74,7 +79,13 @@ Every command is in the menu bar with its shortcut, and **Help → Keyboard Shor
 | Command palette | Shift+Cmd+P |
 | Search file names | Shift+Cmd+F |
 | Folder sizes | Cmd+L |
-| Create or extract ZIP | Shift+Cmd+A |
+| Create or extract an archive | Shift+Cmd+A |
+| Multi-Rename (2+ marked items) | Shift+Cmd+R |
+| Connect to Server | Cmd+K |
+| Disk menu above the left / right pane | Ctrl+Cmd+1 / Ctrl+Cmd+2 |
+| View mode Brief / Full / Tree / Thumbnails | Option+Cmd+1 … 4 |
+| Operations (background jobs) | Option+Cmd+J |
+| Jump to favorite 1–9 | Ctrl+1 … 9 |
 | New tab / close tab / reopen closed tab | Cmd+T / Cmd+W / Shift+Cmd+T |
 | Select / deselect files by pattern, invert | + / - / * (with an empty filter) |
 | Back / forward | Cmd+[ / Cmd+] |
@@ -103,7 +114,7 @@ KryCommander keeps its data in `~/Library/Application Support/KryCommander/`:
 
 | File | What it is |
 |---|---|
-| `workspace.json` | Open folders, tabs, places, appearance settings |
+| `workspace.json` | Open folders, tabs, favorites, appearance settings |
 | `journal.jsonl` | Record of file operations, used for undo (last 1,000 operations) |
 | `usage/` | Local usage log: which commands you use, errors, and AI prompts. Kept for 90 days, never sent anywhere. Turn it off or delete it in **Settings → Usage log**. `/usage` in the palette writes a readable report. |
 
@@ -134,7 +145,7 @@ The logic lives in `KryCommanderCore`, which uses only Foundation, so the tests 
 
 | Path | Contents |
 |---|---|
-| `Sources/KryCommanderCore` | All behaviour: listing, sorting, planning and running operations, journal and undo, ZIP, previews, AI loop |
+| `Sources/KryCommanderCore` | All behaviour: listing, sorting, planning and running operations, background queue, journal and undo, archives, multi-rename, folder sync, network addresses, previews, AI loop |
 | `Sources/KryCommander` | The macOS app (AppKit, a little SwiftUI for settings and dialogs) |
 | `Tests/KryCommanderCoreTests` | Swift Testing suite for Core |
 | `Resources` | Localizations (en, cs) and the app icon sources |

@@ -29,29 +29,34 @@ public enum SlashParser {
 public struct CommandRegistry: Sendable {
     public static let all: [CommandSpec] = [
         .init("copy", slash: "copy", shortcut: "⇧⌘C"), .init("move", slash: "move", shortcut: "⇧⌘M"),
-        .init("rename", slash: "rename", shortcut: "⇧⌘R"), .init("newFolder", slash: "mkdir", shortcut: "⇧⌘N"),
+        .init("rename", slash: "rename", shortcut: "⇧⌘R"), .init("multiRename", slash: "multirename"), .init("sync", slash: "sync"), .init("connectServer", slash: "connect", shortcut: "⌘K"),
+        .init("volumesLeft", slash: "drivel", shortcut: "⌃⌘1"), .init("volumesRight", slash: "driver", shortcut: "⌃⌘2"), .init("newFolder", slash: "mkdir", shortcut: "⇧⌘N"),
         .init("clone", slash: "clone", shortcut: "⌘D"), .init("trash", slash: "trash", shortcut: "⌘⌫"),
         .init("refresh", slash: "refresh", shortcut: "⌘R"), .init("hidden", slash: "hidden", shortcut: "⇧⌘."),
         .init("newTab", slash: "tab", shortcut: "⌘T"), .init("reopenTab", slash: "reopen", shortcut: "⇧⌘T"), .init("closeTab", slash: "closetab", shortcut: "⌘W"),
         .init("back", slash: "back", shortcut: "⌘["), .init("forward", slash: "forward", shortcut: "⌘]"),
         .init("goTo", slash: "goto", shortcut: "⇧⌘G"), .init("search", slash: "search", shortcut: "⇧⌘F"),
         .init("undo", slash: "undo", shortcut: "⌘Z"), .init("operations", slash: "operations"),
+        .init("jobs", slash: "jobs", shortcut: "⌥⌘J"),
         .init("sizes", slash: "sizes", shortcut: "⌘L"), .init("zoomIn", slash: "zoomin", shortcut: "⌘="),
         .init("zoomOut", slash: "zoomout", shortcut: "⌘-"), .init("zoomReset", slash: "zoom0", shortcut: "⌘0"),
-        .init("toggleRail", slash: "rail", shortcut: "⌥⌘S"), .init("addPlace", slash: "place", shortcut: "^⌘T"),
+        .init("toggleRail", slash: "rail", shortcut: "⌥⌘S"), .init("addPlace", slash: "fav", shortcut: "^⌘T"),
         .init("zip", slash: "zip", shortcut: "⇧⌘A"), .init("home", slash: "home", shortcut: "⇧⌘H"),
         .init("quickLook", slash: "preview", shortcut: "⌘Y"),
         .init("togglePreview", slash: "peek", shortcut: "⌥⌘P"), .init("edit", slash: "edit", shortcut: "⌘E"),
         .init("openVSCode", slash: "code"), .init("openTerminal", slash: "terminal", shortcut: "⌥⌘T"),
         .init("openClaude", slash: "claude"), .init("openCodex", slash: "codex"), .init("usageReport", slash: "usage"),
         .init("ask", slash: "ask"), .init("aiProposal", slash: "proposal"),
+        .init("viewBrief", slash: "brief", shortcut: "⌥⌘1"), .init("viewFull", slash: "full", shortcut: "⌥⌘2"),
+        .init("viewTree", slash: "tree", shortcut: "⌥⌘3"), .init("viewThumbnails", slash: "thumbs", shortcut: "⌥⌘4"),
     ]
 
     public init() {}
 
     public static func byID(_ id: String) -> CommandSpec? { all.first { $0.id == id } }
     public static func bySlash(_ name: String) -> CommandSpec? {
-        let n = FileInfo.fold(name); return all.first { $0.slash == n }
+        let n = FileInfo.fold(name) == "place" ? "fav" : FileInfo.fold(name)   // `/place`: the pre-1.3 name
+        return all.first { $0.slash == n }
     }
 
     /// Ranks prefix > word start > substring over the localized `title` and the slash name.

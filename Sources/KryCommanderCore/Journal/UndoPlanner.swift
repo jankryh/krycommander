@@ -69,11 +69,24 @@ public struct UndoPlanner: Sendable {
             default: break
             }
         }
-        // Move-backs to an occupied origin are refused (never replace).
-        for case .moveBack(_, let to, _) in back where occupied(to) && !freed.contains(to.path) { throw .originalOccupied(to.path) }
+        // Move-backs to an occupied origin are refused (never replace). Case-folded: on APFS `A.TXT` and `a.txt` are one name.
+        let freedFolded = Set(freed.map { FileInfo.fold($0) })
+        for case .moveBack(_, let to, _) in back where occupied(to) && !freedFolded.contains(FileInfo.fold(to.path)) { throw .originalOccupied(to.path) }
+        // A name that another move-back vacates (swap, cycle, case-only rename) is reached through a temporary name.
+        let vacating = Set(back.compactMap { s -> String? in if case .moveBack(let from, _, _) = s { FileInfo.fold(from.path) } else { nil } })
+        var direct: [UndoStep] = [], tempOut: [UndoStep] = [], tempIn: [UndoStep] = []
+        let tag = UUID().uuidString
+        for (i, s) in back.reversed().enumerated() {
+            guard case .moveBack(let from, let to, let mark) = s else { continue }
+            if vacating.contains(FileInfo.fold(to.path)) {
+                let tmp = from.deletingLastPathComponent().appendingPathComponent(".krycommander-undo-\(tag)-\(i)")
+                tempOut.append(.moveBack(from: from, to: tmp, expected: mark))
+                tempIn.append(.moveBack(from: tmp, to: to, expected: mark))
+            } else { direct.append(s) }
+        }
         // Deeper paths first so children go before their folder; restores parent-first.
         let deepFirst: (UndoStep, UndoStep) -> Bool = { $0.depth > $1.depth }
-        let steps = recreate + restore + back.reversed() + trashFiles.sorted(by: deepFirst)
+        let steps = recreate + restore + direct + tempOut + tempIn + trashFiles.sorted(by: deepFirst)
             + trashFolders.sorted(by: deepFirst) + restoreReplaced
         return UndoPlan(undoOf: r.id, steps: steps)
     }

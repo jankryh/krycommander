@@ -1,0 +1,4 @@
+drwxr-xr-x  0 user   staff       0 Dec 20 10:30 recent/
+-rw-r--r--  0 user   staff     123 Dec 20 10:30 recent/file.txt
+-rw-r--r--  0 user   staff     456 Jun 15 23:59 future-looking.txt
+-rw-r--r--  0 user   staff     789 Feb 29  2024 old.txt

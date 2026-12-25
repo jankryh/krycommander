@@ -5,6 +5,11 @@ public struct ZipCommand: Sendable, Equatable {
     public let executable: String
     public let arguments: [String]
     public let cwd: URL?
+    /// Extra environment for the process (tar: `LC_ALL`, `COPYFILE_DISABLE`).
+    public let environment: [String: String]
+    public init(executable: String, arguments: [String], cwd: URL?, environment: [String: String] = [:]) {
+        self.executable = executable; self.arguments = arguments; self.cwd = cwd; self.environment = environment
+    }
     public var argv: [String] { [executable] + arguments }
 
     /// Finder-style compress: `ditto -c -k --keepParent <src…> <archive>`.
@@ -19,7 +24,7 @@ public struct ZipCommand: Sendable, Equatable {
     public static func insert(archive: URL, names: [String], cwd: URL) -> ZipCommand {
         ZipCommand(executable: "/usr/bin/zip", arguments: ["-r", "-y", "-q", archive.path, "--"] + names, cwd: cwd)
     }
-    static func escapeGlob(_ s: String) -> String {
+    public static func escapeGlob(_ s: String) -> String {
         var o = ""; for c in s { if "[]*?\\".contains(c) { o.append("\\") }; o.append(c) }; return o
     }
 }
@@ -40,17 +45,26 @@ public struct ZipPlan: Sendable {
     public let expected: [String]                // insert: every member the new central directory must list
     public let additions: [String: URL]          // insert: archive name → source on disk
     public let archiveMark: FileMark             // extract/insert: re-checked right before running
+    public let format: ArchiveFormat             // create: format to write; extract: format of `archive`
 }
 
 public struct ZipPlanner: Sendable {
     public init() {}
 
-    /// Create plan: unique archive name `<first source or "Archive">.zip` in `folder`.
-    public func create(_ sources: [URL], in folder: URL, name: String? = nil) throws(CoreError) -> ZipPlan {
+    /// Create plan: unique archive name `<first source or "Archive">.<ext>` in `folder` (`Archive 2.tar.xz`, not `Archive.tar 2.xz`).
+    /// Non-ZIP formats run `tar` inside the sources' common parent, so every source must live in one folder.
+    public func create(_ sources: [URL], in folder: URL, name: String? = nil, format: ArchiveFormat = .zip) throws(CoreError) -> ZipPlan {
         guard !sources.isEmpty else { throw .noOp }
-        let existing = Set((try? FileManager().contentsOfDirectory(atPath: folder.path)) ?? [])
+        guard format.canCreate else { throw .unsupportedArchive(format.fileExtension) }
+        let parent = sources[0].deletingLastPathComponent()
+        if format != .zip, sources.contains(where: { $0.deletingLastPathComponent().path != parent.path }) {
+            throw .unsupported("sources in different folders")
+        }
+        let taken = Naming.foldedSet(Set((try? FileManager().contentsOfDirectory(atPath: folder.path)) ?? []))
         let base = name ?? (sources.count == 1 ? sources[0].lastPathComponent : "Archive")
-        let archive = folder.appendingPathComponent(Naming.uniqueName(base + ".zip", existing: existing))
+        var file = "\(base).\(format.fileExtension)", n = 2
+        while taken.contains(FileInfo.fold(file)) { file = "\(base) \(n).\(format.fileExtension)"; n += 1 }
+        let archive = folder.appendingPathComponent(file)
         var nodes: [PlannedNode] = []
         for (g, s) in sources.enumerated() {
             let info = try FileInfo.read(s)
@@ -60,13 +74,21 @@ public struct ZipPlanner: Sendable {
         let op = OperationPlan(kind: .zipCreate, policy: .stopOnConflict, destinationFolder: folder, topLevel: nodes,
                                nodes: nodes, strategy: nil)
         return ZipPlan(kind: .create, operation: op, archive: archive, destination: folder,
-                       command: .create(sources: sources, archive: archive), members: [], outputs: [archive.lastPathComponent],
-                       skipped: [], expected: [], additions: [:], archiveMark: .none)
+                       command: format == .zip ? .create(sources: sources, archive: archive) : nil, members: [],
+                       outputs: [archive.lastPathComponent],
+                       skipped: [], expected: [], additions: [:], archiveMark: .none, format: format)
     }
 
     /// Extract plan: `members` nil = whole archive. Existing top-level outputs are refused (no overwrite/merge).
     public func extract(_ archive: URL, members: [String]? = nil, into folder: URL) throws(CoreError) -> ZipPlan {
-        let entries = try ZipReader.entries(of: archive)
+        try extract(entries: try ZipReader.entries(of: archive), format: .zip, archive: archive, members: members, into: folder)
+    }
+
+    /// Same for any format: `entries` come from `ZipReader` (ZIP) or `TarListing` (everything else, listed by the app's runner).
+    public func extract(entries: [ZipEntry], format: ArchiveFormat, archive: URL, members: [String]? = nil,
+                        into folder: URL) throws(CoreError) -> ZipPlan {
+
+
         let chosen = members.map { m in entries.filter { e in m.contains { e.name == $0 || e.name.hasPrefix($0.hasSuffix("/") ? $0 : $0 + "/") } } } ?? entries
         var skipped: [ZipSkipped] = [], ok: [ZipEntry] = []
         for e in chosen {
@@ -90,11 +112,12 @@ public struct ZipPlanner: Sendable {
         let op = OperationPlan(kind: .zipExtract, policy: .stopOnConflict, destinationFolder: folder, topLevel: nodes,
                                nodes: nodes, strategy: nil)
         return ZipPlan(kind: .extract, operation: op, archive: archive, destination: folder, command: nil,
-                       members: ok.map(\.name), outputs: tops, skipped: skipped, expected: [], additions: [:], archiveMark: mark)
+                       members: ok.map(\.archiveName), outputs: tops, skipped: skipped, expected: [], additions: [:], archiveMark: mark, format: format)
     }
 
     /// Insert plan: the new archive is built in a temp folder; clashes follow `policy` (skip / replaceAll / keepBoth).
     public func insert(_ files: [URL], into archive: URL, policy: ConflictPolicy) throws(CoreError) -> ZipPlan {
+        if let f = ArchiveFormat.detect(archive), f.isReadOnly { throw .unsupportedArchive(archive.path) }   // non-ZIP archives are read-only (ADR 0008)
         guard !files.isEmpty else { throw .noOp }
         guard [.skip, .replaceAll, .keepBoth].contains(policy) else { throw .unsupported(policy.rawValue) }
         let entries = try ZipReader.entries(of: archive)          // ZIP64 / corrupt throw here
@@ -134,7 +157,7 @@ public struct ZipPlanner: Sendable {
         let op = OperationPlan(kind: .zipInsert, policy: policy, destinationFolder: archive, topLevel: nodes, nodes: nodes, strategy: nil)
         return ZipPlan(kind: .insert, operation: op, archive: archive, destination: archive.deletingLastPathComponent(),
                        command: nil, members: order, outputs: [], skipped: skipped, expected: expected, additions: additions,
-                       archiveMark: try FileMark.of(archive))
+                       archiveMark: try FileMark.of(archive), format: .zip)
     }
 }
 

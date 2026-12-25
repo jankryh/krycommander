@@ -34,8 +34,12 @@ public struct ZipExecutor: Sendable {
     private func create(_ p: ZipPlan) async throws -> Outcome {
         let fm = FileManager()
         for n in p.operation.topLevel { guard (try? FileMark.of(n.source)) == n.sourceMark else { throw CoreError.changedSinceReview(n.source.path) } }
-        let staging = fm.temporaryDirectory.appendingPathComponent("krycommander-\(UUID().uuidString).zip")   // shortcut: staging lives in the OS temp folder (Core never deletes, M1-AC-19); the OS prunes leftovers
-        try await run(.create(sources: p.operation.topLevel.map(\.source), archive: staging))
+        let staging = fm.temporaryDirectory.appendingPathComponent("krycommander-\(UUID().uuidString).\(p.format.fileExtension)")   // shortcut: staging lives in the OS temp folder (Core never deletes, M1-AC-19); the OS prunes leftovers
+        if p.format == .zip { try await run(.create(sources: p.operation.topLevel.map(\.source), archive: staging)) }
+        else {
+            let parent = p.operation.topLevel[0].source.deletingLastPathComponent()
+            try await run(ArchiveCommand.create(format: p.format, parent: parent, names: p.operation.topLevel.map { $0.source.lastPathComponent }, archive: staging))
+        }
         guard fm.fileExists(atPath: staging.path) else { throw CoreError.verifyFailed(staging.path) }
         try fs(p.archive.path) { try fm.moveItem(at: staging, to: p.archive) }      // fails if the name appeared meanwhile: no overwrite
         await journal?.record(p.operation.id, .created(p.archive, try FileMark.of(p.archive)))
@@ -49,7 +53,10 @@ public struct ZipExecutor: Sendable {
         try fs(staging.path) { try fm.createDirectory(at: staging, withIntermediateDirectories: false) }
         var created: [URL] = []
         do {
-            try await run(.extract(archive: p.archive, members: p.members, into: staging))
+            if p.format == .zip { try await run(.extract(archive: p.archive, members: p.members, into: staging)) }
+            else { try await run(ArchiveCommand.extract(archive: p.archive, members: p.members, into: staging)) }
+            // Nothing is published before the staging folder passes the lstat walk (symlinks, hard links, FIFOs, escapes).
+            try SafeExtract.validate(staging: staging, outputs: p.outputs)
             for t in p.outputs {
                 let dest = p.destination.appendingPathComponent(t)
                 try fs(dest.path) { try fm.moveItem(at: staging.appendingPathComponent(t), to: dest) }   // no overwrite / merge

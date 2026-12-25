@@ -21,7 +21,8 @@ extension PaneViewController {
     func contextMenu(forRow row: Int) -> NSMenu? {
         guard zip == nil, let host else { return nil }
         setActive(true)
-        let targets = state.contextTargets(row: row)
+        let targets = isTree ? (tree?.contextTargets(row: row) ?? []) : state.contextTargets(row: row)
+        if isTree, row >= 0 { renderMode() }
         guard !targets.isEmpty else { return backgroundMenu() }       // `..` or below the rows: the empty-space menu
         refreshView()
         let urls = targets.map(\.url), single = targets.count == 1
@@ -32,6 +33,7 @@ extension PaneViewController {
         m.addItem(ow)
         m.addItem(item("menu.quickLook") { [weak host] in host?.quickLook() })
         m.addItem(item("ctx.showInFinder") { NSWorkspace.shared.activateFileViewerSelecting(urls) })
+        if single { m.addItem(item("ctx.addFavorite") { [weak host] in host?.addFavorite(urls[0]) }) }   // a file adds its parent
         m.addItem(.separator())
         m.addItem(item("menu.copy") { [weak host] in host?.transfer(.copy, urls) })
         m.addItem(item("menu.move") { [weak host] in host?.transfer(.move, urls) })

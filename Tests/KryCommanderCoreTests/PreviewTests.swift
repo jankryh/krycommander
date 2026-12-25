@@ -124,7 +124,7 @@ import Foundation
     func speed() {
         let line = "let value = 12345 // comment \"str\" func if else\n"
         let s = String(repeating: line, count: (1 << 20) / line.utf8.count)
-        let t0 = Date()
+        let t0 = Date()   // the 10 s bound only catches a hang; it makes no speed claim (a busy machine must not fail it)
         let n = SyntaxTokenizer.tokenize(s, language: "swift").count
         #expect(n > 1000 && Date().timeIntervalSince(t0) < 10)
     }

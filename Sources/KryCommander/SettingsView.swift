@@ -46,6 +46,7 @@ struct SettingsView: View {
             }
             Toggle(L("settings.renameInline"), isOn: Binding(get: { s.renameInline }, set: { s.renameInline = $0; change(s) }))
             Toggle(L("settings.updates.auto"), isOn: Binding(get: { s.updates.autoCheck }, set: { s.updates.autoCheck = $0; change(s) }))
+            Toggle(L("settings.discovery"), isOn: Binding(get: { s.network.discovery }, set: { s.network.discovery = $0; change(s) }))
             Picker(L("settings.language"), selection: Binding(get: { language }, set: { language = $0; AppLanguage.set($0) })) {
                 Text(L("settings.language.system")).tag("")
                 Text("English").tag("en")

@@ -19,6 +19,16 @@ import AppKit
     @objc func checkForUpdates() { Task { await updater?.check(manual: true) } }
     func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
 
+    /// Quit with running or queued jobs: ask, cancel on confirm and wait up to 5 s for the journal end lines (ADR 0007).
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard wc.ops.isRunning else { return .terminateNow }
+        let a = NSAlert(); a.messageText = L("jobs.quit.title"); a.informativeText = L("jobs.quit.text")
+        a.addButton(withTitle: L("jobs.quit.confirm")); a.addButton(withTitle: L("review.cancel"))
+        guard a.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
+        Task { @MainActor in await wc.ops.cancelAllAndWait(); NSApp.reply(toApplicationShouldTerminate: true) }
+        return .terminateLater
+    }
+
     private func item(_ title: String, _ sel: Selector, _ key: String = "", _ mods: NSEvent.ModifierFlags = [.command]) -> NSMenuItem {
         let i = NSMenuItem(title: L(title), action: sel, keyEquivalent: key)
         i.keyEquivalentModifierMask = key.isEmpty ? [] : mods
@@ -48,6 +58,7 @@ import AppKit
             item("menu.copy", #selector(MainWindowController.copyToOther), "C", [.command, .shift]),
             item("menu.move", #selector(MainWindowController.moveToOther), "M", [.command, .shift]),
             item("menu.rename", #selector(MainWindowController.rename), "R", [.command, .shift]),
+            item("menu.multiRename", #selector(MainWindowController.multiRename)),
             item("menu.newFolder", #selector(MainWindowController.newFolder), "N", [.command, .shift]),
             item("menu.clone", #selector(MainWindowController.clone), "d"),
             item("menu.trash", #selector(MainWindowController.trashTargets), back, [.command]),
@@ -72,6 +83,11 @@ import AppKit
             item("menu.deselectAll", #selector(MainWindowController.deselectAll), "a", [.command, .option]),
             item("menu.filter", #selector(MainWindowController.focusFilter), "f")])
         add("menu.view", [
+            item("menu.viewBrief", #selector(MainWindowController.viewBrief), "1", [.command, .option]),
+            item("menu.viewFull", #selector(MainWindowController.viewFull), "2", [.command, .option]),
+            item("menu.viewTree", #selector(MainWindowController.viewTree), "3", [.command, .option]),
+            item("menu.viewThumbnails", #selector(MainWindowController.viewThumbnails), "4", [.command, .option]),
+            .separator(),
             item("menu.sortName", #selector(MainWindowController.sortName), "1"),
             item("menu.sortDate", #selector(MainWindowController.sortDate), "2"),
             item("menu.sortSize", #selector(MainWindowController.sortSize), "3"),
@@ -88,6 +104,12 @@ import AppKit
             item("menu.back", #selector(MainWindowController.goBack), "[", [.command]),
             item("menu.forward", #selector(MainWindowController.goForward), "]", [.command]),
             item("menu.goTo", #selector(MainWindowController.goToFolder), "G", [.command, .shift]),
+            item("menu.volumesLeft", #selector(MainWindowController.volumesLeft), "1", [.command, .control]),
+            item("menu.volumesRight", #selector(MainWindowController.volumesRight), "2", [.command, .control]),
+            .separator(),
+        ] + (1...9).map { n in   // Ctrl+1...9: favorite n in the active pane (Ctrl+Cmd+1/2 are the volume popups)
+            let i = item("menu.favorite", #selector(MainWindowController.jumpFavorite(_:)), String(n), [.control]); i.title = L("menu.favorite", n); i.tag = n; return i
+        } + [
             .separator(),
             item("menu.parent", #selector(MainWindowController.parent), up),
             item("menu.home", #selector(MainWindowController.goHome), "H", [.command, .shift]),
@@ -103,7 +125,10 @@ import AppKit
             item("menu.prevTab", #selector(MainWindowController.prevTab), "[", [.command, .shift]),
             .separator(),
             item("menu.operations", #selector(MainWindowController.showOperations)),
+            item("menu.jobs", #selector(MainWindowController.showJobs), "j", [.command, .option]),
             item("menu.zip", #selector(MainWindowController.zipAction), "A", [.command, .shift]),
+            item("menu.sync", #selector(MainWindowController.compareFolders)),
+            item("menu.connect", #selector(MainWindowController.connectToServer), "k"),
             item("menu.search", #selector(MainWindowController.search), "F", [.command, .shift]),
             item("menu.rail", #selector(MainWindowController.toggleRail), "s", [.command, .option]),
             item("menu.addPlace", #selector(MainWindowController.addPlace), "t", [.command, .control]),

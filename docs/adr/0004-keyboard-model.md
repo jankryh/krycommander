@@ -12,3 +12,6 @@ Status: accepted
 
 ## Rejected
 Windows-style Ctrl+Shift chords; F5/F6/F8; Ctrl+Space for Ask (macOS input source switch).
+
+## Addendum (1.3): view modes
+The arrow keys depend on the tab's view mode. Full: unchanged. Brief: ← / → move by one column. Thumbnails: ← / → move by one cell, ↑ / ↓ by one row. Tree: → expands (or goes to the first child), ← collapses (or goes to the parent), Return enters the folder. ⌥⌘1…4 switch the mode; ⌘1…3 keep sorting.
