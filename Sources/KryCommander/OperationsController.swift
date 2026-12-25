@@ -104,7 +104,7 @@ import KryCommanderCore
     }
 }
 
-private extension JobQueue {
+extension JobQueue {
     /// The queue is an actor; the adapter enqueues from the main actor without awaiting.
     nonisolated func enqueueLater(_ job: Job) { Task { await self.enqueue(job) } }
 }
