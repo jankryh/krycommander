@@ -196,6 +196,8 @@ public enum ChecksumVerify {
                            progress: (Int64, Int64) -> Void = { _, _ in }) throws -> VerifyReport {
         let info = try FileInfo.read(sums)
         guard info.kind == .file, info.mark.size <= maxSumsFileSize else { throw CoreError.unsupported(sums.lastPathComponent) }
+        // An iCloud placeholder sums file is never read: reading it would download it (ADR 0013).
+        guard !isPlaceholder(sums) else { throw CoreError.unsupported(sums.lastPathComponent) }
         let data = try fs(sums.path) { try Data(contentsOf: sums) }
         let parsed = ChecksumFile.parse(String(decoding: data, as: UTF8.self), fileName: sums.lastPathComponent)
         let folder = sums.deletingLastPathComponent().resolvingSymlinksInPath()

@@ -35,7 +35,13 @@ The app is signed with a Developer ID and notarized by Apple, so it opens withou
 - **Tabs, history and favorites.** Tabs in each pane (close with ×, middle-click or the tab menu; Shift+Cmd+T reopens one), back and forward history, a resizable side rail with favorites you manage yourself (drag a folder in, reorder, Ctrl+1…9 to jump) and recent folders.
 - **Mouse and patterns.** Total Commander style marking (Cmd+click, Shift+click), select or deselect by pattern such as `*.jpg;*.png`, right-click menus for items and empty space, Finder tag dots and a Tags menu. Sizes and dates follow the UI language.
 - **Command palette.** Shift+Cmd+P runs any command by name or with a `/slash` command (`/zip`, `/sizes`, `/terminal`, …).
-- **Search.** Recursive filename search (Shift+Cmd+F) and folder sizes (Cmd+L).
+- **Search.** Recursive filename search (Shift+Cmd+F), find in files by text or regular expression (Option+Cmd+F) and folder sizes (Cmd+L).
+- **Compare files.** A built-in side-by-side diff (`/diff`) with inline changes.
+- **Branch view.** Cmd+B lists every file of a folder and its subfolders in one flat list you can copy, move or rename from.
+- **Hex viewer and checksums.** A Text / Hex switch in the preview pane for files of any size; SHA-256, SHA-1 and MD5 checksums, saved as a sums file and verified later (`/checksum`, `/verify`).
+- **Your shortcuts and commands.** Rebind any shortcut in Settings → Shortcuts; add your own shell commands in Settings → Commands and run them from the palette. F3 views, F4 edits.
+- **Columns.** Right-click the table header for extension, kind, permissions, owner and created date.
+- **APFS and iCloud.** Copies on the same APFS volume are instant clones. iCloud files show whether they are downloaded, with Download Now and Remove Download; nothing downloads an evicted file behind your back.
 - **Background operations.** Copy, move, Trash, archive and sync run in a queue while you keep working. The Operations popover (Option+Cmd+J, or the status bar) shows progress, speed and time left, with pause, resume and cancel.
 - **Archives.** Browse ZIP, 7z, RAR, ISO, tar, tar.gz, tar.bz2, tar.xz, cpio and xar like folders and extract by copying to the other pane. Create ZIP, tar.gz, tar.xz or 7z. Uses the tools built into macOS, no extra downloads.
 - **Multi-Rename Tool.** Mark two or more items and press Shift+Cmd+R: name and extension masks (`[N]`, `[E]`, `[C]` counter, `[P]` parent folder, date parts), search and replace with regular expressions, case conversion, a live before/after list. Undoable.
@@ -78,6 +84,9 @@ Every command is in the menu bar with its shortcut, and **Help → Keyboard Shor
 | Preview pane / edit file | Option+Cmd+P / Cmd+E |
 | Command palette | Shift+Cmd+P |
 | Search file names | Shift+Cmd+F |
+| Find in files | Option+Cmd+F |
+| Branch view (flat list of a subtree) | Cmd+B |
+| View / edit file (Total Commander keys) | F3 / F4 |
 | Folder sizes | Cmd+L |
 | Create or extract an archive | Shift+Cmd+A |
 | Multi-Rename (2+ marked items) | Shift+Cmd+R |

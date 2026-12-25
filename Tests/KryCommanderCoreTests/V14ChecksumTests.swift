@@ -148,6 +148,12 @@ func sha256(_ data: Data, chunks: [Int]? = nil) -> String {
         #expect(cs.first == "checksum.sum.pass.few")
         try "\(abc)  ok.txt\n".write(to: t.path("d/ok.sha256"), atomically: true, encoding: .utf8)
         #expect(try ChecksumVerify.run(t.path("d/ok.sha256")).allPassed)
+        // a placeholder sums file is refused before it is read (reading would download it)
+        let c2 = Counter()
+        #expect(throws: CoreError.unsupported("ok.sha256")) {
+            try ChecksumVerify.run(t.path("d/ok.sha256"), reader: CountingReader(c: c2), isPlaceholder: { $0.lastPathComponent == "ok.sha256" })
+        }
+        #expect(c2.opened.isEmpty)
         try "".write(to: t.path("d/empty.sha256"), atomically: true, encoding: .utf8)
         #expect(try !ChecksumVerify.run(t.path("d/empty.sha256")).allPassed)
         #expect(throws: CoreError.self) { try ChecksumVerify.run(t.path("d/nope.sha256")) }
