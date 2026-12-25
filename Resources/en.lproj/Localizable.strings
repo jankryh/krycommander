@@ -667,6 +667,7 @@
 "cmd.branchView" = "Branch view";
 "cmd.checksum" = "Calculate checksum";
 "cmd.verifyChecksum" = "Verify checksum file";
+"cmd.sftpDisconnect" = "Disconnect from SFTP server";
 "cmd.cloudDownload" = "Download now (iCloud)";
 "cmd.cloudEvict" = "Remove download (iCloud)";
 "menu.cloudDownload" = "Download Now";

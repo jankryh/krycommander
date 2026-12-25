@@ -667,6 +667,7 @@
 "cmd.branchView" = "Větvený pohled";
 "cmd.checksum" = "Spočítat kontrolní součet";
 "cmd.verifyChecksum" = "Ověřit soubor s kontrolními součty";
+"cmd.sftpDisconnect" = "Odpojit od SFTP serveru";
 "cmd.cloudDownload" = "Stáhnout teď (iCloud)";
 "cmd.cloudEvict" = "Odebrat stažení (iCloud)";
 "menu.cloudDownload" = "Stáhnout teď";
