@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.4.0 (2026-12-25)
+
+Compare and find.
+
+- **Find in files** (Option+Cmd+F, `/grep`). Search file contents by text or regular expression, whole word and case options, a name filter and subfolders. Results stream in with the line and a highlighted snippet; Return shows the file in the pane, Cmd+E or F4 opens it in the editor. UTF-8, UTF-16 and Czech legacy encodings are found; binary, very large and not-downloaded iCloud files are skipped and listed.
+- **Compare files** (`/diff`, context menu). A built-in side-by-side diff with line numbers, inline changes, next and previous change and an ignore-whitespace option; binary files report the first differing byte.
+- **Custom shortcuts** in Settings → Shortcuts: record a new chord for any command, with conflict warnings; system shortcuts are protected. F3 views and F4 edits, like Total Commander.
+- **User commands** in Settings → Commands: your own shell commands with `%s` (marked files), `%d` (folder) and other placeholders, safely quoted, run from the palette with their output in a sheet or in Terminal.
+- **Extra columns**: extension, kind, permissions, owner and created date, chosen per pane by right-clicking the table header, sortable.
+- **Branch view** (Cmd+B, `/branch`): all files of a folder and its subfolders in one flat list with a Path column; copy, move, rename and delete work on it and keep the folder structure.
+- **Hex viewer**: a Text / Hex switch in the preview pane, opens files of any size instantly, Go to offset.
+- **Checksums** (`/checksum`, `/verify`): SHA-256, SHA-1 or MD5 for marked files in the background, copy or save as a sums file next to them; verify a `.sha256` / `.sha1` / `.md5` file (GNU and BSD formats) with a pass, fail and missing summary. Paths outside the sums file's folder are never read.
+- **APFS clones**: copying within the same APFS volume clones files, so a copy is instant and takes no extra space until changed.
+- **iCloud state**: badges for files that are not downloaded, downloading or uploading, in every view mode and in the status bar; Download Now and Remove Download in the context menu (`/download`, `/evict`). Previews, search, compare, checksums and Quick Look never download an evicted file by accident.
+- The side rail reacts to a click anywhere on a row, and its selection, the view-mode switch and the other controls use the app accent.
+
 ## 1.3.1 (2026-12-25)
 
 - The view-mode switch in each pane header, the preview mode switch and the controls in sheets and popovers use the app accent (orange by default) instead of the system blue.

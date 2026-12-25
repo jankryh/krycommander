@@ -22,7 +22,8 @@ import Foundation
             .invalidName("x"), .verifyFailed("x"), .unsupported("x"), .io(path: "x", message: "y"),
             .changedSince("x"), .originalOccupied("x"), .missingInTrash("x"), .alreadyUndone("x"), .notUndoable("x"),
             .unsupportedArchive("x"), .corruptArchive("x"), .encryptedArchive("x"), .unsafeArchive("x"), .invalidMask("x"), .invalidServer("x"),
-            .notEditable("x"), .changedOnDisk("x"), .invalidContent("x"), .selfTarget("x")]
+            .notEditable("x"), .changedOnDisk("x"), .invalidContent("x"), .selfTarget("x"),
+            .invalidPattern("x"), .compareTargets("x"), .noTarget("x"), .invalidPlaceholder("x")]
         #expect(Set(errors.map(\.localizationKey)) == Set(CoreError.allLocalizationKeys))
         for k in CoreError.allLocalizationKeys { #expect(en.contains(k) && cs.contains(k), "missing \(k)") }
     }

@@ -22,7 +22,7 @@ import Foundation
                                   "root/inbox/x": .file("x"), "root/Photo.JPG": .file("p"), "root/sub/deep.txt": .file("d"),
                                   "outside/o.txt": .file("o")])
         let root = t.path("root").resolvingSymlinksInPath()
-        return W(t: t, root: root, tb: AIToolbox(roots: [root]))
+        return W(t: t, root: root, tb: AIToolbox(isPlaceholder: { _ in false }, roots: [root]))
     }
 
     @Test("M4-AC-06 a valid proposal of all four ops passes and keeps order; refs resolve")
@@ -49,7 +49,7 @@ import Foundation
     @Test("M4-AC-06 sources must be run-scoped ids: unknown, foreign-run, raw paths and changed files are rejected")
     func ids() throws {
         let w = try Self.world()
-        let other = AIToolbox(roots: [w.root])
+        let other = AIToolbox(isPlaceholder: { _ in false }, roots: [w.root])
         let foreign = other.files.register(w.root.appendingPathComponent("docs/a.txt"), mark: try FileMark.of(w.root.appendingPathComponent("docs/a.txt")), isDirectory: false)
         #expect(w.problems([["op": "trash", "source": "zzzz-9"]]) == [.unknownID])
         #expect(w.problems([["op": "trash", "source": foreign]]) == [.unknownID])

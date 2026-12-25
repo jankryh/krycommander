@@ -155,12 +155,20 @@ private struct Run {
     /// Returns false when cancelled before finishing the group.
     mutating func transfer(group g: Int) async throws -> Bool {
         let top = plan.topLevel[g]
-        let nodes = plan.nodes.filter { $0.group == g }
+        let all = plan.nodes.filter { $0.group == g }
+        // Branch view: target subfolders this item needs (no source of their own, `.none` mark) are created first.
+        let prefix = all.filter { $0.kind == .directory && $0.sourceMark == .none }
+        let nodes = all.filter { !($0.kind == .directory && $0.sourceMark == .none) }
         for n in nodes {
             try recheck(n.source, n.sourceMark)
             if case .replace(let m) = n.resolution { try recheck(n.destination, m) }
         }
         if top.resolution == .skip { skipped.append(top.destination); return true }
+        for p in prefix where p.resolution != .merge && !FileManager().fileExists(atPath: p.destination.path) {
+            try fs(p.destination.path) { try FileManager().createDirectory(at: p.destination, withIntermediateDirectories: false) }
+            created.append(p.destination)
+            await journal?.record(plan.id, .createdFolder(p.destination))
+        }
         let isMove = plan.kind == .move
         let sameVolume = plan.strategy == .rename
         let fm = FileManager()
@@ -269,7 +277,7 @@ private struct Run {
             return true
         }
         let base = prog, gate = gate, progress = progress
-        let finished = try copier.copy(n.source, to: n.destination) { bytes in
+        let finished = try copier.copy(n.source, to: n.destination, clone: plan.cloneCopy) { bytes in
             gate?.waitIfPaused()
             if Task.isCancelled { return false }
             var p = base; p.doneBytes += bytes; p.paused = gate?.pausedTotal ?? 0; progress(p)

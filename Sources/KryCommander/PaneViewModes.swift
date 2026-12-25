@@ -57,7 +57,7 @@ extension PaneViewController {
             c.cursor = t.cursor
         default:
             c.items = state.visible.map { e in
-                CanvasItem(name: e.name, url: e.url, isFolder: e.kind == .directory, isPackage: e.isPackage, marked: state.selection.contains(e.name))
+                CanvasItem(name: e.name, url: e.url, isFolder: e.kind == .directory, isPackage: e.isPackage, marked: state.selection.contains(e.id), badge: cloudBadge(e))
             }
             c.cursor = state.cursor
         }
@@ -164,7 +164,7 @@ extension PaneViewController {
             return t.marks.contains(t.rows[index].url.path) ? t.targets : [t.rows[index].url]
         }
         guard state.visible.indices.contains(index), state.visible[index].name != PaneState.parentRowName else { return [] }
-        return state.selection.contains(state.visible[index].name) ? state.targets.map(\.url) : [state.visible[index].url]
+        return state.selection.contains(state.visible[index].id) ? state.targets.map(\.url) : [state.visible[index].url]
     }
 
     func performDrop(_ info: any NSDraggingInfo) -> Bool {

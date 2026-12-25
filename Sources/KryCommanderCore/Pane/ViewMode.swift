@@ -66,22 +66,17 @@ public struct GridLayout: Sendable, Equatable {
 
 /// What the thumbnail policy needs to know about one item (the app fills it from resource values).
 public struct ThumbnailCandidate: Sendable, Equatable {
-    public var isFolder: Bool, isPackage: Bool
-    public var isUbiquitous: Bool, isDownloaded: Bool, onNetworkVolume: Bool, cached: Bool
-    public init(isFolder: Bool = false, isPackage: Bool = false, isUbiquitous: Bool = false, isDownloaded: Bool = true,
-                onNetworkVolume: Bool = false, cached: Bool = false) {
-        self.isFolder = isFolder; self.isPackage = isPackage; self.isUbiquitous = isUbiquitous
-        self.isDownloaded = isDownloaded; self.onNetworkVolume = onNetworkVolume; self.cached = cached
+    public var isFolder: Bool, isPackage: Bool, cloud: CloudState, onNetworkVolume: Bool
+    public init(isFolder: Bool = false, isPackage: Bool = false, cloud: CloudState = .local, onNetworkVolume: Bool = false) {
+        self.isFolder = isFolder; self.isPackage = isPackage; self.cloud = cloud; self.onNetworkVolume = onNetworkVolume
     }
 }
 
 public enum ThumbnailPolicy {
-    /// Folders and packages get their icon; an evicted iCloud file must not be downloaded for a thumbnail;
-    /// a network volume is only asked when the system already has the thumbnail cached.
+    /// Folders and packages get their icon; an iCloud file that may not be read is never downloaded for a thumbnail;
+    /// network volumes are not asked (there is no public API to ask the system's thumbnail cache first).
     public static func shouldRequest(_ c: ThumbnailCandidate) -> Bool {
-        if c.isFolder || c.isPackage { return false }
-        if c.cached { return true }
-        if c.isUbiquitous && !c.isDownloaded { return false }
+        if c.isFolder || c.isPackage || !c.cloud.mayRead { return false }
         return !c.onNetworkVolume
     }
 }

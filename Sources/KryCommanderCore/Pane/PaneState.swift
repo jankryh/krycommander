@@ -10,6 +10,8 @@ public struct PaneState: Sendable {
     public var sort: SortSpec { didSet { refilter() } }
     /// Computed folder sizes by name (M2-AC-23); used by size sorting only.
     public var folderSizes: [String: Int64] = [:] { didSet { refilter() } }
+    /// Finder kind text of an entry, injected by the app; read only when sorting by Kind (1.4).
+    public var kindName: @Sendable (Entry) -> String = { _ in "" } { didSet { if sort.key == .kind { refilter() } } }
     public private(set) var selection: Set<String> = []     // names
     private var all: [Entry] = []
     private var cursorName: String?
@@ -19,7 +21,7 @@ public struct PaneState: Sendable {
         self.folder = folder; self.sort = sort
     }
 
-    public var cursor: Int? { cursorName.flatMap { n in visible.firstIndex { $0.name == n } } }
+    public var cursor: Int? { cursorName.flatMap { n in visible.firstIndex { $0.id == n } } }
 
     /// Name of the synthetic first row that goes one level up (Total Commander style).
     public static let parentRowName = ".."
@@ -30,28 +32,28 @@ public struct PaneState: Sendable {
 
     /// Selected entries if any, otherwise the cursor entry.
     public var targets: [Entry] {
-        let marked = all.filter { selection.contains($0.name) }
+        let marked = all.filter { selection.contains($0.id) }
         if !marked.isEmpty { return sorted(marked, by: sort) }
         return cursorEntry.map { [$0] } ?? []
     }
 
     public mutating func load(_ entries: [Entry]) {
         all = entries
-        selection.formIntersection(Set(entries.map(\.name)))
+        selection.formIntersection(Set(entries.map(\.id)))
         refilter()
     }
 
     private mutating func refilter() {
         let q = FilterQuery(filter)
-        visible = sorted(all.filter { q.matches($0.name) }, by: sort, folderSizes: folderSizes)
+        visible = sorted(all.filter { q.matches($0.name) }, by: sort, folderSizes: folderSizes, kind: kindName)
         // `..` is always first, but hidden while filtering so the list shows only matches.
         if filter.isEmpty, let up = parent() {
             visible.insert(Entry(url: up.folder, name: Self.parentRowName, kind: .directory, size: nil,
                                  modified: Date(timeIntervalSince1970: 0), isHidden: false, isPackage: false,
                                  mark: .none), at: 0)
         }
-        if cursor == nil { cursorName = visible.first?.name }
-        if let a = anchor, !visible.contains(where: { $0.name == a }) { anchor = nil }
+        if cursor == nil { cursorName = visible.first?.id }
+        if let a = anchor, !visible.contains(where: { $0.id == a }) { anchor = nil }
     }
 
     public mutating func move(_ m: CursorMove) {
@@ -66,13 +68,13 @@ public struct PaneState: Sendable {
         case .home: i = 0
         case .end: i = last
         }
-        cursorName = visible[min(max(i, 0), last)].name
+        cursorName = visible[min(max(i, 0), last)].id
     }
 
     /// Space: toggle the mark on the cursor item, optionally moving down.
     public mutating func toggleMark(advance: Bool) {
         guard let c = cursor else { return }
-        let n = visible[c].name
+        let n = visible[c].id
         if n != Self.parentRowName {
             if selection.remove(n) == nil { selection.insert(n) }
             anchor = n
@@ -83,15 +85,15 @@ public struct PaneState: Sendable {
     /// Shift+move: marks the range anchor → new cursor.
     public mutating func extend(_ m: CursorMove) {
         guard let c = cursor else { return }
-        if anchor == nil, visible[c].name != Self.parentRowName { anchor = visible[c].name }
+        if anchor == nil, visible[c].id != Self.parentRowName { anchor = visible[c].id }
         move(m)
-        guard let a = visible.firstIndex(where: { $0.name == anchor }), let n = cursor else { return }
-        for e in visible[min(a, n)...max(a, n)] where e.name != Self.parentRowName { selection.insert(e.name) }
+        guard let a = visible.firstIndex(where: { $0.id == anchor }), let n = cursor else { return }
+        for e in visible[min(a, n)...max(a, n)] where e.id != Self.parentRowName { selection.insert(e.id) }
     }
 
     // MARK: mouse (Total Commander rules) — rows are indices into `visible`
 
-    private func name(atRow r: Int) -> String? { visible.indices.contains(r) ? visible[r].name : nil }
+    private func name(atRow r: Int) -> String? { visible.indices.contains(r) ? visible[r].id : nil }
 
     /// Plain click: cursor only, marks untouched; the clicked row becomes the range anchor.
     public mutating func click(row: Int) {
@@ -112,8 +114,8 @@ public struct PaneState: Sendable {
     /// Shift+click: marks anchor…row (the cursor when there is no anchor); the anchor stays as the pivot.
     public mutating func markRange(toRow row: Int) {
         guard let n = name(atRow: row) else { return }
-        let from = anchor.flatMap { a in visible.firstIndex { $0.name == a } } ?? cursor ?? row
-        for e in visible[min(from, row)...max(from, row)] where e.name != Self.parentRowName { selection.insert(e.name) }
+        let from = anchor.flatMap { a in visible.firstIndex { $0.id == a } } ?? cursor ?? row
+        for e in visible[min(from, row)...max(from, row)] where e.id != Self.parentRowName { selection.insert(e.id) }
         cursorName = n
     }
 
@@ -128,21 +130,21 @@ public struct PaneState: Sendable {
     // MARK: select by pattern (+ − *)
 
     private func isFile(_ e: Entry) -> Bool {
-        e.name != Self.parentRowName && (e.kind == .file || (e.kind == .symlink && DirectoryLister.folderTarget(of: e) == nil))
+        e.id != Self.parentRowName && (e.kind == .file || (e.kind == .symlink && DirectoryLister.folderTarget(of: e) == nil))
     }
 
     /// Select marks matching files only; deselect unmarks matching files and folders. Visible rows only.
     /// An empty or invalid pattern changes nothing.
     public mutating func markMatching(_ pattern: String, select: Bool) {
         guard let m = Glob.anyOf(pattern) else { return }
-        for e in visible where e.name != Self.parentRowName && m(e.name) {
-            if select { if isFile(e) { selection.insert(e.name) } } else { selection.remove(e.name) }
+        for e in visible where e.id != Self.parentRowName && m(e.name) {
+            if select { if isFile(e) { selection.insert(e.id) } } else { selection.remove(e.id) }
         }
     }
 
     /// Inverts the marks of the visible files; folders and `..` are untouched.
     public mutating func invertMarks() {
-        for e in visible where isFile(e) { if selection.remove(e.name) == nil { selection.insert(e.name) } }
+        for e in visible where isFile(e) { if selection.remove(e.id) == nil { selection.insert(e.id) } }
     }
 
     /// Pre-filled pattern: `*.ext` of the file under the cursor, otherwise `*.*`.
@@ -152,7 +154,7 @@ public struct PaneState: Sendable {
         return ext.isEmpty ? "*.*" : "*." + ext
     }
 
-    public mutating func selectAll() { selection = Set(visible.map(\.name)).subtracting([Self.parentRowName]) }
+    public mutating func selectAll() { selection = Set(visible.map(\.id)).subtracting([Self.parentRowName]) }
     public mutating func deselectAll() { selection = []; anchor = nil }
 
     /// Entering a folder resets filter, selection and entries (caller then `load`s).
@@ -169,6 +171,6 @@ public struct PaneState: Sendable {
 
     /// Put the cursor on a named entry if visible (after going to the parent, or a mouse click).
     public mutating func focus(_ name: String) {
-        if visible.contains(where: { $0.name == name }) { cursorName = name }
+        if visible.contains(where: { $0.id == name }) { cursorName = name }
     }
 }

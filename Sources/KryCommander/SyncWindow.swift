@@ -11,8 +11,6 @@ import KryCommanderCore
     @Published var result: CompareResult?
     @Published var busy = false
     @Published var error: String?
-    /// Checked once: without FileMerge the double-click does nothing and the tooltip says why.
-    let diffToolPresent = FileManager.default.isExecutableFile(atPath: ExternalDiff.tool)
     let left: URL, right: URL
     private var task: Task<Void, Never>?
     init(left: URL, right: URL) { self.left = left; self.right = right }
@@ -22,7 +20,7 @@ import KryCommanderCore
         let (l, r, o) = (left, right, options)
         task = Task {
             do {
-                var res = try await FolderCompare.compare(left: l, right: r, options: o)   // off the main thread: it is not MainActor
+                var res = try await FolderCompare.compare(left: l, right: r, options: o, isPlaceholder: Cloud.isPlaceholder)   // off the main thread: it is not MainActor
                 res.setMode(mode); res.show = show
                 result = res
             } catch is CancellationError { /* Cancel pressed: no rows */ }
@@ -70,12 +68,8 @@ struct SyncView: View {
         case .typeConflict: (L("sync.status.conflict"), .red)
         }
     }
-    private static let czech = uiLocale.language.languageCode?.identifier == "cs"
-    /// "4 files" / "4 soubory": key + .one/.few/.many from Core's PluralForm.
-    private func count(_ key: String, _ n: Int) -> String {
-        let f = PluralForm.of(n, czech: Self.czech)
-        return L(key + (f == .one ? ".one" : f == .few ? ".few" : ".many"), n)
-    }
+    /// "4 files" / "4 soubory": the key comes from Core's `Plural`.
+    private func count(_ key: String, _ n: Int) -> String { L(Plural.key(key, n, locale: uiLocale), n) }
     private func applyTitle(_ n: Int) -> String { count("sync.apply", n) }
     private func counts(_ t: SyncSummary.Totals) -> String {
         ([count("sync.files", t.files)] + (t.folders > 0 ? [count("sync.folders", t.folders)] : [])).joined(separator: ", ")
@@ -138,7 +132,6 @@ struct SyncView: View {
                         Text(st.0).foregroundStyle(st.1).frame(width: Self.statusW, alignment: .leading)
                     }.font(.system(size: 12)).contentShape(Rectangle())
                         .onTapGesture(count: 2) { openDiff(row) }
-                        .help(model.diffToolPresent ? "" : L("sync.diff.unavailable"))
                 }
                 let sum = SyncPlanner.summary(res)   // same visible rows and directions the plan is built from
                 HStack {

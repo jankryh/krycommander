@@ -12,7 +12,7 @@ final class FakeCopier: FileCopier, @unchecked Sendable {   // lock-guarded test
     var failAt: Int?
     var copied: Int { lock.withLock { n } }
 
-    func copy(_ from: URL, to: URL, progress: @Sendable (Int64) -> Bool) throws(CoreError) -> Bool {
+    func copy(_ from: URL, to: URL, clone: Bool, progress: @Sendable (Int64) -> Bool) throws(CoreError) -> Bool {
         let i = lock.withLock { n += 1; return n }
         onStart?(i)
         if failAt == i { throw CoreError.io(path: to.path, message: "disk full") }
@@ -260,7 +260,7 @@ final class Rendezvous: @unchecked Sendable {   // lock-guarded flag + semaphore
 final class CancelMidFileCopier: FileCopier, @unchecked Sendable {
     private let lock = NSLock()
     private var n = 0
-    func copy(_ from: URL, to: URL, progress: @Sendable (Int64) -> Bool) throws(CoreError) -> Bool {
+    func copy(_ from: URL, to: URL, clone: Bool, progress: @Sendable (Int64) -> Bool) throws(CoreError) -> Bool {
         let i = lock.withLock { n += 1; return n }
         if i == 1 { try fs(to.path) { try FileManager().copyItem(at: from, to: to) }; _ = progress(4); return true }
         try fs(to.path) { try Data("half".utf8).write(to: to) }

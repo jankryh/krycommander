@@ -56,6 +56,9 @@ final class PaneTableView: NSTableView {
     let isLeft: Bool
     private let watcher = DirectoryWatcher()
     let lister = DirectoryLister()
+    /// Branch view state (PaneViewController+Branch.swift): the folder it was switched on in, the listing task and its cancel flag.
+    var cloudStates: [URL: CloudState] = [:], cloudTask: Task<Void, Never>?   // iCloud rows only (V14 item 9)
+    var branchRoot: URL?, branchTask: Task<Void, Never>?, branchCancel: BranchCancel?, branchNote = ""
 
     private static let dragType = NSPasteboard.PasteboardType("dev.kryhut.krycommander.pane")
 
@@ -101,7 +104,7 @@ final class PaneTableView: NSTableView {
     func loadTab() {
         state = PaneState(folder: tabs.current.folder, sort: tabs.current.sort)
         state.filter = tabs.current.filter
-        tree = nil; table.reloadData(); applyMode(); reload(); updateTabBar(); onTabsChanged?()
+        tree = nil; applyColumns(); applyMode(); reload(); updateTabBar(); onTabsChanged?()
     }
     func newTab() { syncTab(); tabs.open(); loadTab() }
     func closeTab() { syncTab(); if tabs.close() { loadTab() } }
@@ -161,6 +164,7 @@ final class PaneTableView: NSTableView {
         table.backgroundColor = Theme.paneBg; table.gridStyleMask = [.solidVerticalGridLineMask]   // turns on drawGrid; our override draws the lines; table.rowHeight = Theme.rowHeight
         table.intercellSpacing = NSSize(width: 0, height: 0); table.focusRingType = .none
         table.headerView?.frame.size.height = Theme.rowHeight
+        applyColumns()
         table.registerForDraggedTypes([.fileURL])
         table.setDraggingSourceOperationMask([.copy, .move], forLocal: true)
         table.setDraggingSourceOperationMask([.copy, .move], forLocal: false)
@@ -253,6 +257,7 @@ final class PaneTableView: NSTableView {
 
     func reload(focus name: String? = nil) {
         if zip != nil { reloadZip(); return }
+        if inBranch { reloadBranch(); return }
         loadGeneration += 1
         let gen = loadGeneration, folder = state.folder, hidden = showHidden, lister = lister
         Task { [weak self] in
@@ -266,6 +271,7 @@ final class PaneTableView: NSTableView {
                 if let name = name ?? self.pendingFocus { self.state.focus(name) }
                 if self.pendingFocus.map({ n in entries.contains { $0.name == n } }) == true { self.pendingFocus = nil }
                 self.treeGen += 1; self.treePending = []; self.tree?.refresh()
+                self.refreshCloud()
                 self.table.reloadData(); self.syncTableCursor(); self.updateChrome(); self.renderMode()
             case .failure(let e): self.onError?(e)
             }
@@ -275,6 +281,7 @@ final class PaneTableView: NSTableView {
 
     func go(to folder: URL, focus name: String? = nil, record: Bool = true) {
         zip = nil
+        if inBranch { endBranch() }
         sizeTask?.cancel(); sizing = []; partialSizes = []      // navigating away cancels the computation (M2-AC-23)
         if record { tabs.current.history.visit(folder.standardizedFileURL) }
         state.enter(folder); table.reloadData(); reload(focus: name)
@@ -300,6 +307,8 @@ final class PaneTableView: NSTableView {
         volumeButton.image = NSImage(systemSymbolName: "externaldrive", accessibilityDescription: L("volumes.button"))
         volumeButton.attributedTitle = NSAttributedString(string: volumeButton.title + " ▾", attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: Theme.muted])
         footerLabel.stringValue = L("pane.footer", isTree ? tree?.visibleCount ?? 0 : state.visibleCount, state.selection.count, formatBytes(state.selectionBytes))
+        if inBranch { footerLabel.stringValue += branchNote }
+        if let e = state.cursorEntry, let s = cloudStates[e.url], let l = Cloud.label(s) { footerLabel.stringValue += " · " + l }
         tagLabel.stringValue = L(isActive ? "pane.tag.focused" : "pane.tag.ready")   // inactive pane: muted READY (symmetry)
         tagLabel.textColor = isActive ? Theme.accent : Theme.muted
         for c in table.tableColumns {
@@ -336,7 +345,7 @@ final class PaneTableView: NSTableView {
 
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
         let v = ThemedRowView(); v.index = row; v.paneActive = isActive
-        v.marked = state.selection.contains(state.visible[row].name)
+        v.marked = state.selection.contains(state.visible[row].id)
         return v
     }
 
@@ -349,7 +358,7 @@ final class PaneTableView: NSTableView {
         NSLayoutConstraint.activate([text.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 6),
                                      text.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -6),
                                      text.centerYAnchor.constraint(equalTo: cell.centerYAnchor)])
-        let isUp = e.name == PaneState.parentRowName, marked = state.selection.contains(e.name)
+        let isUp = e.name == PaneState.parentRowName, marked = state.selection.contains(e.id)
         switch id {
         case "glyph":
             // Brackets muted, the type char in secondary (files) or accent (folders, links).
@@ -359,13 +368,17 @@ final class PaneTableView: NSTableView {
             s.append(NSAttributedString(string: "]", attributes: [.font: Theme.paneFont, .foregroundColor: Theme.muted]))
             if !isUp { s.append(TagStore.dots(for: e.url, font: Theme.paneFont)) }
             text.attributedStringValue = s
+        case "path": text.stringValue = isUp ? "" : e.relativeDir; text.textColor = Theme.secondary
+        case "ext", "kind", "permissions", "owner", "created":
+            text.stringValue = isUp ? "" : extraText(id, e); text.textColor = Theme.secondary
+            if id == "permissions" { text.font = Theme.mono }
         case "date":
             text.stringValue = isUp ? "" : formatDate(e.modified); text.alignment = .right; text.textColor = Theme.secondary
         case "size":
             text.stringValue = isUp ? "" : sizeText(e); text.alignment = .right; text.textColor = Theme.secondary
         default:
             let color = marked ? Theme.accent : Theme.text
-            let s = NSMutableAttributedString(string: e.name, attributes: [.font: Theme.paneFont, .foregroundColor: color])
+            let s = NSMutableAttributedString(string: e.name + (isUp ? "" : cloudBadge(e)), attributes: [.font: Theme.paneFont, .foregroundColor: color])
             if e.kind == .symlink {
                 let target = (try? FileManager.default.destinationOfSymbolicLink(atPath: e.url.path)) ?? "?"
                 s.append(NSAttributedString(string: " → " + target, attributes: [.font: Theme.paneFont, .foregroundColor: Theme.muted]))
@@ -381,7 +394,7 @@ final class PaneTableView: NSTableView {
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { true }
     func tableViewSelectionDidChange(_ n: Notification) {
         let r = table.selectedRow
-        if r >= 0, r < state.visible.count, state.cursor != r { state.focus(state.visible[r].name); onCursorChange?() }
+        if r >= 0, r < state.visible.count, state.cursor != r { state.focus(state.visible[r].id); onCursorChange?() }
     }
     // The table draws the column lines, so redraw them while a column is dragged wider or narrower.
     func tableViewColumnDidResize(_ notification: Notification) {
@@ -440,6 +453,8 @@ final class PaneTableView: NSTableView {
         case 121: state.move(.pageDown(pageSize))
         case 115: state.move(.home)
         case 119: state.move(.end)
+        case 99 where mods.isEmpty: host?.togglePreview(); return true        // F3 viewer, fixed key (ADR 0011)
+        case 118 where mods.isEmpty: host?.editFile(); return true             // F4 editor
         case 36, 76:                                            // Return
             if shift { openWithMenu() } else if mods.isEmpty { activateCursor() } else { return false }
             return true
@@ -449,7 +464,8 @@ final class PaneTableView: NSTableView {
             state.filter.removeLast()
         case 53:                                                // Escape: sizes, filter, then selection
             if !sizing.isEmpty { cancelSizes(); return true }
-            if !state.filter.isEmpty { state.filter = "" } else { state.deselectAll() }
+            if inBranch, branchTask != nil { branchCancel?.cancel(); return true }
+            if !state.filter.isEmpty { state.filter = "" } else if state.selection.isEmpty, inBranch { toggleBranch(); return true } else { state.deselectAll() }
         default:
             // Empty filter: + / - open the pattern field, * inverts (a filter that starts with those is typed via ⌘F).
             if state.filter.isEmpty, mods.isEmpty || shift, let ch = event.characters, ch == "+" || ch == "-" || ch == "*" {
@@ -486,7 +502,7 @@ final class PaneTableView: NSTableView {
     /// AC-05 rule: dragging a marked row drags every marked entry, otherwise only that row.
     func tableView(_ tableView: NSTableView, draggingSession s: NSDraggingSession, willBeginAt p: NSPoint,
                    forRowIndexes rows: IndexSet) {
-        guard zip == nil, let r = rows.first, r < state.visible.count, state.selection.contains(state.visible[r].name) else { return }
+        guard zip == nil, let r = rows.first, r < state.visible.count, state.selection.contains(state.visible[r].id) else { return }
         s.draggingPasteboard.clearContents()
         s.draggingPasteboard.writeObjects(state.targets.map { $0.url as NSURL })
     }

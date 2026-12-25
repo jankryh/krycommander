@@ -23,6 +23,7 @@ import KryCommanderCore
     let jobsButton = NSButton(title: "", target: nil, action: nil)
     var jobsPopover: NSPopover?
     var syncWindow: NSWindow?
+    var diffWindows: [NSWindow] = []
     // Network locations (item 5)
     let mounter = NetworkMounter()
     var connectModel: ConnectModel?
@@ -34,7 +35,7 @@ import KryCommanderCore
     private(set) var active: PaneViewController
     var other: PaneViewController { active === left ? right : left }
     let split = NSSplitView()
-    let planner = Planner()
+    let planner = Planner(canClone: volumeSupportsFileCloning)
     let preview = PreviewPane()
     var previewOn = false
     var editors: [EditorWindowController] = []
@@ -121,7 +122,7 @@ import KryCommanderCore
         ops.onJobs = { [weak self] in self?.jobsChanged($0) }
         ops.onFinished = { [weak self] in self?.left.reload(); self?.right.reload(); self?.updateFreeSpace() }
         ops.onError = { [weak self] in self?.alert($0) }
-        ql.currentURL = { [weak self] in self?.active.cursorURL }
+        ql.currentURL = { [weak self] in self?.active.cursorURL.flatMap { Cloud.isPlaceholder($0) ? nil : $0 } }   // Quick Look would download a placeholder (ADR 0013)
         errorReporter = { [weak self] key in Task { @MainActor in self?.usage.log(.error(key: key)) } }
         KryApplication.onAction = { [weak self] sel, sender in self?.logAction(sel, sender: sender) }
         left.reload(); right.reload()
@@ -163,7 +164,10 @@ import KryCommanderCore
 
     func present(_ plan: OperationPlan) {
         var sheet: NSWindow?
-        let view = ReviewSheet(plan: plan, replan: { [planner] in try? planner.replan(plan, policy: $0) },
+        let view = ReviewSheet(plan: plan, replan: { [weak self, planner] policy in
+                                   do throws(CoreError) { return try planner.replan(plan, policy: policy) }
+                                   catch { self?.alert(message(for: error)); return nil }   // never a silent no-op
+                               },
                                confirm: { [weak self] p in self?.window?.endSheet(sheet!); self?.ops.run(p) },
                                cancel: { [weak self] in self?.window?.endSheet(sheet!) })
         let host = NSHostingController(rootView: view.appTint())
@@ -175,6 +179,7 @@ import KryCommanderCore
     @objc func moveToOther() { transfer(.move) }
     /// Cmd+Shift+C/M: into a browsed ZIP = insert review (M2-AC-28); out of one = extract review; else the normal copy/move review.
     func transfer(_ kind: OperationKind, _ urls: [URL]? = nil) {
+        if urls == nil, active.inBranch, active.zip == nil, other.zip == nil { reviewBranch(kind, active.targetEntries, into: other.state.folder); return }
         let urls = urls ?? active.targetEntries.map(\.url)
         if let z = other.zip { reviewInsert(urls, into: z.archive); return }
         if let z = active.zip { reviewExtract(z.archive, members: active.zipMemberTargets(), into: other.state.folder); return }
@@ -246,7 +251,9 @@ import KryCommanderCore
 
     @objc func showSettings() {
         showSheet { close in
-            SettingsView(initial: workspace, usage: usage, ai: ai, exportReport: { [weak self] in self?.exportUsage() }, change: { [weak self] s in
+            SettingsView(initial: workspace, usage: usage, ai: ai, exportReport: { [weak self] in self?.exportUsage() },
+                         openShortcuts: { [weak self] in close(); DispatchQueue.main.async { self?.showShortcutsSettings() } },
+                         openCommands: { [weak self] in close(); DispatchQueue.main.async { self?.showCommandsSettings() } }, change: { [weak self] s in
                 guard let self else { return }
                 let zoomChanged = s.zoom != self.workspace.zoom
                 self.workspace.mode = s.mode; self.workspace.accent = s.accent; self.workspace.renameInline = s.renameInline
@@ -280,7 +287,8 @@ import KryCommanderCore
 
     @objc func palette() {
         showSheet { close in
-            PaletteView(run: { [weak self] spec, arg in
+            PaletteView(registry: CommandRegistry(user: workspace.userCommands),
+                        chords: ShortcutMap(registry: CommandRegistry(user: workspace.userCommands).commands, overrides: workspace.shortcuts), run: { [weak self] spec, arg in
                 close()
                 DispatchQueue.main.async { self?.run(command: spec.id, argument: arg) }   // after the sheet is gone
             }, ask: { [weak self] text in
@@ -325,6 +333,13 @@ import KryCommanderCore
         case "sizes": allFolderSizes()
         case "zip": zipAction()
         case "search": search()
+        case "findInFiles": findInFiles()
+        case "compareFiles": compareFiles()
+        case "branchView": branchView()
+        case "checksum": calculateChecksum()
+        case "verifyChecksum": verifyChecksum()
+        case "cloudDownload": cloudDownload()
+        case "cloudEvict": cloudEvict()
         case "toggleRail": toggleRail()
         case "addPlace": addPlace()
         case "zoomIn": zoomIn()
@@ -339,7 +354,7 @@ import KryCommanderCore
         case "usageReport": exportUsage()
         case "ask": askAI(arg)
         case "aiProposal": showProposal()
-        default: break
+        default: runRegistryExtra(id)
         }
     }
 
@@ -466,17 +481,7 @@ import KryCommanderCore
 
     func openFavoriteInNewTab(_ url: URL) { active.newTab(); active.go(to: url); active.focus() }
 
-    @objc func search() {
-        let root = active.state.folder
-        showSheet { close in
-            SearchSheet(root: root, reveal: { [weak self] url in
-                close()
-                DispatchQueue.main.async {      // Return reveals the hit in the active pane, cursor on it
-                    self?.active.go(to: url.deletingLastPathComponent(), focus: url.lastPathComponent); self?.active.focus()
-                }
-            }, close: close)
-        }
-    }
+    // search() and findInFiles() live in MainWindow+Search.swift
 
     // MARK: reviewed undo (Core: Journal, UndoPlanner)
 

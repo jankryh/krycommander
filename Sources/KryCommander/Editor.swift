@@ -31,6 +31,15 @@ import KryCommanderCore
 
     func textDidChange(_ n: Notification) { dirty = true }
 
+    /// Selects and scrolls to a 1-based line (from the content search).
+    func select(line: Int) {
+        let ns = tv.string as NSString
+        var idx = 0, loc = 0
+        while idx < line - 1, loc < ns.length { loc = NSMaxRange(ns.lineRange(for: NSRange(location: loc, length: 0))); idx += 1 }
+        let r = ns.lineRange(for: NSRange(location: min(loc, ns.length), length: 0))
+        tv.setSelectedRange(r); tv.scrollRangeToVisible(r); window?.makeFirstResponder(tv)
+    }
+
     /// Cmd+S: confirm with the path, then Core writes. A failure leaves the editor content untouched.
     @objc func save() {
         let a = NSAlert()

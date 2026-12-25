@@ -22,6 +22,14 @@ public struct TabState: Sendable, Codable, Equatable {
     }
 }
 
+/// Optional table columns next to Name, Size and Modified (1.4). One set per pane.
+public enum ExtraColumn: String, Sendable, Codable, CaseIterable {
+    case ext, kind, permissions, owner, created
+    public var sortKey: SortKey {
+        switch self { case .ext: .ext; case .kind: .kind; case .permissions: .permissions; case .owner: .owner; case .created: .created }
+    }
+}
+
 /// Tabs of one pane. The last tab cannot be closed.
 public struct PaneTabs: Sendable, Codable, Equatable {
     public internal(set) var tabs: [TabState]
@@ -30,8 +38,25 @@ public struct PaneTabs: Sendable, Codable, Equatable {
     static let closedLimit = 10
     /// Reopen stack; not encoded (1.2 keeps it for the session only).
     private var closed: [ClosedTab] = []
-    private enum CodingKeys: String, CodingKey { case tabs, active }
+    /// Extra columns shown in this pane, always in `ExtraColumn.allCases` order (1.4). A 1.3 file has none.
+    public private(set) var columns: [ExtraColumn] = []
+    private enum CodingKeys: String, CodingKey { case tabs, active, columns }
     public init(folder: URL) { tabs = [TabState(folder: folder)]; active = 0 }
+    public init(from d: any Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        tabs = try c.decode([TabState].self, forKey: .tabs); active = try c.decode(Int.self, forKey: .active)
+        let raw = (try? c.decodeIfPresent([Lossy<ExtraColumn>].self, forKey: .columns))?.compactMap(\.value) ?? []
+        columns = ExtraColumn.allCases.filter(raw.contains)
+    }
+
+    public func shows(_ c: ExtraColumn) -> Bool { columns.contains(c) }
+    public mutating func show(_ c: ExtraColumn) { columns = ExtraColumn.allCases.filter { $0 == c || columns.contains($0) } }
+    /// Hides `c`; every tab of the pane that was sorted by it falls back to name.
+    public mutating func hide(_ c: ExtraColumn) {
+        columns.removeAll { $0 == c }
+        for i in tabs.indices where tabs[i].sort.key == c.sortKey { tabs[i].sort = SortSpec(key: .name) }
+    }
+    public func hiding(_ c: ExtraColumn) -> PaneTabs { var p = self; p.hide(c); return p }
 
     public var current: TabState {
         get { tabs[active] }
@@ -110,6 +135,10 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
     public var network = NetworkState()
     /// Thumbnail edge in points, one value for all tabs (1.3); see `ThumbnailSize`.
     public var thumbnailSize = ThumbnailSize.default
+    /// Shortcut overrides by command id (1.4); `""` = unbound. Unknown ids and unparsable chords are dropped on load.
+    public var shortcuts: [String: String] = [:]
+    /// The user's shell commands (1.4).
+    public var userCommands: [UserCommand] = []
     /// False only in files saved before seeding existed: places are then seeded once on restore.
     /// A seeded list the user emptied stays empty.
     public private(set) var placesSeeded = true
@@ -122,7 +151,7 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
         places = .defaults(home: home)
     }
 
-    private enum CodingKeys: String, CodingKey { case left, right, places, recent, mode, accent, zoom, renameInline, railVisible, railWidth, railCollapsed, placesSeeded, favoritesMigrated, updates, multiRename, network, thumbnailSize }
+    private enum CodingKeys: String, CodingKey { case left, right, places, recent, mode, accent, zoom, renameInline, railVisible, railWidth, railCollapsed, placesSeeded, favoritesMigrated, updates, multiRename, network, thumbnailSize, shortcuts, userCommands }
     public init(from d: any Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         left = try c.decode(PaneTabs.self, forKey: .left); right = try c.decode(PaneTabs.self, forKey: .right)
@@ -138,6 +167,16 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
         multiRename = try c.decodeIfPresent(MultiRenameSpec.self, forKey: .multiRename) ?? MultiRenameSpec()
         network = try c.decodeIfPresent(NetworkState.self, forKey: .network) ?? NetworkState()
         thumbnailSize = ThumbnailSize.clamp((try? c.decodeIfPresent(Int.self, forKey: .thumbnailSize)) ?? ThumbnailSize.default)
+        // tolerant: a bad entry is dropped, the rest of the workspace survives
+        userCommands = (try? c.decodeIfPresent([Lossy<UserCommand>].self, forKey: .userCommands))?.compactMap(\.value) ?? []
+        let raw = (try? c.decodeIfPresent([String: String].self, forKey: .shortcuts)) ?? [:]
+        shortcuts = ShortcutMap(registry: CommandRegistry(user: userCommands).commands, overrides: raw).overrides
+    }
+
+    /// Deleting a user command drops its binding.
+    public mutating func removeUserCommand(id: UUID) {
+        userCommands.removeAll { $0.id == id }
+        shortcuts["user.\(id.uuidString)"] = nil
     }
 
     public func encoded() throws -> Data {
@@ -183,4 +222,10 @@ public enum RailLayout {
         guard w.isFinite, w >= 0 else { return defaultWidth }
         return min(max(w, range.lowerBound), range.upperBound)
     }
+}
+
+/// Decodes one array element without failing the whole array.
+struct Lossy<T: Decodable>: Decodable {
+    let value: T?
+    init(from d: any Decoder) throws { value = try? T(from: d) }
 }

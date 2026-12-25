@@ -19,7 +19,7 @@ extension MainWindowController {
         do throws(AIError) { try ai.config.requireReady() } catch { alert(aiMessage(error)); return }
         guard let key = Keychain.read(), !key.isEmpty else { alert(aiMessage(.noKey)); return }
         usage.log(.aiPrompt(prompt))
-        let loop = AIAgentLoop(config: ai.config, apiKey: key, transport: URLSessionTransport(), pdfText: AIController.pdfText)
+        let loop = AIAgentLoop(isPlaceholder: Cloud.isPlaceholder, config: ai.config, apiKey: key, transport: URLSessionTransport(), pdfText: AIController.pdfText)
         status.stringValue = L("ai.working")
         ai.task = Task { [weak self] in
             let r = await loop.run(prompt: prompt)

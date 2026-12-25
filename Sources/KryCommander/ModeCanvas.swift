@@ -5,7 +5,8 @@ import KryCommanderCore
 /// One row / cell of a canvas mode. Built by the pane from `PaneState.visible` (Brief, Thumbnails) or `TreeState.rows` (Tree).
 struct CanvasItem {
     let name: String, url: URL
-    var isFolder = false, isPackage = false, marked = false
+    var isFolder = false, isPackage = false, marked = false, badge = ""
+    var label: String { name + badge }
     var depth = 0, expanded: Bool?
 }
 
@@ -133,7 +134,7 @@ struct CanvasItem {
     }
     override func drawItem(_ i: Int, in r: NSRect) {
         let it = items[i]
-        Self.text(it.name, in: r.insetBy(dx: 6, dy: 0), color: nameColor(it))
+        Self.text(it.label, in: r.insetBy(dx: 6, dy: 0), color: nameColor(it))
     }
 }
 
@@ -199,7 +200,7 @@ struct CanvasItem {
         let d = NSSize(width: s.width * k, height: s.height * k)
         img.draw(in: NSRect(x: box.midX - d.width / 2, y: box.midY - d.height / 2, width: d.width, height: d.height),
                  from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-        Self.text(it.name, in: NSRect(x: r.minX, y: r.minY + cell, width: cell, height: CGFloat(Self.spacing)), color: nameColor(it),
+        Self.text(it.label, in: NSRect(x: r.minX, y: r.minY + cell, width: cell, height: CGFloat(Self.spacing)), color: nameColor(it),
                   font: NSFont.systemFont(ofSize: 11), align: .center)
     }
 
@@ -215,10 +216,8 @@ struct CanvasItem {
     private func canRequest(_ i: Int) -> Bool {
         guard items.indices.contains(i), pane?.zip == nil else { return false }
         let it = items[i]
-        let v = try? it.url.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey])
-        let evicted = v?.ubiquitousItemDownloadingStatus.map { $0 != .current } ?? false
         return ThumbnailPolicy.shouldRequest(ThumbnailCandidate(isFolder: it.isFolder, isPackage: it.isPackage,
-            isUbiquitous: v?.isUbiquitousItem == true, isDownloaded: !evicted, onNetworkVolume: onNetwork, cached: false))
+            cloud: Cloud.state(it.url), onNetworkVolume: onNetwork))
     }
     private func start(_ i: Int) {
         let url = items[i].url, scale = window?.backingScaleFactor ?? 2

@@ -15,6 +15,7 @@ An iCloud Drive item that is not downloaded is a local placeholder. Opening it f
 ## Consequences
 - Searching or hashing a folder with evicted files is honest: they are counted as skipped, not silently downloaded.
 - Every future reader must take the closure; AC-54 checks the five current ones.
+- The editor (`GuardedSave.load`) and archive browsing (`ZipReader`) read only on an explicit user open, same as Finder; FileMerge/opendiff on a placeholder downloads it (an explicit action).
 
 ## Rejected
 - Reading placeholders and letting the system download: blocks for minutes, fills the disk, surprises the user.

@@ -3,7 +3,17 @@ import Foundation
 public struct Planner: Sendable {
     let volumes: any VolumeResolver
     var identity: @Sendable (URL) -> FileID? = FileIdentity.read
-    public init(volumes: any VolumeResolver = DeviceVolumeResolver()) { self.volumes = volumes }
+    /// Whether the volume holding this folder supports copy-on-write clones (the app asks the system; Linux/tests: no).
+    let canClone: @Sendable (URL) -> Bool
+    public init(volumes: any VolumeResolver = DeviceVolumeResolver(), canClone: @escaping @Sendable (URL) -> Bool = { _ in false }) {
+        self.volumes = volumes; self.canClone = canClone
+    }
+
+    /// Clone only a copy whose every source is on the folder's volume (device id) and that volume can clone. Never a move.
+    func cloneable(_ kind: OperationKind, _ sources: [URL], into folder: URL) -> Bool {
+        guard kind == .copy, canClone(folder), let dv = try? volumes.volumeID(of: folder) else { return false }
+        return sources.allSatisfy { (try? volumes.volumeID(of: $0)) == dv }
+    }
 
     // MARK: copy / move
 
@@ -63,7 +73,7 @@ public struct Planner: Sendable {
             top.append(summary(nodes[before...]))
         }
         return OperationPlan(kind: kind, policy: policy, destinationFolder: dest, topLevel: top, nodes: nodes,
-                             strategy: strategy)
+                             strategy: strategy, cloneCopy: cloneable(kind, srcs, into: dest))
     }
 
     /// One copy plan with a destination folder per source (folder sync). Every destination folder must exist and lie under `root`;
@@ -83,7 +93,8 @@ public struct Planner: Sendable {
                                taken: &takenIn[key]!, group: g, fresh: false, nodes: &nodes)
             top.append(summary(nodes[before...]))
         }
-        return OperationPlan(kind: .copy, policy: policy, destinationFolder: root, topLevel: top, nodes: nodes, strategy: nil)
+        let clone = pairs.allSatisfy { cloneable(.copy, [$0.source], into: $0.folder) }
+        return OperationPlan(kind: .copy, policy: policy, destinationFolder: root, topLevel: top, nodes: nodes, strategy: nil, cloneCopy: clone)
     }
 
     /// Top-level node of a group with subtree totals.
@@ -155,25 +166,27 @@ public struct Planner: Sendable {
                              nodes: [node], strategy: .rename)
     }
 
-    /// One plan for many renames inside one folder. Names may take each other's place (a→b, b→a), the executor orders that.
-    /// Refuses invalid names, duplicates in the batch and clashes with items that are not renamed.
+    /// One plan for many renames, in one folder or (branch view) in several. Names may take each other's place (a→b, b→a)
+    /// within a folder, the executor orders that. Refuses invalid names, duplicates in a folder and clashes with items that are not renamed.
     public func batchRename(_ pairs: [(URL, String)]) throws(CoreError) -> OperationPlan {
         guard let first = pairs.first else { throw .noOp }
-        let parent = first.0.deletingLastPathComponent()
-        let sources = Set(pairs.map { $0.0.lastPathComponent })
-        guard sources.count == pairs.count, pairs.allSatisfy({ $0.0.deletingLastPathComponent().standardizedFileURL == parent.standardizedFileURL }) else {
-            throw .unsupported("batchRename")
-        }
-        var taken = Set(((try? FileManager().contentsOfDirectory(atPath: parent.path)) ?? []).filter { !sources.contains($0) }.map(Naming.foldCaseNFC))
+        func parentOf(_ u: URL) -> URL { u.deletingLastPathComponent().standardizedFileURL }
+        guard Set(pairs.map { $0.0.standardizedFileURL.path }).count == pairs.count else { throw .unsupported("batchRename") }
+        var sources: [String: Set<String>] = [:], taken: [String: Set<String>] = [:]
+        for p in pairs { sources[parentOf(p.0).path, default: []].insert(p.0.lastPathComponent) }
         var nodes: [PlannedNode] = []
         for (g, (url, name)) in pairs.enumerated() {
+            let parent = parentOf(url), key = parent.path
+            if taken[key] == nil {
+                taken[key] = Set(((try? FileManager().contentsOfDirectory(atPath: key)) ?? []).filter { !sources[key]!.contains($0) }.map(Naming.foldCaseNFC))
+            }
             let info = try FileInfo.read(url)
             try Naming.validate(name, existing: [])
-            if !taken.insert(Naming.foldCaseNFC(name)).inserted { throw .alreadyExists(name) }
-            nodes.append(PlannedNode(source: url, destination: parent.appendingPathComponent(name), kind: info.kind, sourceMark: info.mark,
+            if !taken[key]!.insert(Naming.foldCaseNFC(name)).inserted { throw .alreadyExists(name) }
+            nodes.append(PlannedNode(source: url, destination: url.deletingLastPathComponent().appendingPathComponent(name), kind: info.kind, sourceMark: info.mark,
                                      resolution: .rename(to: name), bytes: 0, items: 1, group: g))
         }
-        return OperationPlan(kind: .batchRename, policy: .stopOnConflict, destinationFolder: parent, topLevel: nodes, nodes: nodes, strategy: .rename)
+        return OperationPlan(kind: .batchRename, policy: .stopOnConflict, destinationFolder: parentOf(first.0), topLevel: nodes, nodes: nodes, strategy: .rename)
     }
 
     public func newFolder(in folder: URL, name: String) throws(CoreError) -> OperationPlan {
@@ -194,7 +207,7 @@ public struct Planner: Sendable {
         try Naming.validate(target, existing: existing)
         let p = try transfer(.copy, [item], into: parent, policy: .stopOnConflict, names: [item.path: target])
         return OperationPlan(kind: .clone, policy: p.policy, destinationFolder: parent, topLevel: p.topLevel,
-                             nodes: p.nodes, strategy: nil)
+                             nodes: p.nodes, strategy: nil, cloneCopy: p.cloneCopy)
     }
 
     /// Copy of one item into its own folder under the name the user picked after `.selfTarget` (M1-AC-34).
@@ -207,6 +220,15 @@ public struct Planner: Sendable {
     /// New plan for the same operation with another policy (review-sheet policy picker).
     public func replan(_ plan: OperationPlan, policy: ConflictPolicy) throws(CoreError) -> OperationPlan {
         let srcs = plan.topLevel.map(\.source)
+        if plan.isBranch, let dest = plan.destinationFolder, plan.kind == .copy || plan.kind == .move {
+            // top-level nodes are the files; their folder relative to the target is the branch folder
+            let entries = plan.topLevel.map { n in
+                let rel = String(n.destination.deletingLastPathComponent().path.dropFirst(dest.path.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+                return Entry(url: n.source, name: n.source.lastPathComponent, kind: n.kind, size: nil, modified: n.sourceMark.modified,
+                             isHidden: false, isPackage: false, mark: n.sourceMark, relativeDir: rel)
+            }
+            return plan.kind == .copy ? try copy(branch: entries, into: dest, policy: policy) : try move(branch: entries, into: dest, policy: policy)
+        }
         switch plan.kind {
         case .copy: return try copy(srcs, into: plan.destinationFolder!, policy: policy)
         case .move: return try move(srcs, into: plan.destinationFolder!, policy: policy)

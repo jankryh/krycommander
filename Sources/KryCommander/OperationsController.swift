@@ -49,6 +49,9 @@ import KryCommanderCore
         queue.enqueueLater(.zip(plan, title: title(plan.operation), run: ArchiveTool.run, trash: WorkspaceTrash(), journal: journal))
     }
 
+    /// A read-only job (checksums): the queue gives it progress, pause and cancel; no plan, no journal.
+    func run(job: Job) { queue.enqueueLater(job) }
+
     func run(undo plan: UndoPlan) { run(undoBatch: [plan]) }
 
     func run(undoBatch plans: [UndoPlan]) {
@@ -104,7 +107,7 @@ import KryCommanderCore
     }
 }
 
-private extension JobQueue {
+extension JobQueue {
     /// The queue is an actor; the adapter enqueues from the main actor without awaiting.
     nonisolated func enqueueLater(_ job: Job) { Task { await self.enqueue(job) } }
 }

@@ -7,11 +7,12 @@ struct MultiRenameSheet: View {
     @State var spec: MultiRenameSpec
     let items: [RenameItem]
     let existing: Set<String>
+    var existingIn: [String: Set<String>] = [:]   // branch view: names per folder
     let start: (MultiRenameSpec, [(URL, String)]) -> Void
     let cancel: () -> Void
 
     private var result: (rows: [RenameRow], error: CoreError?) {
-        do throws(CoreError) { return (try MultiRename.preview(items: items, spec: spec, existing: existing), nil) }
+        do throws(CoreError) { return (try MultiRename.preview(items: items, spec: spec, existing: existing, existingIn: existingIn), nil) }
         catch { return ([], error) }
     }
 

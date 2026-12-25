@@ -20,6 +20,7 @@ struct ReviewSheet: View {
             Text(title).font(.headline)
             if let d = plan.destinationFolder, plan.kind != .rename, plan.kind != .batchRename { Text("\(L("review.destination")): \(d.path)").lineLimit(2) }
             Text(L("review.totals", plan.totals.items, formatBytes(plan.totals.bytes))).foregroundStyle(.secondary)
+            if plan.cloneCopy { Text(L("review.cloneNote")).foregroundStyle(.secondary).font(.system(size: 11)) }
             List(plan.topLevel, id: \.source) { n in
                 Text("\(n.source.path)  (\(n.items), \(formatBytes(n.bytes)))").font(.system(size: 12)).lineLimit(1)
             }.frame(minHeight: 100)

@@ -9,9 +9,18 @@ enum PreviewPayload: Sendable {
     case csv(CSVTable)
     case image(URL), pdf(URL)
     case message(String)
+    /// Binary or unknown file: the hex viewer reads it page by page (size in bytes); an iCloud placeholder is never opened.
+    case hex(URL, Int64, local: Bool)
+
+    /// Size and local/network decision for the hex viewer: file-system calls, so off the main thread only.
+    static func hexInfo(_ url: URL) -> PreviewPayload {
+        let v = try? url.resourceValues(forKeys: [.fileSizeKey, .volumeIsLocalKey])
+        return .hex(url, v?.fileSize.map(Int64.init) ?? 0, local: v?.volumeIsLocal ?? false)
+    }
 
     /// Reads at most 2 MiB (+1 to detect truncation). Runs off the main thread.
     static func load(_ url: URL) -> PreviewPayload {
+        if Cloud.isPlaceholder(url) { return .message(L("hex.notDownloaded")) }
         guard let h = try? FileHandle(forReadingFrom: url) else { return .message(L("error.permissionDenied", url.path)) }
         defer { try? h.close() }
         let data = (try? h.read(upToCount: TextDecoding.previewLimit + 1)) ?? Data()
@@ -19,8 +28,7 @@ enum PreviewPayload: Sendable {
         switch kind {
         case .image: return .image(url)
         case .pdf: return .pdf(url)
-        case .binary: return .message(L("preview.binary"))
-        case .unsupported: return .message(L("preview.unsupported"))
+        case .binary, .unsupported: return hexInfo(url)
         default: break
         }
         guard case .text(let d) = TextDecoding.decode(data) else { return .message(L("preview.undecodable")) }
@@ -48,6 +56,8 @@ enum PreviewPayload: Sendable {
     private let title = themedLabel(color: Theme.secondary)
     private let notice = themedLabel(font: Theme.ui, color: Theme.muted)
     private let mode = NSSegmentedControl(labels: [L("preview.markdown.rendered"), L("preview.markdown.source")], trackingMode: .selectOne, target: nil, action: nil)
+    private let textHex = NSSegmentedControl(labels: [L("hex.text"), L("hex.hex")], trackingMode: .selectOne, target: nil, action: nil)
+    private var hexMode = false
     private let wrapBox = NSButton(checkboxWithTitle: L("preview.wrap"), target: nil, action: nil)
     private let copyAll = NSButton(title: L("preview.copyAll"), target: nil, action: nil)
     private let body = NSView()
@@ -68,7 +78,9 @@ enum PreviewPayload: Sendable {
         copyAll.target = self; copyAll.action = #selector(copyAllText)
         for b in [wrapBox, copyAll] { b.font = Theme.ui; b.refusesFirstResponder = true }
         mode.refusesFirstResponder = true
-        let controls = NSStackView(views: [mode, wrapBox, copyAll, notice]); controls.spacing = 10
+        textHex.selectedSegment = 0; textHex.target = self; textHex.action = #selector(switchHex); textHex.refusesFirstResponder = true
+        textHex.selectedSegmentBezelColor = Theme.accent
+        let controls = NSStackView(views: [textHex, mode, wrapBox, copyAll, notice]); controls.spacing = 10
         for v in [header, body, title, controls] { v.translatesAutoresizingMaskIntoConstraints = false }
         addSubview(header); addSubview(body); header.addSubview(title); header.addSubview(controls)
         NSLayoutConstraint.activate([
@@ -103,6 +115,8 @@ enum PreviewPayload: Sendable {
     private func apply(_ p: PreviewPayload) {
         payload = p
         mode.isHidden = true; wrapBox.isHidden = true; copyAll.isHidden = true; notice.stringValue = ""
+        if case .hex = p { textHex.isHidden = true } else if case .message = p { textHex.isHidden = true } else if case .image = p { textHex.isHidden = true } else if case .pdf = p { textHex.isHidden = true } else { textHex.isHidden = false }
+        textHex.selectedSegment = hexMode ? 1 : 0
         switch p {
         case .markdown(_, let n): mode.isHidden = false; copyAll.isHidden = false; notice.stringValue = n ?? ""
         case .text(_, _, let n, _): wrapBox.isHidden = false; copyAll.isHidden = false; notice.stringValue = n ?? ""
@@ -112,6 +126,7 @@ enum PreviewPayload: Sendable {
         relayout()
     }
 
+    @objc private func switchHex() { hexMode = textHex.selectedSegment == 1; relayout() }
     @objc private func toggleWrap() { wrap = wrapBox.state == .on; relayout() }
     @objc private func copyAllText() {
         let s: String
@@ -122,6 +137,19 @@ enum PreviewPayload: Sendable {
     @objc private func relayout() {
         current?.removeFromSuperview(); current = nil
         guard let payload else { return }
+        if hexMode, !textHex.isHidden, let u = url {
+            let g = generation      // size and volume kind come off the main thread (AC-58)
+            Task.detached {
+                let p = PreviewPayload.hexInfo(u)
+                await MainActor.run { if self.generation == g, self.hexMode { self.render(p) } }
+            }
+            return
+        }
+        render(payload)
+    }
+
+    private func render(_ payload: PreviewPayload) {
+        current?.removeFromSuperview(); current = nil
         let v: NSView
         switch payload {
         case .text(let t, let tokens, _, _): v = Self.textScroll(Self.highlighted(t, tokens), wrap: wrap, numbers: true)
@@ -132,6 +160,7 @@ enum PreviewPayload: Sendable {
         case .image(let u):
             let iv = NSImageView(image: NSImage(contentsOf: u) ?? NSImage()); iv.imageScaling = .scaleProportionallyUpOrDown; v = iv
         case .pdf(let u): v = PDFBox(url: u)
+        case .hex(let u, let size, let local): v = HexView(url: u, size: size, local: local)
         case .message(let m):
             let l = themedLabel(m, color: Theme.muted); l.alignment = .center
             let box = NSView(); box.addSubview(l)

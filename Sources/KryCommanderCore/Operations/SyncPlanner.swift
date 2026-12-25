@@ -81,12 +81,3 @@ public struct SyncSummary: Sendable, Equatable {
     /// The N of "Apply N changes": one per row that is copied or trashed.
     public var changes: Int { toRight.rows + toLeft.rows + trash.rows }
 }
-
-/// Count word form: English one/other, Czech 1 / 2-4 / 5+ (`many` = other).
-public enum PluralForm: Sendable {
-    case one, few, many
-    public static func of(_ n: Int, czech: Bool) -> PluralForm {
-        if n == 1 { return .one }
-        return czech && (2...4).contains(n) ? .few : .many
-    }
-}

@@ -31,7 +31,9 @@ public struct TreeState: Sendable {
         rebuild(); cursorPath = rows.first?.url.path
     }
 
-    public var cursor: Int? { cursorPath.flatMap { p in rows.firstIndex { $0.url.path == p } } }
+    /// Row index of every row path, rebuilt with the rows: cursor lookups are O(1).
+    private var rowIndex: [String: Int] = [:]
+    public var cursor: Int? { cursorPath.flatMap { rowIndex[$0] } }
     public var cursorRow: TreeRow? { cursor.map { rows[$0] } }
 
     /// Lazy: a folder is listed the first time it is expanded (or needed for a filter); an unreadable one is empty.
@@ -90,7 +92,13 @@ public struct TreeState: Sendable {
             out = out.indices.filter { keep[$0] }.map { out[$0] }
         }
         rows = out
-        if cursor == nil { cursorPath = rows.first?.url.path }
+        rowIndex = Dictionary(out.enumerated().map { ($1.url.path, $0) }, uniquingKeysWith: { a, _ in a })
+        if cursor == nil {
+            // a collapsed or filtered-out cursor row moves to its nearest visible ancestor
+            var a = cursorPath.map { ($0 as NSString).deletingLastPathComponent }
+            while let p = a, p.count > 1, rowIndex[p] == nil { a = (p as NSString).deletingLastPathComponent }
+            cursorPath = a.flatMap { rowIndex[$0] != nil ? $0 : nil } ?? rows.first?.url.path
+        }
     }
 
     public mutating func move(_ m: CursorMove) {

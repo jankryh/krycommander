@@ -145,17 +145,25 @@ public enum MultiRename {
 
     /// One row per item, in the given (pane) order. `existing` = every name in the folder; items not in the batch stay untouched.
     public static func preview(items: [RenameItem], spec: MultiRenameSpec, existing: Set<String>,
+                               existingIn: [String: Set<String>] = [:],
                                timeZone: TimeZone = .current) throws(CoreError) -> [RenameRow] {
         let names = try items.enumerated().map { (i, it) throws(CoreError) in try newName(it, index: i, spec: spec, timeZone: timeZone) }
         let fold = Naming.foldCaseNFC
-        let untouched = Set(existing.subtracting(items.map(\.name)).map(fold))
+        // Branch view: items of different folders never clash; every key carries the item's own folder.
+        func folder(_ it: RenameItem) -> String { it.url.deletingLastPathComponent().standardizedFileURL.path }
+        func key(_ it: RenameItem, _ n: String) -> String { folder(it) + "\u{0}" + fold(n) }
+        var untouched = Set<String>()
+        for f in Set(items.map(folder)) {
+            let inFolder = Set(items.filter { folder($0) == f }.map(\.name))
+            for n in (existingIn[f] ?? existing).subtracting(inFolder) { untouched.insert(f + "\u{0}" + fold(n)) }
+        }
         var count: [String: Int] = [:]
-        for n in names { count[fold(n), default: 0] += 1 }
+        for (it, n) in zip(items, names) { count[key(it, n), default: 0] += 1 }
         // Unchanged items also keep their name, so a changed row aiming at it is a duplicate too.
         var keep: [String: Int] = [:]
-        for (it, n) in zip(items, names) where it.name == n { keep[fold(n)] = 1 }
+        for (it, n) in zip(items, names) where it.name == n { keep[key(it, n)] = 1 }
         return zip(items, names).map { it, n in
-            let f = fold(n)
+            let f = key(it, n)
             if it.name == n { return RenameRow(item: it, newName: n, status: .unchanged, reason: nil) }
             do { try Naming.validate(n, existing: []) }
             catch { return RenameRow(item: it, newName: n, status: .invalid, reason: (error as? CoreError) ?? .invalidName(n)) }

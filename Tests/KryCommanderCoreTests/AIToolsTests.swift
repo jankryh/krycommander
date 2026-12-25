@@ -21,7 +21,7 @@ import Foundation
     @Test("M4-AC-04 list/glob/grep/read work inside the root and hand out run-scoped ids")
     func happy() throws {
         let (t, root, _) = try Self.world(); _ = t
-        let tb = AIToolbox(roots: [root])
+        let tb = AIToolbox(isPlaceholder: { _ in false }, roots: [root])
         let list = tb.call(name: "list_directory", arguments: Self.args(["path": root.appendingPathComponent("docs").path]))
         #expect(list.contains("a.txt") && list.contains("b.md") && list.contains("sub") && !list.contains("filelink"))
         #expect(list.contains("\(tb.files.runID)-1"))
@@ -39,7 +39,7 @@ import Foundation
     @Test("M4-AC-04 outside roots, .. traversal, relative paths and symlinks resolving outside are refused")
     func confinement() throws {
         let (t, root, outside) = try Self.world(); _ = t
-        let tb = AIToolbox(roots: [root])
+        let tb = AIToolbox(isPlaceholder: { _ in false }, roots: [root])
         for p in [outside.path, root.path + "/../outside", root.path + "/docs/../../outside/o.txt", "docs", "", root.path + "/link",
                   root.path + "/link/o.txt", root.path + "/docs/filelink", "/etc", "/"] {
             for tool in ["list_directory", "glob", "grep"] {
@@ -51,13 +51,13 @@ import Foundation
         #expect(!tb.call(name: "grep", arguments: Self.args(["path": root.path, "text": "outside data"])).contains("o.txt"))   // links are never walked
         #expect(!tb.call(name: "glob", arguments: Self.args(["path": root.path, "pattern": "**"])).contains("o.txt"))
         #expect(tb.call(name: "read_file", arguments: Self.args(["file": "zzz-99"])).hasPrefix("error"))                   // unknown id
-        #expect(AIToolbox(roots: [root]).call(name: "read_file", arguments: Self.args(["file": "\(tb.files.runID)-1"])).hasPrefix("error"))
+        #expect(AIToolbox(isPlaceholder: { _ in false }, roots: [root]).call(name: "read_file", arguments: Self.args(["file": "\(tb.files.runID)-1"])).hasPrefix("error"))
     }
 
     @Test("M4-AC-04 credential paths are excluded from listing, search, read and the id table")
     func credentials() throws {
         let (t, root, _) = try Self.world(); _ = t
-        let tb = AIToolbox(roots: [root])
+        let tb = AIToolbox(isPlaceholder: { _ in false }, roots: [root])
         let all = tb.call(name: "list_directory", arguments: Self.args(["path": root.path]))
             + tb.call(name: "glob", arguments: Self.args(["path": root.path, "pattern": "**"]))
             + tb.call(name: "grep", arguments: Self.args(["path": root.path, "text": "e"]))
@@ -73,7 +73,7 @@ import Foundation
         }
         #expect(!tb.files.all.contains { ApprovedRoots.isCredential($0.entry.url.path) })
         // a root that is itself a credential folder grants nothing
-        #expect(AIToolbox(roots: [root.appendingPathComponent(".ssh")]).call(name: "list_directory", arguments: Self.args(["path": root.appendingPathComponent(".ssh").path])).hasPrefix("error"))
+        #expect(AIToolbox(isPlaceholder: { _ in false }, roots: [root.appendingPathComponent(".ssh")]).call(name: "list_directory", arguments: Self.args(["path": root.appendingPathComponent(".ssh").path])).hasPrefix("error"))
         for c in ["/h/.ssh/x", "/h/.gnupg", "/h/Library/Keychains/login.keychain-db", "/h/.env", "/h/.env.local", "/h/a.pem", "/h/b.key", "/h/id_rsa", "/h/id_rsa.pub", "/h/.netrc", "/h/.AWS/credentials"] {
             #expect(ApprovedRoots.isCredential(c), "\(c)")
         }
@@ -85,7 +85,7 @@ import Foundation
         let t = try TempDir.make(["r/big.txt": .file(String(repeating: "x", count: 14_000)), "r/huge.txt": .file("h")])
         for i in 0..<130 { try t.add("r/many/f\(i).txt", .file("hit")) }
         let root = t.path("r").resolvingSymlinksInPath()
-        let tb = AIToolbox(roots: [root])
+        let tb = AIToolbox(isPlaceholder: { _ in false }, roots: [root])
         let many = root.appendingPathComponent("many").path
         let list = tb.call(name: "list_directory", arguments: AIToolsTests.args(["path": many]))
         #expect(list.split(separator: "\n").count == 101 && list.contains("truncated: 30"))
@@ -108,7 +108,7 @@ import Foundation
         #expect(tb.call(name: "read_file", arguments: "{not json").hasPrefix("error"))
         #expect(tb.call(name: "read_file", arguments: String(repeating: "[", count: 70_000)).hasPrefix("error"))
         #expect(tb.call(name: "rm_rf", arguments: "{}").hasPrefix("error"))
-        let capped = AIToolbox(roots: [root], examinedCap: 50).call(name: "glob", arguments: AIToolsTests.args(["path": root.path, "pattern": "**"]))
+        let capped = AIToolbox(isPlaceholder: { _ in false }, roots: [root], examinedCap: 50).call(name: "glob", arguments: AIToolsTests.args(["path": root.path, "pattern": "**"]))
         #expect(capped.contains("search stopped") && capped.split(separator: "\n").count <= 52)
         #expect(AIToolbox.maxExamined == 100_000 && AIToolbox.maxResults == 100 && AIToolbox.pageChars == 6_000)
     }
@@ -117,8 +117,8 @@ import Foundation
     func pdf() throws {
         let t = try TempDir.make(["r/x.pdf": .file("%PDF-1.4")])
         let root = t.path("r").resolvingSymlinksInPath(), f = root.appendingPathComponent("x.pdf").path
-        #expect(AIToolbox(roots: [root]).call(name: "read_file", arguments: AIToolsTests.args(["file": f])).hasPrefix("error"))
-        #expect(AIToolbox(roots: [root], pdfText: { _ in "pdf words" }).call(name: "read_file", arguments: AIToolsTests.args(["file": f])).contains("pdf words"))
+        #expect(AIToolbox(isPlaceholder: { _ in false }, roots: [root]).call(name: "read_file", arguments: AIToolsTests.args(["file": f])).hasPrefix("error"))
+        #expect(AIToolbox(isPlaceholder: { _ in false }, roots: [root], pdfText: { _ in "pdf words" }).call(name: "read_file", arguments: AIToolsTests.args(["file": f])).contains("pdf words"))
     }
 
     @Test("M4-AC-04 glob is linear: pathological pattern over long names finishes fast")
@@ -127,7 +127,7 @@ import Foundation
         for i in 0..<25 { try t.add("r/\(String(repeating: "a", count: 40))\(i)", .file("x")) }
         let root = t.path("r").resolvingSymlinksInPath()
         let start = Date()   // the 10 s bound only catches a hang (backtracking blow-up), no speed claim
-        let out = AIToolbox(roots: [root]).call(name: "glob", arguments: Self.args(["path": root.path, "pattern": "*a*a*a*a*a*a*b"]))
+        let out = AIToolbox(isPlaceholder: { _ in false }, roots: [root]).call(name: "glob", arguments: Self.args(["path": root.path, "pattern": "*a*a*a*a*a*a*b"]))
         #expect(Date().timeIntervalSince(start) < 10 && out == "(no results)")
         let m = AIToolbox.globMatcher("**/A?*.TXT")!
         #expect(m("x/y/ab.txt") && !m("ab.txt") && AIToolbox.globMatcher("*.txt")!("A.TXT") && !AIToolbox.globMatcher("*.txt")!("d/a.txt"))
@@ -137,7 +137,7 @@ import Foundation
     func cancelledWalk() async throws {
         let t = try TempDir.make([:])
         for i in 0..<20 { try t.add("r/f\(i).txt", .file("hit")) }
-        let root = t.path("r").resolvingSymlinksInPath(), tb = AIToolbox(roots: [root])
+        let root = t.path("r").resolvingSymlinksInPath(), tb = AIToolbox(isPlaceholder: { _ in false }, roots: [root])
         let a = AIToolsTests.args(["path": root.path, "pattern": "*.txt"]), b = AIToolsTests.args(["path": root.path, "text": "hit"])
         let out = await Task { withUnsafeCurrentTask { $0?.cancel() }; return tb.call(name: "glob", arguments: a) }.value
         #expect(out.contains("cancelled") && !out.contains("f19.txt"))

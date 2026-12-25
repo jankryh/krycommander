@@ -26,10 +26,10 @@ public final class AIAgentLoop: @unchecked Sendable {       // used from one tas
     private var messages: [AIMessage] = []
     private let system: String
 
-    public init(config: AIConfig, apiKey: String, transport: any HTTPTransport, toolbox: AIToolbox? = nil,
+    public init(isPlaceholder: @escaping @Sendable (URL) -> Bool, config: AIConfig, apiKey: String, transport: any HTTPTransport, toolbox: AIToolbox? = nil,
                 clock: any Clock = SystemClock(), pdfText: (@Sendable (URL) -> String?)? = nil) {
         self.config = config; self.apiKey = apiKey; self.transport = transport; self.clock = clock
-        self.toolbox = toolbox ?? AIToolbox(roots: config.approvedRoots, pdfText: pdfText)
+        self.toolbox = toolbox ?? AIToolbox(isPlaceholder: isPlaceholder, roots: config.approvedRoots, pdfText: pdfText)
         system = Self.systemPrompt(roots: self.toolbox.roots.roots)
     }
 

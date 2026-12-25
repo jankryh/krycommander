@@ -8,7 +8,7 @@ import Foundation
     func summary() async throws {
         let t = try TempDir.make(["L/lonly": .file("12345"), "L/dir/a": .file("a"), "L/dir/b": .file("bb"), "R/ronly": .file("zz"),
                                   "L/eq": .file("1", modified: Date(timeIntervalSince1970: 1000)), "R/eq": .file("1", modified: Date(timeIntervalSince1970: 1000))])
-        var r = try await FolderCompare.compare(left: t.path("L"), right: t.path("R"), options: CompareOptions())
+        var r = try await FolderCompare.compare(left: t.path("L"), right: t.path("R"), options: CompareOptions(), isPlaceholder: { _ in false })
         let s = SyncPlanner.summary(r)
         #expect(s.toRight == .init(rows: 2, files: 3, folders: 1, bytes: 8) && s.toLeft == .init(rows: 1, files: 1, bytes: 2) && s.trash.rows == 0)
         #expect(s.changes == 3)
@@ -23,7 +23,7 @@ import Foundation
     @Test("a folder facing a file keeps real totals, never a 0-file folder")
     func clashTotals() async throws {
         let t = try TempDir.make(["L/c": .file("f"), "R/c/x": .file("12"), "R/c/y": .file("3")])
-        let r = try await FolderCompare.compare(left: t.path("L"), right: t.path("R"), options: CompareOptions())
+        let r = try await FolderCompare.compare(left: t.path("L"), right: t.path("R"), options: CompareOptions(), isPlaceholder: { _ in false })
         #expect(r.rows[0].status == .typeConflict && r.rows[0].right?.items == 2 && r.rows[0].right?.size == 3)
     }
 

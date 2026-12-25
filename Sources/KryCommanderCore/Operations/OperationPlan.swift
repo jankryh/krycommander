@@ -38,9 +38,15 @@ public struct OperationPlan: Sendable, Codable, Identifiable {
     public let nodes: [PlannedNode]        // full tree incl. nested
     public let strategy: MoveStrategy?
     public let totals: Totals
+    /// Branch-view copy/move: the relative subfolders are recreated, `replan` keeps them.
+    public let isBranch: Bool
+    /// Copy within one clone-capable volume: the copier asks for copy-on-write clones (instant, best effort, falls back to a normal copy).
+    public let cloneCopy: Bool
 
     public init(kind: OperationKind, policy: ConflictPolicy, destinationFolder: URL?, topLevel: [PlannedNode],
-                nodes: [PlannedNode], strategy: MoveStrategy?) {
+                nodes: [PlannedNode], strategy: MoveStrategy?, isBranch: Bool = false, cloneCopy: Bool = false) {
+        self.isBranch = isBranch
+        self.cloneCopy = cloneCopy && (kind == .copy || kind == .clone)   // a move never clones
         id = UUID(); self.kind = kind; self.policy = policy; self.destinationFolder = destinationFolder
         self.topLevel = topLevel; self.nodes = nodes; self.strategy = strategy
         var t = Totals()
@@ -48,7 +54,20 @@ public struct OperationPlan: Sendable, Codable, Identifiable {
         totals = t
     }
 
-    public var conflicts: [PlannedNode] { nodes.filter { $0.resolution != .create } }
+    /// Plans written before 1.4 have no `isBranch` key.
+    public init(from d: any Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id); kind = try c.decode(OperationKind.self, forKey: .kind)
+        policy = try c.decode(ConflictPolicy.self, forKey: .policy)
+        destinationFolder = try c.decodeIfPresent(URL.self, forKey: .destinationFolder)
+        topLevel = try c.decode([PlannedNode].self, forKey: .topLevel); nodes = try c.decode([PlannedNode].self, forKey: .nodes)
+        strategy = try c.decodeIfPresent(MoveStrategy.self, forKey: .strategy); totals = try c.decode(Totals.self, forKey: .totals)
+        isBranch = try c.decodeIfPresent(Bool.self, forKey: .isBranch) ?? false
+        cloneCopy = try c.decodeIfPresent(Bool.self, forKey: .cloneCopy) ?? false
+    }
+
+    /// A branch plan's merge into an existing folder is not a conflict by itself, only its files are.
+    public var conflicts: [PlannedNode] { nodes.filter { $0.resolution != .create && !(isBranch && $0.kind == .directory && $0.resolution == .merge) } }
     /// First few conflicts for the review sheet (full list = `conflicts`).
     public var conflictExamples: [PlannedNode] { Array(conflicts.prefix(5)) }
     /// Replacements whose destination is newer than the source ("N newer files will be replaced").
@@ -98,7 +117,7 @@ extension OperationPlan {
                                        resolution: t.resolution, bytes: bytes, items: items, group: new))
             }
         }
-        return OperationPlan(kind: kind, policy: policy, destinationFolder: destinationFolder, topLevel: top, nodes: all, strategy: strategy)
+        return OperationPlan(kind: kind, policy: policy, destinationFolder: destinationFolder, topLevel: top, nodes: all, strategy: strategy, isBranch: isBranch, cloneCopy: cloneCopy)
     }
 }
 

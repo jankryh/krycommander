@@ -36,6 +36,13 @@ public enum CoreError: Error, Sendable, Codable, Equatable {
     case invalidContent(String)
     // M1-AC-34: copy into the folder the source already lives in under stopOnConflict (payload = suggested name)
     case selfTarget(String)
+    // 1.4: content search (payload = the pattern the user typed)
+    case invalidPattern(String)
+    // 1.4: compare targets (payload = what is wrong with the choice)
+    case compareTargets(String)
+    // 1.4: user commands (payloads: the placeholder with nothing to stand for / the bad placeholder and its position)
+    case noTarget(String)
+    case invalidPlaceholder(String)
 
     public var localizationKey: String {
         switch self {
@@ -67,6 +74,10 @@ public enum CoreError: Error, Sendable, Codable, Equatable {
         case .changedOnDisk: "error.changedOnDisk"
         case .invalidContent: "error.invalidContent"
         case .selfTarget: "error.selfTarget"
+        case .invalidPattern: "error.invalidPattern"
+        case .compareTargets: "error.compareTargets"
+        case .noTarget: "error.noTarget"
+        case .invalidPlaceholder: "error.invalidPlaceholder"
         }
     }
 
@@ -78,6 +89,7 @@ public enum CoreError: Error, Sendable, Codable, Equatable {
         "error.changedSince", "error.originalOccupied", "error.missingInTrash", "error.alreadyUndone", "error.notUndoable",
         "error.unsupportedArchive", "error.corruptArchive", "error.encryptedArchive", "error.unsafeArchive", "error.invalidMask", "error.invalidServer",
         "error.notEditable", "error.changedOnDisk", "error.invalidContent", "error.selfTarget",
+        "error.invalidPattern", "error.compareTargets", "error.noTarget", "error.invalidPlaceholder",
     ]
 
     /// Path or name the error is about (nil for `.noOp`).
@@ -89,7 +101,8 @@ public enum CoreError: Error, Sendable, Codable, Equatable {
              .changedSinceReview(let p), .invalidName(let p), .verifyFailed(let p), .unsupported(let p),
              .changedSince(let p), .originalOccupied(let p), .missingInTrash(let p), .alreadyUndone(let p),
              .notUndoable(let p), .unsupportedArchive(let p), .corruptArchive(let p), .encryptedArchive(let p), .unsafeArchive(let p), .invalidMask(let p), .invalidServer(let p),
-             .notEditable(let p), .changedOnDisk(let p), .invalidContent(let p), .selfTarget(let p): p
+             .notEditable(let p), .changedOnDisk(let p), .invalidContent(let p), .selfTarget(let p),
+             .invalidPattern(let p), .compareTargets(let p), .noTarget(let p), .invalidPlaceholder(let p): p
         case .io(let p, _): p
         }
     }
