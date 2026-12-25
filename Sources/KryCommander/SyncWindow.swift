@@ -70,12 +70,8 @@ struct SyncView: View {
         case .typeConflict: (L("sync.status.conflict"), .red)
         }
     }
-    private static let czech = uiLocale.language.languageCode?.identifier == "cs"
-    /// "4 files" / "4 soubory": key + .one/.few/.many from Core's PluralForm.
-    private func count(_ key: String, _ n: Int) -> String {
-        let f = PluralForm.of(n, czech: Self.czech)
-        return L(key + (f == .one ? ".one" : f == .few ? ".few" : ".many"), n)
-    }
+    /// "4 files" / "4 soubory": the key comes from Core's `Plural`.
+    private func count(_ key: String, _ n: Int) -> String { L(Plural.key(key, n, locale: uiLocale), n) }
     private func applyTitle(_ n: Int) -> String { count("sync.apply", n) }
     private func counts(_ t: SyncSummary.Totals) -> String {
         ([count("sync.files", t.files)] + (t.folders > 0 ? [count("sync.folders", t.folders)] : [])).joined(separator: ", ")
