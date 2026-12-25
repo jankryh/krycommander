@@ -35,7 +35,7 @@ import KryCommanderCore
     private(set) var active: PaneViewController
     var other: PaneViewController { active === left ? right : left }
     let split = NSSplitView()
-    let planner = Planner()
+    let planner = Planner(canClone: volumeSupportsFileCloning)
     let preview = PreviewPane()
     var previewOn = false
     var editors: [EditorWindowController] = []

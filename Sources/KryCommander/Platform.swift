@@ -64,3 +64,9 @@ struct WorkspaceTrash: Trash {
         NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
     }
 }
+
+/// Whether the volume holding `url` can clone files (APFS). mac_risk: `volumeSupportsFileCloningKey` written from memory;
+/// any failure reads as "no", which only means a normal copy.
+@Sendable func volumeSupportsFileCloning(_ url: URL) -> Bool {
+    (try? url.resourceValues(forKeys: [.volumeSupportsFileCloningKey]))?.volumeSupportsFileCloning == true
+}

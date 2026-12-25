@@ -60,6 +60,7 @@
 
 "review.copy" = "Kopírovat";
 "review.move" = "Přesunout";
+"review.cloneNote" = "Klon (okamžitě, bez dalšího místa, dokud ho nezměníš)";
 "review.trash" = "Přesunout do Koše";
 "review.destination" = "Cíl";
 "review.sources" = "Položky";

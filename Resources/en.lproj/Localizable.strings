@@ -60,6 +60,7 @@
 
 "review.copy" = "Copy";
 "review.move" = "Move";
+"review.cloneNote" = "Clone (instant, no extra space until changed)";
 "review.trash" = "Move to Trash";
 "review.destination" = "Destination";
 "review.sources" = "Items";
