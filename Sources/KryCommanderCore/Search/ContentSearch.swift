@@ -31,6 +31,8 @@ public enum ContentEvent: Sendable, Equatable {
 /// A validated, compiled search. Hold it inside one task (the regex object is not shared across threads).
 public struct CompiledContentSearch {
     let regex: NSRegularExpression
+    /// Plain-text search (escaped pattern, optionally whole-word): linear, so no per-line deadline applies.
+    var literal = false
 }
 
 /// Grep over a folder tree (V14-AC-01..06). Never follows symlinks, never opens an iCloud placeholder (ADR 0013).
@@ -51,7 +53,8 @@ public enum ContentSearch {
         guard !spec.text.isEmpty, spec.text.count <= maxPatternLength else { throw .invalidPattern(spec.text) }
         var p = spec.regex ? spec.text : NSRegularExpression.escapedPattern(for: spec.text)
         if spec.wholeWord { p = #"(?<![\p{L}\p{N}_])(?:"# + p + #")(?![\p{L}\p{N}_])"# }
-        do { return CompiledContentSearch(regex: try NSRegularExpression(pattern: p, options: spec.caseSensitive ? [] : [.caseInsensitive])) }
+        do { return CompiledContentSearch(regex: try NSRegularExpression(pattern: p, options: spec.caseSensitive ? [] : [.caseInsensitive]),
+                                          literal: !spec.regex) }
         catch { throw .invalidPattern(spec.text) }
     }
 
@@ -157,8 +160,11 @@ public enum ContentSearch {
         let ns = NSRange(s.startIndex..., in: s)
         var found: [NSRange] = [], timedOut = false
         let deadline = Date().addingTimeInterval(budget)
-        c.regex.enumerateMatches(in: s, options: [.reportProgress], range: ns) { m, flags, stop in
-            if flags.contains(.progress) { if Date() > deadline { stop.pointee = true; found = []; timedOut = true }; return }
+        // Only a user regex can backtrack catastrophically. A literal search never times out, and a timed-out
+        // regex keeps the matches it already found (a descheduled thread must not make real hits disappear).
+        let options: NSRegularExpression.MatchingOptions = c.literal ? [] : [.reportProgress]
+        c.regex.enumerateMatches(in: s, options: options, range: ns) { m, flags, stop in
+            if flags.contains(.progress) { if Date() > deadline { stop.pointee = true; timedOut = true }; return }
             if let r = m?.range, r.length > 0, found.count < maxRangesPerLine { found.append(r) }
         }
         gaveUp = timedOut

@@ -110,6 +110,19 @@ final class RecordingReader: ChunkReader, @unchecked Sendable {   // lock-guarde
         #expect(o.searched == 0 && o.skipped == 1 && Self.skips(ev)["big.log"] == .regexTimeout)
     }
 
+    @Test("V14-AC-01 a plain (literal) search never times out: an expired line budget keeps every hit and skips no file")
+    func literalIgnoresLineBudget() throws {
+        let body = (0..<2_000).map { $0 % 100 == 0 ? "needle at \($0)" : "hay \($0)" }.joined(separator: "\n")
+        let t = try TempDir.make(["f.txt": .file(body)])
+        for whole in [false, true] {
+            var s = ContentSearchSpec(text: "needle"); s.wholeWord = whole
+            var ev: [ContentEvent] = []
+            let o = try ContentSearch.walk(root: t.url, spec: s, isPlaceholder: { _ in false }, shouldStop: { false }, lineBudget: -1, emit: { ev.append($0) })
+            #expect(o.searched == 1 && o.skipped == 0 && Self.skips(ev).isEmpty)
+            #expect(Self.hits(ev).count == 20)
+        }
+    }
+
     @Test("V14-AC-02 stalled lines that are not in a row do not skip the file")
     func scatteredStallsKeepFile() throws {
         let hot = String(repeating: "a", count: 2000) + "!", ok = "fine line"
