@@ -611,6 +611,8 @@
 "network.error.ftpUnsupported" = "FTP a FTPS nejsou podporované (posílají data nešifrovaně). Použij sftp://.";
 "error.unsafeSocketDir" = "Složka pro spojení %@ není soukromá (cizí vlastník, oprávnění nebo odkaz), proto ji nepoužívám";
 "error.invalidRemotePath" = "Cestu na serveru nelze použít: %@";
+"error.corruptStatus" = "Stav gitu se nepodařilo přečíst: %@";
+"error.wouldDeleteAllCopies" = "Přesun do Koše by odstranil všechny kopie ve skupině: %@";
 "error.unaddressableName" = "Tohle jméno přes SFTP nelze bezpečně použít: %@";
 "error.corruptListing" = "Výpis složky ze serveru se nepodařilo přečíst: %@";
 "cmd.settings" = "Nastavení";

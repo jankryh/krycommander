@@ -611,6 +611,8 @@
 "network.error.ftpUnsupported" = "FTP and FTPS are not supported (they send data in clear text). Use sftp:// instead.";
 "error.unsafeSocketDir" = "The connection folder %@ is not private (wrong owner, mode or a link), so I did not use it";
 "error.invalidRemotePath" = "Not a usable server path: %@";
+"error.corruptStatus" = "Git status could not be read: %@";
+"error.wouldDeleteAllCopies" = "Moving to the Trash would remove every copy in a group: %@";
 "error.unaddressableName" = "This name cannot be used over SFTP safely: %@";
 "error.corruptListing" = "The server folder listing could not be read: %@";
 "cmd.settings" = "Settings";

@@ -49,6 +49,9 @@ public enum CoreError: Error, Sendable, Codable, Equatable {
     case invalidRemotePath(String)
     case unaddressableName(String)
     case corruptListing(String)
+    // 1.5: git status output that does not parse; the duplicate finder refusing to empty a group (payload = group label)
+    case corruptStatus(String)
+    case wouldDeleteAllCopies(String)
 
     public var localizationKey: String {
         switch self {
@@ -89,6 +92,8 @@ public enum CoreError: Error, Sendable, Codable, Equatable {
         case .invalidRemotePath: "error.invalidRemotePath"
         case .unaddressableName: "error.unaddressableName"
         case .corruptListing: "error.corruptListing"
+        case .corruptStatus: "error.corruptStatus"
+        case .wouldDeleteAllCopies: "error.wouldDeleteAllCopies"
         }
     }
 
@@ -102,6 +107,7 @@ public enum CoreError: Error, Sendable, Codable, Equatable {
         "error.notEditable", "error.changedOnDisk", "error.invalidContent", "error.selfTarget",
         "error.invalidPattern", "error.compareTargets", "error.noTarget", "error.invalidPlaceholder",
         "network.error.ftpUnsupported", "error.unsafeSocketDir", "error.invalidRemotePath", "error.unaddressableName", "error.corruptListing",
+        "error.corruptStatus", "error.wouldDeleteAllCopies",
     ]
 
     /// Path or name the error is about (nil for `.noOp`).
@@ -115,7 +121,8 @@ public enum CoreError: Error, Sendable, Codable, Equatable {
              .notUndoable(let p), .unsupportedArchive(let p), .corruptArchive(let p), .encryptedArchive(let p), .unsafeArchive(let p), .invalidMask(let p), .invalidServer(let p),
              .notEditable(let p), .changedOnDisk(let p), .invalidContent(let p), .selfTarget(let p),
              .invalidPattern(let p), .compareTargets(let p), .noTarget(let p), .invalidPlaceholder(let p),
-             .unsafeSocketDir(let p), .invalidRemotePath(let p), .unaddressableName(let p), .corruptListing(let p): p
+             .unsafeSocketDir(let p), .invalidRemotePath(let p), .unaddressableName(let p), .corruptListing(let p),
+             .corruptStatus(let p), .wouldDeleteAllCopies(let p): p
         case .io(let p, _): p
         }
     }
