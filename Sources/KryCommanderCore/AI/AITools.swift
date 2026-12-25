@@ -61,11 +61,12 @@ public final class AIToolbox: @unchecked Sendable {      // table is internally 
     public let roots: ApprovedRoots
     public let files: FileIDTable
     private let pdfText: (@Sendable (URL) -> String?)?
+    private let isPlaceholder: @Sendable (URL) -> Bool   // iCloud guard (ADR 0013): no fail-open default
     private let examinedCap: Int
 
-    public init(roots: [URL], files: FileIDTable = FileIDTable(), pdfText: (@Sendable (URL) -> String?)? = nil, examinedCap: Int = AIToolbox.maxExamined) {
+    public init(isPlaceholder: @escaping @Sendable (URL) -> Bool, roots: [URL], files: FileIDTable = FileIDTable(), pdfText: (@Sendable (URL) -> String?)? = nil, examinedCap: Int = AIToolbox.maxExamined) {
         self.examinedCap = examinedCap
-        self.roots = ApprovedRoots(roots); self.files = files; self.pdfText = pdfText
+        self.roots = ApprovedRoots(roots); self.files = files; self.pdfText = pdfText; self.isPlaceholder = isPlaceholder
     }
 
     public func call(name: String, arguments: String) -> String {
@@ -144,7 +145,7 @@ public final class AIToolbox: @unchecked Sendable {      // table is internally 
         let capped = walk(dir, examined: &examined) { u, i in
             guard i.kind == .file, i.mark.size > 0, i.mark.size <= Int64(Self.maxFileBytes) else { return true }
             guard budget > 0 else { return false }
-            guard let h = try? FileHandle(forReadingFrom: u) else { return true }
+            guard !isPlaceholder(u), let h = try? FileHandle(forReadingFrom: u) else { return true }
             defer { try? h.close() }
             let data = (try? h.read(upToCount: Self.grepReadBytes)) ?? Data()
             budget -= data.count
@@ -171,6 +172,7 @@ public final class AIToolbox: @unchecked Sendable {      // table is internally 
             url = u
         } else if let u = roots.resolve(ref) { url = u } else { return "error: unknown file id or path outside the approved roots" }
         guard let info = try? FileInfo.read(url), info.kind == .file else { return "error: not a file" }
+        guard !isPlaceholder(url) else { return "error: not downloaded (iCloud)" }
         guard info.mark.size <= Int64(Self.maxFileBytes) else { return "error: file is larger than 32 MiB" }
         let text: String
         if url.pathExtension.lowercased() == "pdf" {

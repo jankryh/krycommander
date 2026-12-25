@@ -6,7 +6,7 @@ public struct CloudFacts: Sendable, Equatable {
     public var isUbiquitous: Bool
     public var status: Status?
     public var isDownloading: Bool, isUploading: Bool, isUploaded: Bool
-    public init(isUbiquitous: Bool = false, status: Status? = nil, isDownloading: Bool = false, isUploading: Bool = false, isUploaded: Bool = true) {
+    public init(isUbiquitous: Bool = false, status: Status? = nil, isDownloading: Bool = false, isUploading: Bool = false, isUploaded: Bool = false) {   // unknown upload state is not evictable
         self.isUbiquitous = isUbiquitous; self.status = status
         self.isDownloading = isDownloading; self.isUploading = isUploading; self.isUploaded = isUploaded
     }
@@ -20,7 +20,7 @@ public enum CloudState: String, Sendable, Equatable, CaseIterable {
     public static func from(_ f: CloudFacts, name: String? = nil) -> CloudState {
         let stub = name.map(CloudPlaceholder.isLegacyName) ?? false
         guard f.isUbiquitous || stub else { return .local }
-        if stub || f.status == .notDownloaded { return f.isDownloading ? .downloading : .notDownloaded }
+        if stub || (f.status != .current && f.status != .downloaded) { return f.isDownloading ? .downloading : .notDownloaded }
         return f.isUploading || !f.isUploaded ? .uploading : .downloaded
     }
 

@@ -35,6 +35,7 @@ final class CloneProbeCopier: FileCopier, @unchecked Sendable {   // lock-guarde
         let t = try fixture()
         let other = Planner(volumes: FakeVolumes(other: [t.path("x").path]), canClone: yes)
         #expect(try other.copy([t.path("s/a.txt")], into: t.path("x"), policy: .skip).cloneCopy == false)      // cross volume
+        #expect(try other.copy(pairs: [(t.path("s/a.txt"), t.path("x"))], root: t.path("x"), policy: .skip).cloneCopy == false)   // m1: pairs, cross volume
         #expect(try Planner().copy([t.path("s/a.txt")], into: t.path("d"), policy: .skip).cloneCopy == false)  // capability off
         let mixed = Planner(volumes: FakeVolumes(other: [t.path("s/t").path]), canClone: yes)
         #expect(try mixed.copy([t.path("s/a.txt"), t.path("s/t")], into: t.path("d"), policy: .skip).cloneCopy == false) // one source elsewhere

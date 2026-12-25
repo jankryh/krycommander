@@ -18,7 +18,7 @@ final class CountingReader: ChunkReader, @unchecked Sendable {   // lock-guarded
 
 @Suite struct FolderSyncTests {
     func compare(_ t: TempDir, _ o: CompareOptions = CompareOptions(), reader: any ChunkReader = FileChunkReader()) async throws -> CompareResult {
-        try await FolderCompare.compare(left: t.path("L"), right: t.path("R"), options: o, reader: reader)
+        try await FolderCompare.compare(left: t.path("L"), right: t.path("R"), options: o, isPlaceholder: { _ in false }, reader: reader)
     }
     func status(_ r: CompareResult) -> [String: CompareStatus] { Dictionary(uniqueKeysWithValues: r.rows.map { ($0.relativePath, $0.status) }) }
 

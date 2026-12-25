@@ -14,13 +14,14 @@ import KryCommanderCore
 
     init(url: URL, size: Int64, local: Bool) {
         isLocal = local && size > 0
-        if local, size > 0, let mapped = try? Data(contentsOf: url, options: .alwaysMapped) {
-            pager = HexPager(size: min(size, Int64(mapped.count))) { o, n in
+        let ph = Cloud.isPlaceholder(url)   // never map (= read) an evicted item
+        if local, size > 0, !ph, let mapped = try? Data(contentsOf: url, options: .alwaysMapped) {
+            pager = HexPager(size: min(size, Int64(mapped.count)), isPlaceholder: false) { o, n in
                 let s = Int(o), e = min(s + n, mapped.count)
                 return s < e ? mapped.subdata(in: s..<e) : Data()
             }
         } else {
-            pager = HexPager(size: size) { o, n in try FileChunkReader().read(url, offset: o, length: n) }
+            pager = HexPager(size: size, isPlaceholder: ph) { o, n in try FileChunkReader().read(url, offset: o, length: n) }
         }
         super.init(frame: .zero)
         let col = NSTableColumn(identifier: .init("hex")); col.resizingMask = .autoresizingMask

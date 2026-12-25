@@ -10,11 +10,11 @@ enum Cloud {
 
     nonisolated static func facts(_ url: URL) -> CloudFacts {
         guard let v = try? url.resourceValues(forKeys: keys) else { return CloudFacts() }
-        let status: CloudFacts.Status? = v.ubiquitousItemDownloadingStatus.map { s in
-            s == .notDownloaded ? .notDownloaded : s == .current ? .current : .downloaded
+        let status: CloudFacts.Status? = v.ubiquitousItemDownloadingStatus.flatMap { s -> CloudFacts.Status? in
+            s == .notDownloaded ? .notDownloaded : s == .current ? .current : s == .downloaded ? .downloaded : nil
         }
         return CloudFacts(isUbiquitous: v.isUbiquitousItem == true, status: status, isDownloading: v.ubiquitousItemIsDownloading == true,
-                          isUploading: v.ubiquitousItemIsUploading == true, isUploaded: v.ubiquitousItemIsUploaded ?? true)
+                          isUploading: v.ubiquitousItemIsUploading == true, isUploaded: v.ubiquitousItemIsUploaded ?? false)
     }
 
     nonisolated static func state(_ url: URL) -> CloudState { CloudState.from(facts(url), name: url.lastPathComponent) }

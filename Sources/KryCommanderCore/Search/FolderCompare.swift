@@ -48,7 +48,7 @@ public enum FolderCompare {
     /// `typeConflict` (never overwritten). Names are matched exactly; a left-only and a right-only name that differ only by
     /// case or Unicode normalization (`A.txt` / `a.txt`, NFD / NFC) are one skip-only `typeConflict` row, never two one-sided rows.
     public static func compare(left: URL, right: URL, options: CompareOptions,
-                               reader: any ChunkReader = FileChunkReader()) async throws -> CompareResult {
+                               isPlaceholder: @Sendable (URL) -> Bool, reader: any ChunkReader = FileChunkReader()) async throws -> CompareResult {
         for root in [left, right] where (try? FileInfo.read(root))?.kind != .directory { throw CoreError.typeMismatch(root.path) }
         if let a = FileIdentity.read(left), a == FileIdentity.read(right) { throw CoreError.noOp }   // the same folder twice
         let match: (@Sendable (String) -> Bool)? = options.filter.isEmpty ? nil : Glob.anyOf(options.filter)
@@ -89,7 +89,7 @@ public enum FolderCompare {
                 case (let a?, let b?):
                     if a.kind == .directory, b.kind == .directory { if options.recursive { stack.append(relPath) }; continue }
                     if let m = match, a.kind != .directory, b.kind != .directory, !m(name) { continue }
-                    let st = try status(a, b, options, reader)
+                    let st = try status(a, b, options, reader, isPlaceholder)
                     // A folder facing a file keeps its real subtree totals, never a misleading 0 files.
                     rows.append(CompareRow(relativePath: relPath, left: st == .typeConflict ? try totals(a) : a, right: st == .typeConflict ? try totals(b) : b, status: st))
                 case (nil, nil): break
@@ -132,11 +132,11 @@ public enum FolderCompare {
     }
 
     private static func status(_ a: CompareSide, _ b: CompareSide, _ o: CompareOptions,
-                               _ reader: any ChunkReader) throws -> CompareStatus {
+                               _ reader: any ChunkReader, _ isPlaceholder: @Sendable (URL) -> Bool) throws -> CompareStatus {
         if a.kind != b.kind { return .typeConflict }
         if a.kind == .symlink { return a.linkTarget == b.linkTarget ? .equal : .typeConflict }
         if a.size != b.size { return .different }                       // no I/O for different sizes
-        if o.byContent { return try sameContent(a.url, b.url, size: a.size, reader) ? .equal : .different }
+        if o.byContent, !isPlaceholder(a.url), !isPlaceholder(b.url) { return try sameContent(a.url, b.url, size: a.size, reader) ? .equal : .different }
         if o.ignoreDate || abs(a.modified.timeIntervalSince(b.modified)) <= o.tolerance { return .equal }
         return .different
     }

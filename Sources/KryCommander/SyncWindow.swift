@@ -20,7 +20,7 @@ import KryCommanderCore
         let (l, r, o) = (left, right, options)
         task = Task {
             do {
-                var res = try await FolderCompare.compare(left: l, right: r, options: o)   // off the main thread: it is not MainActor
+                var res = try await FolderCompare.compare(left: l, right: r, options: o, isPlaceholder: Cloud.isPlaceholder)   // off the main thread: it is not MainActor
                 res.setMode(mode); res.show = show
                 result = res
             } catch is CancellationError { /* Cancel pressed: no rows */ }

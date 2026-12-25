@@ -7,7 +7,7 @@ import Foundation
     @Test("a case-fold twin row of a folder and a file keeps the real subtree totals on both sides")
     func twinTotals() async throws {
         let t = try TempDir.make(["L/A/x": .file("12"), "L/A/y": .file("345"), "R/a": .file("z")])
-        let r = try await FolderCompare.compare(left: t.path("L"), right: t.path("R"), options: CompareOptions())
+        let r = try await FolderCompare.compare(left: t.path("L"), right: t.path("R"), options: CompareOptions(), isPlaceholder: { _ in false })
         #expect(r.rows.count == 1 && r.rows[0].status == .typeConflict)
         #expect(r.rows[0].left?.items == 2 && r.rows[0].left?.size == 5 && r.rows[0].right?.items == 1)
     }

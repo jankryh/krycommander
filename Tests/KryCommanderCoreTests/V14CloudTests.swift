@@ -19,13 +19,18 @@ final class OpenLog: ChunkReader, @unchecked Sendable {   // lock-guarded test d
     func states() {
         #expect(CloudState.from(F()) == .local)
         #expect(CloudState.from(F(isUbiquitous: false, status: .notDownloaded)) == .local)
-        #expect(CloudState.from(F(isUbiquitous: true, status: .current)) == .downloaded)
-        #expect(CloudState.from(F(isUbiquitous: true, status: .downloaded)) == .downloaded)
+        #expect(CloudState.from(F(isUbiquitous: true, status: .current, isUploaded: true)) == .downloaded)
+        #expect(CloudState.from(F(isUbiquitous: true, status: .downloaded, isUploaded: true)) == .downloaded)
         #expect(CloudState.from(F(isUbiquitous: true, status: .notDownloaded)) == .notDownloaded)
         #expect(CloudState.from(F(isUbiquitous: true, status: .notDownloaded, isDownloading: true)) == .downloading)
-        #expect(CloudState.from(F(isUbiquitous: true, status: .current, isUploading: true)) == .uploading)
+        #expect(CloudState.from(F(isUbiquitous: true, status: .current, isUploading: true, isUploaded: true)) == .uploading)
         #expect(CloudState.from(F(isUbiquitous: true, status: .current, isUploaded: false)) == .uploading)
-        #expect(CloudState.from(F(isUbiquitous: true, status: nil)) == .downloaded)                  // no status: local data present
+        // unknown fails closed (B1): no status → not downloaded, never readable; unknown upload state → not evictable
+        let unknown = CloudState.from(F(isUbiquitous: true, status: nil))
+        #expect(unknown == .notDownloaded && !unknown.mayRead && !unknown.mayEvict)
+        #expect(CloudState.from(F(isUbiquitous: true, status: nil, isDownloading: true)) == .downloading)
+        let noUpload = CloudState.from(F(isUbiquitous: true, status: .current))
+        #expect(noUpload == .uploading && !noUpload.mayEvict)
         #expect(CloudState.from(F(), name: ".big.pdf.icloud") == .notDownloaded)
         #expect(CloudState.from(F(isDownloading: true), name: ".big.pdf.icloud") == .downloading)
         #expect(CloudState.from(F(), name: ".icloud") == .local && CloudState.from(F(), name: "x.icloud") == .local)
@@ -97,5 +102,30 @@ final class OpenLog: ChunkReader, @unchecked Sendable {   // lock-guarded test d
     func legacyStub() {
         let isP = CloudPlaceholder.isPlaceholder { _ in CloudFacts() }
         #expect(isP(URL(fileURLWithPath: "/x/.big.pdf.icloud")) && !isP(URL(fileURLWithPath: "/x/big.pdf")))
+    }
+}
+
+@Suite struct V14GuardReadersTests {
+    @Test("B2 FolderCompare byContent never opens a placeholder; the pair is never .equal by content")
+    func compareSkipsPlaceholder() async throws {
+        let t = try TempDir.make(["L/c.txt": .file("same"), "R/c.txt": .file("same"), "L/o.txt": .file("same"), "R/o.txt": .file("same")])
+        var o = CompareOptions(); o.byContent = true; o.ignoreDate = false; o.tolerance = -1   // date rule never says equal
+        let log = OpenLog()
+        let r = try await FolderCompare.compare(left: t.path("L"), right: t.path("R"), options: o,
+                                                isPlaceholder: { $0.lastPathComponent == "c.txt" && $0.path.contains("/R/") }, reader: log)
+        #expect(!log.opened.contains("c.txt") && log.opened.contains("o.txt"))
+        #expect(r.rows.first { $0.relativePath == "c.txt" }?.status == .different && r.rows.first { $0.relativePath == "o.txt" }?.status == .equal)
+    }
+
+    @Test("B2 AITools grep skips a placeholder, read_file refuses it")
+    func aiToolsSkipPlaceholder() throws {
+        let t = try TempDir.make(["r/cloud.txt": .file("needle"), "r/ok.txt": .file("needle")])
+        let root = t.path("r").resolvingSymlinksInPath()
+        let tb = AIToolbox(isPlaceholder: { $0.lastPathComponent == "cloud.txt" }, roots: [root])
+        let g = tb.call(name: "grep", arguments: AIToolsTests.args(["path": root.path, "text": "needle"]))
+        #expect(g.contains("ok.txt") && !g.contains("cloud.txt"))
+        let r = tb.call(name: "read_file", arguments: AIToolsTests.args(["file": root.appendingPathComponent("cloud.txt").path]))
+        #expect(r.contains("not downloaded (iCloud)"))
+        #expect(tb.call(name: "read_file", arguments: AIToolsTests.args(["file": root.appendingPathComponent("ok.txt").path])).contains("needle"))
     }
 }
