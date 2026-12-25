@@ -815,3 +815,4 @@
 "job.sftp.mkdir.one" = "New folder %@ on server";
 "job.sftp.delete" = "Delete %d items from server";
 "job.sftp.delete.one" = "Delete %@ from server";
+"automation.busy" = "krycommander:// link ignored: a sheet is open.";

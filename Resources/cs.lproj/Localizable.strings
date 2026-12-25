@@ -815,3 +815,4 @@
 "job.sftp.mkdir.one" = "Nová složka %@ na serveru";
 "job.sftp.delete" = "Smazat ze serveru %d položek";
 "job.sftp.delete.one" = "Smazat ze serveru %@";
+"automation.busy" = "Odkaz krycommander:// ignorován: je otevřené okno s dotazem.";

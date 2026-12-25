@@ -39,3 +39,14 @@ import Foundation
         }
     }
 }
+
+extension V15AppSourceTests {
+    @Test("V15-AC-35 the URL handler goes through the Core parser and resolver, never a shell or file operation; build.sh registers the scheme")
+    func urlHandlerSafety() throws {
+        let src = try Self.text("MainWindow+Automation.swift")
+        #expect(src.contains("AutomationURL.parse(") && src.contains("AutomationResolver.resolve("))
+        for banned in ["Process(", "/bin/sh", "trashItem", "removeItem", "moveItem", "copyItem", "ops.run("] { #expect(!src.contains(banned), "\(banned)") }
+        let build = try String(contentsOf: Self.dir.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("build.sh"), encoding: .utf8)
+        #expect(build.contains("CFBundleURLSchemes") && build.contains("<string>krycommander</string>"))
+    }
+}

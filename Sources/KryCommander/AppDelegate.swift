@@ -20,6 +20,9 @@ import KryCommanderCore
     @objc func checkForUpdates() { Task { await updater?.check(manual: true) } }
     func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
 
+    /// `krycommander://` links (V15-AC-35); the validation is Core, nothing here touches files.
+    func application(_ application: NSApplication, open urls: [URL]) { for u in urls { wc.handleAutomation(u) } }
+
     /// No `ssh` master is left behind after quitting (V15-AC-20).
     func applicationWillTerminate(_ n: Notification) { wc.sftpShutdown() }
 

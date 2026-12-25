@@ -45,6 +45,7 @@ import KryCommanderCore
     let usage: Usage
     let ai = AIController()
     var showHidden = false
+    var automationThrottle = AutomationThrottle()   // krycommander:// requests (MainWindow+Automation.swift)
     let store = WorkspaceStore()
     let journal: Journal?
     var workspace: WorkspaceState
