@@ -55,7 +55,11 @@ public enum SFTPListing {
     private static let line = try! NSRegularExpression(pattern:
         #"^([-dlpcbsD?])([-rwxsStTlL?]{9})[+@.]?\s+(\d+|\?)\s+(\S+)\s+(\S+)\s+(\d+)\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+(\d{1,2})\s+(\d{2}:\d{2}|\d{4})\s(.*)$"#)
 
-    public static func parse(_ text: String, referenceYear: Int, today: Date? = nil, timeZone: TimeZone = .current) throws(CoreError) -> Result {
+    /// `directory`: the folder that was listed. OpenSSH 9+ prints every name with the listed path in front
+    /// (`/srv/data/a.txt`, captured against a real sftp-server); older clients print the bare name. Both are accepted.
+    public static func parse(_ text: String, referenceYear: Int, today: Date? = nil, timeZone: TimeZone = .current,
+                             directory: RemotePath? = nil) throws(CoreError) -> Result {
+        let prefix = directory.map { $0.isRoot ? "/" : $0.path + "/" }
         var cal = Calendar(identifier: .gregorian); cal.timeZone = timeZone
         var rows: [(item: RemoteItem, glued: Bool)] = []
         for rawLine in text.split(separator: "\n", omittingEmptySubsequences: false) {
@@ -69,7 +73,9 @@ public enum SFTPListing {
                       let date = TarListing.date(month: g(7), day: g(8), timeOrYear: g(9), ref: referenceYear, today: today, cal: cal) else { throw .corruptListing(l) }
                 guard ["-", "d", "l"].contains(g(1)) else { throw .corruptListing(l) }   // devices, FIFOs, sockets: not trusted
                 let kind: EntryKind = g(1) == "d" ? .directory : g(1) == "l" ? .symlink : .file
-                rows.append((RemoteItem(name: g(10), kind: kind, size: size, modified: date, owner: g(4), group: g(5),
+                var name = g(10)
+                if let prefix, name.hasPrefix(prefix) { name.removeFirst(prefix.count) }
+                rows.append((RemoteItem(name: name, kind: kind, size: size, modified: date, owner: g(4), group: g(5),
                                         permissions: permissions(g(2)), safety: .ok), false))
             } else {
                 // Not an entry: it continues the previous name (a raw newline in the name).

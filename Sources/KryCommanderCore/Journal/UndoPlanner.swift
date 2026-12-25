@@ -22,7 +22,7 @@ public struct UndoPlanner: Sendable {
     public func latestUndoable(in all: [OperationRecord]) -> OperationRecord? { all.last { canUndo($0, in: all) } }
 
     public func canUndo(_ r: OperationRecord, in all: [OperationRecord]) -> Bool {
-        r.kind != .undo && !r.effects.isEmpty && !all.contains { $0.undoOf == r.id }
+        r.kind != .undo && !r.effects.isEmpty && !r.effects.contains(where: { if case .remote = $0 { true } else { false } }) && !all.contains { $0.undoOf == r.id }
     }
 
     /// Builds the inverse plan from the *recorded* effects. Refuses instead of guessing.
@@ -30,6 +30,7 @@ public struct UndoPlanner: Sendable {
         if r.kind == .undo { throw .notUndoable(r.items.first ?? "") }
         if all.contains(where: { $0.undoOf == r.id }) { throw .alreadyUndone(r.items.first ?? "") }
         if r.effects.isEmpty { throw .notUndoable(r.items.first ?? "") }
+        if r.effects.contains(where: { if case .remote = $0 { true } else { false } }) { throw .notUndoable(r.items.first ?? "") }   // a server has no Trash (ADR 0009)
         let fm = FileManager()
         var recreate: [UndoStep] = [], restore: [UndoStep] = [], back: [UndoStep] = []
         var trashFiles: [UndoStep] = [], trashFolders: [UndoStep] = [], restoreReplaced: [UndoStep] = []
