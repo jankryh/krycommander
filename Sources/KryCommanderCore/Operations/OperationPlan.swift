@@ -51,6 +51,17 @@ public struct OperationPlan: Sendable, Codable, Identifiable {
         totals = t
     }
 
+    /// Plans written before 1.4 have no `isBranch` key.
+    public init(from d: any Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id); kind = try c.decode(OperationKind.self, forKey: .kind)
+        policy = try c.decode(ConflictPolicy.self, forKey: .policy)
+        destinationFolder = try c.decodeIfPresent(URL.self, forKey: .destinationFolder)
+        topLevel = try c.decode([PlannedNode].self, forKey: .topLevel); nodes = try c.decode([PlannedNode].self, forKey: .nodes)
+        strategy = try c.decodeIfPresent(MoveStrategy.self, forKey: .strategy); totals = try c.decode(Totals.self, forKey: .totals)
+        isBranch = try c.decodeIfPresent(Bool.self, forKey: .isBranch) ?? false
+    }
+
     /// A branch plan's merge into an existing folder is not a conflict by itself, only its files are.
     public var conflicts: [PlannedNode] { nodes.filter { $0.resolution != .create && !(isBranch && $0.kind == .directory && $0.resolution == .merge) } }
     /// First few conflicts for the review sheet (full list = `conflicts`).

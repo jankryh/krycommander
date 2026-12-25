@@ -29,3 +29,19 @@ import Foundation
         #expect(p.items.map(\.name) == ["X"])
     }
 }
+
+@Suite struct V14PlanDecodeTests {
+    @Test("m6: a plan JSON without isBranch decodes as a flat plan; a branch plan round-trips")
+    func isBranchOptional() throws {
+        let t = try TempDir.make(["a.txt": .file("1"), "d/": .folder])
+        let plan = try Planner().copy([t.path("a.txt")], into: t.path("d"), policy: .skip)
+        let enc = JSONEncoder(), dec = JSONDecoder()
+        var obj = try JSONSerialization.jsonObject(with: enc.encode(plan)) as! [String: Any]
+        #expect(obj["isBranch"] as? Bool == false)
+        obj.removeValue(forKey: "isBranch")
+        let old = try dec.decode(OperationPlan.self, from: JSONSerialization.data(withJSONObject: obj))
+        #expect(old.isBranch == false && old.id == plan.id && old.nodes == plan.nodes)
+        obj["isBranch"] = true
+        #expect(try dec.decode(OperationPlan.self, from: JSONSerialization.data(withJSONObject: obj)).isBranch)
+    }
+}
