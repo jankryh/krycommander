@@ -73,18 +73,18 @@ struct RailView: View {
                 if favs.isEmpty { Text(L("rail.dragHere")).foregroundStyle(.secondary).font(.system(size: 11)) }
                 ForEach(Array(favs.enumerated()), id: \.element.id) { i, p in
                     HStack {
-                        Group {
-                            if renaming == p.id {
-                                TextField("", text: $newName).onSubmit { rename(p.id, newName); renaming = nil }
-                            } else {
-                                Text(Self.displayName(p)).lineLimit(1)
-                                    .onTapGesture(count: 2) { newName = p.name; renaming = p.id }
-                                    .onTapGesture { selected = p.id; open(p.url) }
-                            }
+                        if renaming == p.id {
+                            TextField("", text: $newName).onSubmit { rename(p.id, newName); renaming = nil }
+                        } else {
+                            Text(Self.displayName(p)).lineLimit(1)
                         }
                         Spacer()
                         if i < 9 { Text("\(i + 1)").font(.system(size: 9)).foregroundStyle(.tertiary).help("⌃\(i + 1)") }   // Ctrl+1...9
                     }
+                    // The whole row is the hit target, not just the label (double-click renames).
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2) { if renaming != p.id { newName = p.name; renaming = p.id } }
+                    .onTapGesture { if renaming != p.id { selected = p.id; open(p.url) } }
                     .tag(p.id)
                     .contextMenu {
                         Button(L("rail.openNewTab")) { openInNewTab(p.url) }
@@ -128,21 +128,28 @@ struct RailView: View {
             } } header: { header(L("rail.volumes"), .volumes) }
             Section { if expanded(.recentFolders).wrappedValue {
                 ForEach(recent.items(Array(recent.folders.prefix(15))), id: \.url) { r in
-                    Text(r.url.lastPathComponent.isEmpty ? "/" : r.url.lastPathComponent)
-                        .foregroundStyle(r.missing ? .secondary : .primary).strikethrough(r.missing)
-                        .onTapGesture { if !r.missing { open(r.url) } }
+                    HStack {
+                        Text(r.url.lastPathComponent.isEmpty ? "/" : r.url.lastPathComponent)
+                            .foregroundStyle(r.missing ? .secondary : .primary).strikethrough(r.missing)
+                        Spacer()
+                    }
+                    .contentShape(Rectangle()).onTapGesture { if !r.missing { open(r.url) } }
                 }
             } } header: { header(L("rail.recentFolders"), .recentFolders) }
             Section { if expanded(.recentFiles).wrappedValue {
                 ForEach(recent.items(Array(recent.files.prefix(15))), id: \.url) { r in
-                    Text(r.url.lastPathComponent)
-                        .foregroundStyle(r.missing ? .secondary : .primary).strikethrough(r.missing)
-                        .onTapGesture { if !r.missing { open(r.url.deletingLastPathComponent()) } }
+                    HStack {
+                        Text(r.url.lastPathComponent)
+                            .foregroundStyle(r.missing ? .secondary : .primary).strikethrough(r.missing)
+                        Spacer()
+                    }
+                    .contentShape(Rectangle()).onTapGesture { if !r.missing { open(r.url.deletingLastPathComponent()) } }
                 }
             } } header: { header(L("rail.recentFiles"), .recentFiles) }
         }
         .onDeleteCommand { if let s = selected, places.items.contains(where: { $0.id == s }) { remove(s) } }   // Delete with the rail focused
         .font(.system(size: 12, design: .monospaced)).listStyle(.sidebar)
+        .appTint()   // selected row in the app accent (orange by default), not the system blue
         .scrollContentBackground(.hidden).background(Color(nsColor: Theme.headerBg))
     }
 }
