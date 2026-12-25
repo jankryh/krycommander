@@ -7,6 +7,8 @@ public enum RemoteNameSafety: Sendable, Equatable {
     case ambiguous
     /// Has control characters (newline, CR, tab, …): a batch line cannot address it.
     case unaddressable
+    /// A FIFO, socket or device: listed, but no plan touches it.
+    case special
 }
 
 public struct RemoteItem: Sendable, Equatable {
@@ -61,7 +63,7 @@ public enum SFTPListing {
                              directory: RemotePath? = nil) throws(CoreError) -> Result {
         let prefix = directory.map { $0.isRoot ? "/" : $0.path + "/" }
         var cal = Calendar(identifier: .gregorian); cal.timeZone = timeZone
-        var rows: [(item: RemoteItem, glued: Bool)] = []
+        var rows: [(item: RemoteItem, glued: Bool, special: Bool)] = []
         for rawLine in text.split(separator: "\n", omittingEmptySubsequences: false) {
             let l = String(rawLine)
             if l.hasPrefix("sftp> ") { continue }
@@ -71,10 +73,10 @@ public enum SFTPListing {
                 func g(_ i: Int) -> String { ns.substring(with: m.range(at: i)) }
                 guard let size = Int64(g(6)),
                       let date = TarListing.date(month: g(7), day: g(8), timeOrYear: g(9), ref: referenceYear, today: today, cal: cal) else { throw .corruptListing(l) }
-                guard ["-", "d", "l"].contains(g(1)) else { throw .corruptListing(l) }   // devices, FIFOs, sockets: not trusted
+                let special = !["-", "d", "l"].contains(g(1))   // devices, FIFOs, sockets: shown, never transferred
                 let kind: EntryKind = g(1) == "d" ? .directory : g(1) == "l" ? .symlink : .file
                 rows.append((RemoteItem(name: g(10), kind: kind, size: size, modified: date, owner: g(4), group: g(5),
-                                        permissions: permissions(g(2)), safety: .ok), false))
+                                        permissions: permissions(g(2)), safety: .ok), false, special))
             } else {
                 // Not an entry: it continues the previous name (a raw newline in the name).
                 guard !rows.isEmpty else { throw .corruptListing(l) }
@@ -88,7 +90,7 @@ public enum SFTPListing {
             if let prefix, r.item.name.hasPrefix(prefix) { r.item.name.removeFirst(prefix.count) }   // after decoding: sftp escapes the folder part too
             if r.item.name == "." || r.item.name == ".." { continue }
             if RemoteName.isDroppable(r.item.name) { dropped += 1; continue }
-            r.item.safety = r.glued ? .unaddressable : RemoteName.safety(r.item.name)
+            r.item.safety = r.special ? .special : r.glued ? .unaddressable : RemoteName.safety(r.item.name)
             items.append(r.item)
         }
         // A forged "entry" inside a newline name could shadow a real one: a name that appears twice is not addressable.

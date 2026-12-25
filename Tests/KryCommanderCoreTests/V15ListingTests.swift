@@ -76,7 +76,7 @@ import Foundation
         let r = try Self.parse("-rw-r--r--    1 1000     1000            1 Mar  9 08:00 caf\\303\\251\n-rw-r--r--    1 1000     1000            1 Mar  9 08:00 ctl\\001x\n")
         #expect(r.items.map(\.name) == ["café", "ctl\u{1}x"] && r.items.map(\.safety) == [.ok, .unaddressable])
         #expect(r.items[1].display == "ctl\\001x")
-        #expect(throws: CoreError.self) { try Self.parse("crw-rw-rw-    1 0        0               0 Mar  9 08:00 null\n") }
+        #expect(try Self.parse("crw-rw-rw-    1 0        0               0 Mar  9 08:00 null\n").items.map(\.safety) == [.special])   // shown, never transferred
     }
 
     @Test("V15-AC-06 names with / or NUL are dropped and counted; a backslash is ambiguous; control characters unaddressable; every planner call on them throws")
@@ -136,7 +136,7 @@ import Foundation
         #expect(t.count == 500)
         let en = try LocalizationTests.keys("en"), cs = try LocalizationTests.keys("cs")
         for k in SSHError.allLocalizationKeys { #expect(en.contains(k) && cs.contains(k), "\(k)") }
-        let all: [SSHError] = [.hostKeyUnknown, .hostKeyChanged, .authFailed, .passwordOnly, .timedOut, .refused, .hostNotFound, .noSuchFile, .permissionDenied, .other("x")]
+        let all: [SSHError] = [.hostKeyUnknown, .hostKeyChanged, .hostKeyViaProxy, .authFailed, .passwordOnly, .timedOut, .refused, .hostNotFound, .noSuchFile, .permissionDenied, .other("x")]
         #expect(Set(all.map(\.localizationKey)) == Set(SSHError.allLocalizationKeys))
     }
 }
@@ -152,22 +152,22 @@ import Foundation
     @Test("V15-AC-09 exact scan and fingerprint argv; comments and junk ignored; fingerprints; trust lines; append only to the given file")
     func trust() throws {
         let s = RemoteServer(user: "jan", host: "nas.example.com", port: 2222)
-        #expect(HostKeyTrust.scanCommand(s) == LaunchSpec(executable: "/usr/bin/ssh-keyscan", arguments: ["-T", "10", "-p", "2222", "--", "nas.example.com"], environment: ["LC_ALL": "C"]))
-        #expect(HostKeyTrust.scanCommand(RemoteServer(user: nil, host: "h", port: nil)).arguments == ["-T", "10", "--", "h"])
+        #expect(HostKeyTrust.scanCommand(.init(host: "nas.example.com", port: 2222)) == LaunchSpec(executable: "/usr/bin/ssh-keyscan", arguments: ["-T", "10", "-p", "2222", "--", "nas.example.com"], environment: ["LC_ALL": "C"]))
+        #expect(HostKeyTrust.scanCommand(.init(host: "h", port: 22)).arguments == ["-T", "10", "--", "h"])
         let keys = HostKeyTrust.parseScan(Self.scan)
         #expect(keys.map(\.type) == ["ssh-ed25519", "ssh-rsa"])
         let fp = HostKeyTrust.fingerprintCommand(keys)
         #expect(fp.arguments == ["-l", "-f", "-"] && fp.stdin?.hasSuffix("\n") == true && fp.executable == "/usr/bin/ssh-keygen")
         #expect(HostKeyTrust.parseFingerprints("256 SHA256:abcDEF+/123 nas.example.com (ED25519)\n3072 SHA256:zzz nas.example.com (RSA)\njunk\n") == ["ED25519 SHA256:abcDEF+/123", "RSA SHA256:zzz"])
-        #expect(HostKeyTrust.trustLines(keys, server: s).first?.hasPrefix("[nas.example.com]:2222 ssh-ed25519 ") == true)
-        let plain = HostKeyTrust.trustLines(HostKeyTrust.parseScan("nas.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOlT"), server: RemoteServer(user: nil, host: "nas.example.com", port: nil))
+        #expect(HostKeyTrust.trustLines(keys, target: .init(host: "nas.example.com", port: 2222)).first?.hasPrefix("[nas.example.com]:2222 ssh-ed25519 ") == true)
+        let plain = HostKeyTrust.trustLines(HostKeyTrust.parseScan("nas.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOlT"), target: .init(host: "nas.example.com", port: 22))
         #expect(plain == ["nas.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOlT"])
 
         let home = try TempDir.make([".ssh/known_hosts": .file("old.example.com ssh-ed25519 AAAA\n")])
         let before = try Data(contentsOf: home.path(".ssh/known_hosts"))
         let mine = home.path(".ssh/kc/known_hosts")
         try FileManager.default.createDirectory(at: mine.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let lines = HostKeyTrust.trustLines(keys, server: s)
+        let lines = HostKeyTrust.trustLines(keys, target: .init(host: "nas.example.com", port: 2222))
         try HostKeyTrust.append(lines, to: mine); try HostKeyTrust.append(lines, to: mine)
         #expect(try String(contentsOf: mine, encoding: .utf8) == lines.joined(separator: "\n") + "\n")
         #expect(try Data(contentsOf: home.path(".ssh/known_hosts")) == before)
@@ -195,5 +195,57 @@ import Foundation
         let r = SSHConfigHosts.parse(cfg, include: { p in asked.append(p); return p == "extra/*.conf" ? ["Host from-inc\nInclude nested\nHost inc2\n"] : [] })
         #expect(r == ["a", "b", "c", "eq", "eq2", "from-inc", "inc2", "quoted name"])
         #expect(asked == ["extra/*.conf", "/abs/never"])   // the nested Include inside an included file is not followed
+    }
+}
+
+@Suite struct V15AliasHostKeyTests {
+    static let alias = RemoteServer(user: nil, host: "kcalias", port: nil)
+    static let keyLine = "[10.0.0.5]:2223 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOlT"
+
+    @Test("V15-AC-17 ssh -G output: HostName and Port win, HostKeyAlias wins, a proxy and bad fields are refused")
+    func parse() {
+        #expect(HostKeyTrust.parseResolved("user svc\nhostname 10.0.0.5\nport 2223\nproxyjump none\n") == .target(.init(host: "10.0.0.5", port: 2223)))
+        #expect(HostKeyTrust.parseResolved("hostname h\nport 22\nhostkeyalias nas-key\n") == .target(.init(host: "h", port: 22, hostKeyAlias: "nas-key")))
+        #expect(HostKeyTrust.parseResolved("hostname h\nport 22\nproxyjump jump.example.com\n") == .viaProxy)
+        #expect(HostKeyTrust.parseResolved("hostname h\nport 22\nproxycommand nc %h %p\n") == .viaProxy)
+        for bad in ["hostname -oProxyCommand=x\nport 22\n", "hostname a b\nport 22\n", "hostname h\nport 0\n", "hostname h\nport x\n", "port 22\n", "hostname h\nport 22\nhostkeyalias -x\n"] {
+            #expect(HostKeyTrust.parseResolved(bad) == .invalid, "\(bad)")
+        }
+        #expect(HostKeyTrust.resolveCommand(Self.alias).arguments == ["-G", "--", "kcalias"])
+    }
+
+    @Test("V15-AC-17 an alias is resolved first: the scan goes to HostName and -p, the trust line is [hostname]:port")
+    func alias() async throws {
+        let run = ScriptedRunner { spec in
+            if spec.arguments.first == "-G" { return V15SessionTests.ok("hostname 10.0.0.5\nport 2223\nproxyjump none\n") }
+            if spec.executable.hasSuffix("keyscan") { return V15SessionTests.ok(Self.keyLine + "\n") }
+            if spec.executable.hasSuffix("keygen") { return V15SessionTests.ok("256 SHA256:abc x (ED25519)\n") }
+            return ProcessResult(status: 255, stderr: "Host key verification failed.\n")
+        }
+        let keep = try TempDir(); let d = ControlPathPolicy.Directory(path: keep.url.path)
+        let s = SFTPSession(server: Self.alias, directory: d, runner: run)
+        guard case .needsHostKey = await s.connect() else { Issue.record("no fingerprint step"); return }
+        let scan = try #require(run.calls.first { $0.executable.hasSuffix("keyscan") })
+        #expect(scan.arguments == ["-T", "10", "-p", "2223", "--", "10.0.0.5"])
+        _ = await s.trustAndConnect()
+        #expect(try String(contentsOfFile: d.knownHosts, encoding: .utf8) == "[10.0.0.5]:2223 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOlT\n")
+        withExtendedLifetime(keep) {}
+    }
+
+    @Test("V15-AC-17 HostKeyAlias is the name written to known_hosts; a ProxyJump is its own failure and nothing is scanned")
+    func aliasAndProxy() async throws {
+        #expect(HostKeyTrust.trustLines(HostKeyTrust.parseScan(Self.keyLine), target: .init(host: "10.0.0.5", port: 2223, hostKeyAlias: "nas-key")) == ["nas-key ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOlT"])
+        let run = ScriptedRunner { spec in
+            spec.arguments.first == "-G" ? V15SessionTests.ok("hostname h\nport 22\nproxyjump jump\n") : ProcessResult(status: 255, stderr: "Host key verification failed.\n")
+        }
+        #expect(await SFTPSession(server: Self.alias, directory: V15SessionTests.dir, runner: run).connect() == .failed(.hostKeyViaProxy))
+        #expect(run.kinds == ["master", "resolve"])
+    }
+
+    @Test("m1 a FIFO or socket row is listed as special instead of failing the whole folder; a planner excludes it")
+    func special() async throws {
+        let r = try SFTPListing.parse("sftp> ls -lan \"/tmp\"\nprw-r--r--    ? 1000 1000 0 Dec 25 18:36 /tmp/fifo\nsrwxr-xr-x    1 1000 1000 0 Dec 25 18:36 /tmp/sock\n-rw-r--r--    1 1000 1000 1 Dec 25 18:36 /tmp/f\n", referenceYear: 2026, timeZone: V15ListingTests.utc, directory: try RemotePath("/tmp"))
+        #expect(r.items.map(\.name) == ["fifo", "sock", "f"] && r.items.map(\.safety) == [.special, .special, .ok])
+        #expect(throws: CoreError.self) { try V15ListingTests.parse("prw-r--r-- garbage\n") }
     }
 }

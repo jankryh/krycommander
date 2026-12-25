@@ -4,6 +4,7 @@ import Foundation
 
 /// Opt-in round trip against a real sshd with key auth (the system OpenSSH, no mocks):
 /// `KC_PROBE=<user>@<host>:<port> KC_PROBE_KEY=<private key> KC_PROBE_ROOT=<folder on the server, readable and writable>`.
+/// The folder should also hold a FIFO (`mkfifo`): the download plan must exclude it as `.special`.
 /// Without them every test here is skipped, so `swift test` stays self-contained.
 @Suite(.serialized) struct V15ProbeTests {
     static var cfg: (server: RemoteServer, key: String, root: String)? {
@@ -42,7 +43,7 @@ import Foundation
         let trash = FolderTrash(root: t.url), journal = try Journal(directory: t.path("j"))
         let targets = try listing.items.map { try RemoteTarget(dir: root, item: $0) }.filter { $0.kind != .directory || $0.name == "photos" }
         let plan = try await RemotePlanner.download(targets, to: t.path("dst"), server: c.server, lister: s)
-        #expect(Set(plan.excluded.map(\.reason)) == [.symlink, .ambiguous, .unaddressable])
+        #expect(Set(plan.excluded.map(\.reason)) == [.symlink, .ambiguous, .unaddressable, .special])
         let out = await RemoteExecutor(transport: s, trash: trash, journal: journal).execute(plan)
         #expect(out.status == .completed && out.failures.isEmpty, "\(out)")
         #expect(try String(contentsOf: t.path("dst/a.txt"), encoding: .utf8) == "hi\n")
@@ -75,6 +76,27 @@ import Foundation
         #expect(try await s.list(root).items.map(\.name).contains(probeName) == false)
         // the user's real known_hosts was never touched
         #expect(!FileManager.default.fileExists(atPath: home.path("h/.ssh/known_hosts").path))
+        await s.disconnect()
+    }
+
+    @Test("V15 probe: a ~/.ssh/config alias (HostName + Port) gets its fingerprint sheet; the trusted line is [hostname]:port", .enabled(if: cfg != nil))
+    func aliasHostKey() async throws {
+        let c = try #require(Self.cfg)
+        let home = try TempDir.make(["h/": .folder])
+        let conf = home.path("ssh_config")
+        try "Host kcalias\n  HostName \(c.server.host)\n  Port \(c.server.port ?? 22)\n".write(to: conf, atomically: true, encoding: .utf8)
+        // a short private folder of its own: the default one falls back to a shared /tmp/kc-<uid> that the other probe already trusted
+        let own = "/tmp/kca-" + UUID().uuidString.prefix(8)
+        try FileManager.default.createDirectory(atPath: own, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        defer { try? FileManager.default.removeItem(atPath: own) }
+        let dir = ControlPathPolicy.Directory(path: own)
+        let runner = ProcessSSHRunner(leadingArguments: ["-F", conf.path, "-i", c.key, "-o", "IdentitiesOnly=yes"])
+        let s = SFTPSession(server: RemoteServer(user: c.server.user, host: "kcalias", port: nil), directory: dir, runner: runner)
+        let st = await s.connect()
+        guard case .needsHostKey = st else { Issue.record("no fingerprint sheet for the alias: \(st)"); return }
+        #expect(await s.trustAndConnect() == .connected)
+        let known = try String(contentsOfFile: dir.knownHosts, encoding: .utf8)
+        #expect(known.hasPrefix("[\(c.server.host)]:\(c.server.port ?? 22) "), "\(known)")
         await s.disconnect()
     }
 

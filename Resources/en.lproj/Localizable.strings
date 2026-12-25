@@ -733,6 +733,7 @@
 "checksum.sum.malformed.many" = "%d bad lines";
 "sftp.error.hostKeyUnknown" = "The server's host key is not known yet";
 "sftp.error.hostKeyChanged" = "The server's host key has CHANGED. Someone may be intercepting the connection. If the server was reinstalled, remove the old key in Terminal with ssh-keygen -R";
+"sftp.error.hostKeyViaProxy" = "The server is reached through a proxy (ProxyJump or ProxyCommand), so its key cannot be shown here. Connect once in Terminal with ssh and accept the key there";
 "sftp.error.authFailed" = "The server refused your key. Add your key to the agent (ssh-add --apple-use-keychain) or check ~/.ssh/config";
 "sftp.error.passwordOnly" = "Password login is not supported. Set up an SSH key (ssh-copy-id) and add it to the agent (ssh-add --apple-use-keychain).";
 "sftp.error.timedOut" = "The server did not answer in time";

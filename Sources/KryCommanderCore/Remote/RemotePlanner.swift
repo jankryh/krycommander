@@ -137,6 +137,7 @@ public enum RemotePlanner {
     }
 
     private static func refusal(_ t: RemoteTarget) -> RemoteExclusion.Reason? {
+        if t.safety == .special { return .special }
         if t.safety == .unaddressable { return .unaddressable }
         if t.safety == .ambiguous { return .ambiguous }
         return t.kind == .symlink ? .symlink : nil

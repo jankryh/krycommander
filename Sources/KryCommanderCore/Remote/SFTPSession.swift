@@ -34,7 +34,7 @@ public actor SFTPSession: RemoteTransport {
     public private(set) var state = SFTPState.disconnected
     private let runner: any SSHProcessRunner, dir: ControlPathPolicy.Directory
     private let now: @Sendable () -> Date
-    private var generation = 0, scanned: [HostKeyTrust.Key] = []
+    private var generation = 0, scanned: [HostKeyTrust.Key] = [], target: HostKeyTrust.Target?
     public private(set) var login: RemotePath?
 
     public init(server: RemoteServer, directory: ControlPathPolicy.Directory, runner: any SSHProcessRunner, now: @escaping @Sendable () -> Date = { Date() }) {
@@ -74,7 +74,16 @@ public actor SFTPSession: RemoteTransport {
 
     private func offerHostKey(_ mine: Int) async -> SFTPState {
         do {
-            let scan = try await runner.run(HostKeyTrust.scanCommand(server), timeout: 15)
+            let g = try await runner.run(HostKeyTrust.resolveCommand(server), timeout: 10)
+            guard mine == generation else { return .cancelled }
+            guard g.status == 0, !g.timedOut else { return set(.failed(.hostKeyUnknown), mine) }
+            let t: HostKeyTrust.Target
+            switch HostKeyTrust.parseResolved(g.stdout) {
+            case .viaProxy: return set(.failed(.hostKeyViaProxy), mine)
+            case .invalid: return set(.failed(.hostKeyUnknown), mine)
+            case .target(let x): t = x
+            }
+            let scan = try await runner.run(HostKeyTrust.scanCommand(t), timeout: 15)
             guard mine == generation else { return .cancelled }
             let keys = HostKeyTrust.parseScan(scan.stdout)
             guard !keys.isEmpty else { return set(.failed(.hostKeyUnknown), mine) }
@@ -82,7 +91,7 @@ public actor SFTPSession: RemoteTransport {
             guard mine == generation else { return .cancelled }
             let prints = HostKeyTrust.parseFingerprints(fp.stdout)
             guard prints.count == keys.count else { return set(.failed(.hostKeyUnknown), mine) }
-            scanned = keys
+            scanned = keys; target = t
             return set(.needsHostKey(zip(keys, prints).map { HostKey(key: $0, fingerprint: $1) }), mine)
         } catch is CancellationError { return set(.cancelled, mine) }
         catch { return set(.failed(.hostKeyUnknown), mine) }
@@ -90,8 +99,8 @@ public actor SFTPSession: RemoteTransport {
 
     /// The user saw the fingerprints and agreed: exactly the scanned lines go to the app's own file, then the same strict connect runs again.
     @discardableResult public func trustAndConnect() async -> SFTPState {
-        guard case .needsHostKey = state else { return state }
-        do { try HostKeyTrust.append(HostKeyTrust.trustLines(scanned, server: server), to: URL(fileURLWithPath: dir.knownHosts)) }
+        guard case .needsHostKey = state, let target else { return state }
+        do { try HostKeyTrust.append(HostKeyTrust.trustLines(scanned, target: target), to: URL(fileURLWithPath: dir.knownHosts)) }
         catch { return set(.failed(.other("known_hosts")), generation) }
         return await connect()
     }

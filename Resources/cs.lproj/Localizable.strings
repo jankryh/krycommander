@@ -733,6 +733,7 @@
 "checksum.sum.malformed.many" = "%d chybných řádků";
 "sftp.error.hostKeyUnknown" = "Klíč serveru zatím neznám";
 "sftp.error.hostKeyChanged" = "Klíč serveru se ZMĚNIL. Spojení může někdo odposlouchávat. Pokud se server přeinstaloval, smaž starý klíč v Terminálu příkazem ssh-keygen -R";
+"sftp.error.hostKeyViaProxy" = "Server je dostupný přes proxy (ProxyJump nebo ProxyCommand), takže jeho klíč tady nejde zobrazit. Připojte se jednou v Terminálu přes ssh a klíč tam potvrďte";
 "sftp.error.authFailed" = "Server odmítl tvůj klíč. Přidej klíč do agenta (ssh-add --apple-use-keychain) nebo zkontroluj ~/.ssh/config";
 "sftp.error.passwordOnly" = "Přihlášení heslem není podporované. Nastav SSH klíč (ssh-copy-id) a přidej ho do agenta (ssh-add --apple-use-keychain).";
 "sftp.error.timedOut" = "Server neodpověděl včas";

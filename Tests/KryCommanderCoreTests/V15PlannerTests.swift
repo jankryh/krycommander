@@ -288,7 +288,7 @@ final class ScriptedRunner: SSHProcessRunner, @unchecked Sendable {
         lock.withLock { calls.append(spec) }
         return try await handler(spec)
     }
-    var kinds: [String] { lock.withLock { calls.map { $0.arguments.contains("-f") ? "master" : $0.arguments.contains("check") ? "check" : $0.arguments.contains("exit") ? "exit" : $0.executable.hasSuffix("sftp") ? "sftp" : $0.executable.hasSuffix("keyscan") ? "scan" : "keygen" } } }
+    var kinds: [String] { lock.withLock { calls.map { $0.arguments.first == "-G" ? "resolve" : $0.arguments.contains("-f") ? "master" : $0.arguments.contains("check") ? "check" : $0.arguments.contains("exit") ? "exit" : $0.executable.hasSuffix("sftp") ? "sftp" : $0.executable.hasSuffix("keyscan") ? "scan" : "keygen" } } }
 }
 
 @Suite struct V15SessionTests {
@@ -312,6 +312,7 @@ final class ScriptedRunner: SSHProcessRunner, @unchecked Sendable {
         final class Flag: @unchecked Sendable { var trusted = false }
         let flag = Flag()
         let run = ScriptedRunner { spec in
+            if spec.arguments.first == "-G" { return Self.ok("hostname nas.example.com\nport 22\nproxyjump none\n") }
             if spec.executable.hasSuffix("keyscan") { return Self.ok(keyLine + "\n") }
             if spec.executable.hasSuffix("keygen") { return Self.ok("256 SHA256:abc nas.example.com (ED25519)\n") }
             if spec.arguments.contains("-f") && !flag.trusted { return ProcessResult(status: 255, stderr: "Host key verification failed.\n") }
