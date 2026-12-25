@@ -22,7 +22,7 @@ enum PreviewPayload: Sendable {
         switch kind {
         case .image: return .image(url)
         case .pdf: return .pdf(url)
-        case .binary, .unsupported: return .hex(url, (try? FileInfo.read(url).mark.size) ?? 0)
+        case .binary, .unsupported: return .hex(url, (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).flatMap { $0 }.map(Int64.init) ?? 0)
         default: break
         }
         guard case .text(let d) = TextDecoding.decode(data) else { return .message(L("preview.undecodable")) }
@@ -131,7 +131,7 @@ enum PreviewPayload: Sendable {
     @objc private func relayout() {
         current?.removeFromSuperview(); current = nil
         guard var payload else { return }
-        if hexMode, !textHex.isHidden, let u = url { payload = .hex(u, (try? FileInfo.read(u).mark.size) ?? 0) }
+        if hexMode, !textHex.isHidden, let u = url { payload = .hex(u, (try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize).flatMap { $0 }.map(Int64.init) ?? 0) }
         let v: NSView
         switch payload {
         case .text(let t, let tokens, _, _): v = Self.textScroll(Self.highlighted(t, tokens), wrap: wrap, numbers: true)

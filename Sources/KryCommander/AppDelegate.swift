@@ -149,7 +149,7 @@ import KryCommanderCore
             item("menu.findInFiles", #selector(MainWindowController.findInFiles), "f", [.command, .option]),
             item("menu.compareFiles", #selector(MainWindowController.compareFiles)),
             item("menu.checksum", #selector(MainWindowController.calculateChecksum)),
-            item("menu.verifyChecksum", #selector(MainWindowController.verifyChecksum)),
+            item("menu.verifyChecksum", #selector(MainWindowController.verifyChecksum as (MainWindowController) -> () -> Void)),
             item("menu.rail", #selector(MainWindowController.toggleRail), "s", [.command, .option]),
             item("menu.addPlace", #selector(MainWindowController.addPlace), "t", [.command, .control]),
             item("menu.palette", #selector(MainWindowController.palette), "P", [.command, .shift])])
