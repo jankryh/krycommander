@@ -164,7 +164,10 @@ import KryCommanderCore
 
     func present(_ plan: OperationPlan) {
         var sheet: NSWindow?
-        let view = ReviewSheet(plan: plan, replan: { [planner] in try? planner.replan(plan, policy: $0) },
+        let view = ReviewSheet(plan: plan, replan: { [weak self, planner] policy in
+                                   do throws(CoreError) { return try planner.replan(plan, policy: policy) }
+                                   catch { self?.alert(message(for: error)); return nil }   // never a silent no-op
+                               },
                                confirm: { [weak self] p in self?.window?.endSheet(sheet!); self?.ops.run(p) },
                                cancel: { [weak self] in self?.window?.endSheet(sheet!) })
         let host = NSHostingController(rootView: view.appTint())
