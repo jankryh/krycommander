@@ -19,7 +19,8 @@ import Foundation
         let es = try DirectoryLister().list(t.url, showHidden: true)
         let a = try #require(es.first { $0.name == "a.txt" }), d = try #require(es.first { $0.name == "d" })
         #expect(a.permissions == 0o640 && d.permissions != nil && a.owner?.isEmpty == false)
-        #expect(a.owner == (try FileManager.default.attributesOfItem(atPath: t.path("a.txt").path)[.ownerAccountName] as? String))
+        // No passwd entry (CI runs as uid 1001) → the numeric uid, like `ls -l`.
+        #expect(a.owner == FileInfo.owner(from: try FileManager.default.attributesOfItem(atPath: t.path("a.txt").path)))
         if let c = a.created { #expect(abs(c.timeIntervalSinceNow) < 3600) }
     }
 
