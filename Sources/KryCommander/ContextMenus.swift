@@ -43,6 +43,9 @@ extension PaneViewController {
         m.addItem(.separator())
         m.addItem(item("menu.copyPath") { [weak self] in self?.copyPathToPasteboard(urls) })
         m.addItem(item("ctx.compareFiles") { [weak host] in host?.compareFiles() })
+        if single, ["sha256", "sha1", "md5"].contains(urls[0].pathExtension.lowercased()) {
+            m.addItem(item("menu.verifyChecksum") { [weak host] in host?.verifyChecksum(file: urls[0]) })
+        }
         m.addItem(item("ctx.getInfo") { Self.showInfo(urls) })
         let tags = NSMenuItem(title: L("ctx.tags"), action: nil, keyEquivalent: ""); tags.submenu = tagsMenu(for: urls); m.addItem(tags)
         m.addItem(.separator())
