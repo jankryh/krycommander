@@ -35,7 +35,8 @@ public struct DirectoryLister: Sendable {
                 && Self.packageExtensions.contains(url.pathExtension.lowercased())
             out.append(Entry(url: url, name: name, kind: info.kind,
                              size: info.kind == .directory ? nil : info.mark.size,
-                             modified: info.mark.modified, isHidden: hidden, isPackage: pkg, mark: info.mark))
+                             modified: info.mark.modified, isHidden: hidden, isPackage: pkg, mark: info.mark,
+                             created: info.created, permissions: info.permissions, owner: info.owner))
         }
         return out
     }

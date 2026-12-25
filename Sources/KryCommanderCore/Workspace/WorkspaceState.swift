@@ -22,6 +22,14 @@ public struct TabState: Sendable, Codable, Equatable {
     }
 }
 
+/// Optional table columns next to Name, Size and Modified (1.4). One set per pane.
+public enum ExtraColumn: String, Sendable, Codable, CaseIterable {
+    case ext, kind, permissions, owner, created
+    public var sortKey: SortKey {
+        switch self { case .ext: .ext; case .kind: .kind; case .permissions: .permissions; case .owner: .owner; case .created: .created }
+    }
+}
+
 /// Tabs of one pane. The last tab cannot be closed.
 public struct PaneTabs: Sendable, Codable, Equatable {
     public internal(set) var tabs: [TabState]
@@ -30,8 +38,25 @@ public struct PaneTabs: Sendable, Codable, Equatable {
     static let closedLimit = 10
     /// Reopen stack; not encoded (1.2 keeps it for the session only).
     private var closed: [ClosedTab] = []
-    private enum CodingKeys: String, CodingKey { case tabs, active }
+    /// Extra columns shown in this pane, always in `ExtraColumn.allCases` order (1.4). A 1.3 file has none.
+    public private(set) var columns: [ExtraColumn] = []
+    private enum CodingKeys: String, CodingKey { case tabs, active, columns }
     public init(folder: URL) { tabs = [TabState(folder: folder)]; active = 0 }
+    public init(from d: any Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        tabs = try c.decode([TabState].self, forKey: .tabs); active = try c.decode(Int.self, forKey: .active)
+        let raw = (try? c.decodeIfPresent([Lossy<ExtraColumn>].self, forKey: .columns))?.compactMap(\.value) ?? []
+        columns = ExtraColumn.allCases.filter(raw.contains)
+    }
+
+    public func shows(_ c: ExtraColumn) -> Bool { columns.contains(c) }
+    public mutating func show(_ c: ExtraColumn) { columns = ExtraColumn.allCases.filter { $0 == c || columns.contains($0) } }
+    /// Hides `c`; every tab of the pane that was sorted by it falls back to name.
+    public mutating func hide(_ c: ExtraColumn) {
+        columns.removeAll { $0 == c }
+        for i in tabs.indices where tabs[i].sort.key == c.sortKey { tabs[i].sort = SortSpec(key: .name) }
+    }
+    public func hiding(_ c: ExtraColumn) -> PaneTabs { var p = self; p.hide(c); return p }
 
     public var current: TabState {
         get { tabs[active] }

@@ -10,6 +10,8 @@ public struct PaneState: Sendable {
     public var sort: SortSpec { didSet { refilter() } }
     /// Computed folder sizes by name (M2-AC-23); used by size sorting only.
     public var folderSizes: [String: Int64] = [:] { didSet { refilter() } }
+    /// Finder kind text of an entry, injected by the app; read only when sorting by Kind (1.4).
+    public var kindName: @Sendable (Entry) -> String = { _ in "" } { didSet { if sort.key == .kind { refilter() } } }
     public private(set) var selection: Set<String> = []     // names
     private var all: [Entry] = []
     private var cursorName: String?
@@ -43,7 +45,7 @@ public struct PaneState: Sendable {
 
     private mutating func refilter() {
         let q = FilterQuery(filter)
-        visible = sorted(all.filter { q.matches($0.name) }, by: sort, folderSizes: folderSizes)
+        visible = sorted(all.filter { q.matches($0.name) }, by: sort, folderSizes: folderSizes, kind: kindName)
         // `..` is always first, but hidden while filtering so the list shows only matches.
         if filter.isEmpty, let up = parent() {
             visible.insert(Entry(url: up.folder, name: Self.parentRowName, kind: .directory, size: nil,
