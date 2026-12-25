@@ -40,13 +40,13 @@ public enum ContentSearch {
     public static let sniffBytes = 8192
     public static let snippetLength = 200
     public static let maxPatternLength = 500
-    /// Longer lines are matched on their first part only (bounded work per line).
-    public static let maxLineLength = 10_000
     /// A line whose regex match runs longer than this is given up (no ReDoS hang); ICU polls the progress block while matching.
     public static let regexLineBudget: TimeInterval = 0.05
     /// A file is given up (skipped as `.regexTimeout`) once this many lines in a row ran out of `regexLineBudget`.
     /// Counts give-ups, not wall time: a large file of ordinary lines never trips it, whatever the CPU speed; a stray stalled line does not either.
     public static let regexFileTimeouts = 3
+    /// A file is also given up once this many lines in total ran out of budget, consecutive or not (bounds CPU per file).
+    public static let regexFileTimeoutsTotal = 20
     static let maxRangesPerLine = 100
 
     public static func compile(_ spec: ContentSearchSpec) throws(CoreError) -> CompiledContentSearch {
@@ -81,7 +81,15 @@ public enum ContentSearch {
     /// `shouldStop` is polled per folder, per file and per line (every 1,024 lines for a plain search); `stopped` is then true.
     public static func walk(root: URL, spec: ContentSearchSpec, reader: any ChunkReader = FileChunkReader(),
                             isPlaceholder: (URL) -> Bool, shouldStop: () -> Bool,
-                            lineBudget: TimeInterval = regexLineBudget, emit: (ContentEvent) -> Void) throws(CoreError) -> Outcome {
+                            emit: (ContentEvent) -> Void) throws(CoreError) -> Outcome {
+        try walk(root: root, spec: spec, reader: reader, isPlaceholder: isPlaceholder, shouldStop: shouldStop,
+                 lineBudget: regexLineBudget, emit: emit)
+    }
+
+    /// Same walk with an injectable regex line budget (tests only; the app cannot pass a zero or negative one).
+    static func walk(root: URL, spec: ContentSearchSpec, reader: any ChunkReader = FileChunkReader(),
+                     isPlaceholder: (URL) -> Bool, shouldStop: () -> Bool,
+                     lineBudget: TimeInterval, emit: (ContentEvent) -> Void) throws(CoreError) -> Outcome {
         let compiled = try compile(spec)                      // before any file is touched
         let names = spec.nameFilter.split(separator: ";").map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }.map { FilterQuery($0) }
@@ -108,13 +116,16 @@ public enum ContentSearch {
                     out.skipped += 1; emit(.skipped(u, .binary)); continue
                 }
                 out.searched += 1
-                var lineNo = 0, timedOut = false, lineTimeouts = 0
+                var lineNo = 0, timedOut = false, lineTimeouts = 0, stalledTotal = 0
                 for line in lines(of: text) {
                     lineNo += 1
                     if spec.regex || lineNo % 1024 == 0, shouldStop() { out.stopped = true; return out }
                     var gaveUp = false
                     let h = grep(line, lineNo, in: u, compiled, gaveUp: &gaveUp, budget: lineBudget)
-                    if gaveUp { lineTimeouts += 1; if lineTimeouts >= regexFileTimeouts { timedOut = true; break } } else { lineTimeouts = 0 }
+                    if gaveUp {
+                        lineTimeouts += 1; stalledTotal += 1
+                        if lineTimeouts >= regexFileTimeouts || stalledTotal >= regexFileTimeoutsTotal { timedOut = true; break }
+                    } else { lineTimeouts = 0 }
                     guard let h else { continue }
                     emit(.hit(h)); hits += 1
                     if hits >= spec.maxHits { out.truncated = true; return out }
@@ -156,7 +167,7 @@ public enum ContentSearch {
 
     static func grep(_ line: Substring, _ no: Int, in url: URL, _ c: CompiledContentSearch,
                        gaveUp: inout Bool, budget: TimeInterval = regexLineBudget) -> ContentHit? {
-        let s = String(line.prefix(maxLineLength))
+        let s = String(line)
         let ns = NSRange(s.startIndex..., in: s)
         var found: [NSRange] = [], timedOut = false
         let deadline = Date().addingTimeInterval(budget)

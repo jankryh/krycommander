@@ -133,6 +133,32 @@ final class RecordingReader: ChunkReader, @unchecked Sendable {   // lock-guarde
         #expect(Self.hits(r.events).map(\.line) == [7])
     }
 
+    @Test("V14-AC-02 a regex line that runs out of budget keeps the ranges found before the give-up")
+    func timedOutRegexKeepsHits() throws {
+        let t = try TempDir.make(["f.txt": .file("abc abc")])
+        var s = ContentSearchSpec(text: "abc"); s.regex = true
+        var ev: [ContentEvent] = []
+        _ = try ContentSearch.walk(root: t.url, spec: s, isPlaceholder: { _ in false }, shouldStop: { false }, lineBudget: -1, emit: { ev.append($0) })
+        #expect(Self.hits(ev).first?.ranges.count == 1, "the match found before the give-up must survive")
+    }
+
+    @Test("V14-AC-02 stalled lines that are not in a row still skip the file once the per-file total is reached")
+    func alternatingStallsSkipAtCap() throws {
+        let hot = String(repeating: "a", count: 2000) + "!"
+        let body = (0..<ContentSearch.regexFileTimeoutsTotal).flatMap { _ in [hot, "fine line"] }.joined(separator: "\n")
+        let t = try TempDir.make(["a.txt": .file(body)])
+        var s = ContentSearchSpec(text: "(a*)*b"); s.regex = true
+        let r = try Self.run(t.url, s)
+        #expect(Self.skips(r.events)["a.txt"] == .regexTimeout && r.outcome.searched == 0 && r.outcome.skipped == 1)
+    }
+
+    @Test("V14-AC-02 a match past 10,000 characters of a long line is found (no silent cut-off)")
+    func longLineSearchedInFull() throws {
+        let t = try TempDir.make(["l.txt": .file(String(repeating: "x", count: 20_000) + " needle")])
+        let r = try Self.run(t.url, ContentSearchSpec(text: "needle"))
+        #expect(Self.hits(r.events).map(\.line) == [1])
+    }
+
     @Test("V14-AC-02 cancel latency: a ReDoS file stops at the next line after the request (polls counted, not timed)")
     func cancelLatency() throws {
         let hot = (0..<200).map { _ in String(repeating: "a", count: 2000) + "!" }.joined(separator: "\n")
