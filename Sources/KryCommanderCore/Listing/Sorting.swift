@@ -62,6 +62,6 @@ public func sorted(_ entries: [Entry], by spec: SortSpec, folderSizes: [String: 
             case (nil, nil): break
             }
         }
-        return byName() ?? (a.name < b.name)
+        return byName() ?? (a.id < b.id)
     }
 }

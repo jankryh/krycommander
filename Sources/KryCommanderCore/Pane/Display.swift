@@ -62,6 +62,6 @@ extension PaneState {
     public var visibleCount: Int { visible.filter { $0.name != Self.parentRowName }.count }
     /// Total bytes of the marked files (marked folders count 0: their size is not read in the listing).
     public var selectionBytes: Int64 {
-        visible.filter { selection.contains($0.name) }.reduce(0) { $0 + ($1.size ?? 0) }
+        visible.filter { selection.contains($0.id) }.reduce(0) { $0 + ($1.size ?? 0) }
     }
 }

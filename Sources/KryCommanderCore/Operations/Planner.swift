@@ -155,25 +155,27 @@ public struct Planner: Sendable {
                              nodes: [node], strategy: .rename)
     }
 
-    /// One plan for many renames inside one folder. Names may take each other's place (a→b, b→a), the executor orders that.
-    /// Refuses invalid names, duplicates in the batch and clashes with items that are not renamed.
+    /// One plan for many renames, in one folder or (branch view) in several. Names may take each other's place (a→b, b→a)
+    /// within a folder, the executor orders that. Refuses invalid names, duplicates in a folder and clashes with items that are not renamed.
     public func batchRename(_ pairs: [(URL, String)]) throws(CoreError) -> OperationPlan {
         guard let first = pairs.first else { throw .noOp }
-        let parent = first.0.deletingLastPathComponent()
-        let sources = Set(pairs.map { $0.0.lastPathComponent })
-        guard sources.count == pairs.count, pairs.allSatisfy({ $0.0.deletingLastPathComponent().standardizedFileURL == parent.standardizedFileURL }) else {
-            throw .unsupported("batchRename")
-        }
-        var taken = Set(((try? FileManager().contentsOfDirectory(atPath: parent.path)) ?? []).filter { !sources.contains($0) }.map(Naming.foldCaseNFC))
+        func parentOf(_ u: URL) -> URL { u.deletingLastPathComponent().standardizedFileURL }
+        guard Set(pairs.map { $0.0.standardizedFileURL.path }).count == pairs.count else { throw .unsupported("batchRename") }
+        var sources: [String: Set<String>] = [:], taken: [String: Set<String>] = [:]
+        for p in pairs { sources[parentOf(p.0).path, default: []].insert(p.0.lastPathComponent) }
         var nodes: [PlannedNode] = []
         for (g, (url, name)) in pairs.enumerated() {
+            let parent = parentOf(url), key = parent.path
+            if taken[key] == nil {
+                taken[key] = Set(((try? FileManager().contentsOfDirectory(atPath: key)) ?? []).filter { !sources[key]!.contains($0) }.map(Naming.foldCaseNFC))
+            }
             let info = try FileInfo.read(url)
             try Naming.validate(name, existing: [])
-            if !taken.insert(Naming.foldCaseNFC(name)).inserted { throw .alreadyExists(name) }
-            nodes.append(PlannedNode(source: url, destination: parent.appendingPathComponent(name), kind: info.kind, sourceMark: info.mark,
+            if !taken[key]!.insert(Naming.foldCaseNFC(name)).inserted { throw .alreadyExists(name) }
+            nodes.append(PlannedNode(source: url, destination: url.deletingLastPathComponent().appendingPathComponent(name), kind: info.kind, sourceMark: info.mark,
                                      resolution: .rename(to: name), bytes: 0, items: 1, group: g))
         }
-        return OperationPlan(kind: .batchRename, policy: .stopOnConflict, destinationFolder: parent, topLevel: nodes, nodes: nodes, strategy: .rename)
+        return OperationPlan(kind: .batchRename, policy: .stopOnConflict, destinationFolder: parentOf(first.0), topLevel: nodes, nodes: nodes, strategy: .rename)
     }
 
     public func newFolder(in folder: URL, name: String) throws(CoreError) -> OperationPlan {
