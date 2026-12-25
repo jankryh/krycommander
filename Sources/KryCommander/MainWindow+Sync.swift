@@ -12,7 +12,7 @@ extension MainWindowController {
             let p = Process(); p.executableURL = URL(fileURLWithPath: argv[0]); p.arguments = Array(argv.dropFirst())
             try? p.run()
         })
-        let w = NSWindow(contentViewController: NSHostingController(rootView: view))
+        let w = NSWindow(contentViewController: NSHostingController(rootView: view.appTint()))
         w.title = L("sync.title"); w.setContentSize(NSSize(width: 900, height: 600)); w.styleMask.insert([.resizable, .closable])
         w.isReleasedWhenClosed = false
         syncWindow = w
@@ -33,7 +33,7 @@ extension MainWindowController {
         guard let host else { showSheet(make); return }
         var sheet: NSWindow?
         let close: () -> Void = { if let s = sheet { host.endSheet(s) } }
-        sheet = NSWindow(contentViewController: NSHostingController(rootView: make(close)))
+        sheet = NSWindow(contentViewController: NSHostingController(rootView: make(close).appTint()))
         host.beginSheet(sheet!)
     }
 }
