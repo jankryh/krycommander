@@ -110,6 +110,10 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
     public var network = NetworkState()
     /// Thumbnail edge in points, one value for all tabs (1.3); see `ThumbnailSize`.
     public var thumbnailSize = ThumbnailSize.default
+    /// Shortcut overrides by command id (1.4); `""` = unbound. Unknown ids and unparsable chords are dropped on load.
+    public var shortcuts: [String: String] = [:]
+    /// The user's shell commands (1.4).
+    public var userCommands: [UserCommand] = []
     /// False only in files saved before seeding existed: places are then seeded once on restore.
     /// A seeded list the user emptied stays empty.
     public private(set) var placesSeeded = true
@@ -122,7 +126,7 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
         places = .defaults(home: home)
     }
 
-    private enum CodingKeys: String, CodingKey { case left, right, places, recent, mode, accent, zoom, renameInline, railVisible, railWidth, railCollapsed, placesSeeded, favoritesMigrated, updates, multiRename, network, thumbnailSize }
+    private enum CodingKeys: String, CodingKey { case left, right, places, recent, mode, accent, zoom, renameInline, railVisible, railWidth, railCollapsed, placesSeeded, favoritesMigrated, updates, multiRename, network, thumbnailSize, shortcuts, userCommands }
     public init(from d: any Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         left = try c.decode(PaneTabs.self, forKey: .left); right = try c.decode(PaneTabs.self, forKey: .right)
@@ -138,6 +142,16 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
         multiRename = try c.decodeIfPresent(MultiRenameSpec.self, forKey: .multiRename) ?? MultiRenameSpec()
         network = try c.decodeIfPresent(NetworkState.self, forKey: .network) ?? NetworkState()
         thumbnailSize = ThumbnailSize.clamp((try? c.decodeIfPresent(Int.self, forKey: .thumbnailSize)) ?? ThumbnailSize.default)
+        // tolerant: a bad entry is dropped, the rest of the workspace survives
+        userCommands = (try? c.decodeIfPresent([Lossy<UserCommand>].self, forKey: .userCommands))?.compactMap(\.value) ?? []
+        let raw = (try? c.decodeIfPresent([String: String].self, forKey: .shortcuts)) ?? [:]
+        shortcuts = ShortcutMap(registry: CommandRegistry(user: userCommands).commands, overrides: raw).overrides
+    }
+
+    /// Deleting a user command drops its binding.
+    public mutating func removeUserCommand(id: UUID) {
+        userCommands.removeAll { $0.id == id }
+        shortcuts["user.\(id.uuidString)"] = nil
     }
 
     public func encoded() throws -> Data {
@@ -183,4 +197,10 @@ public enum RailLayout {
         guard w.isFinite, w >= 0 else { return defaultWidth }
         return min(max(w, range.lowerBound), range.upperBound)
     }
+}
+
+/// Decodes one array element without failing the whole array.
+struct Lossy<T: Decodable>: Decodable {
+    let value: T?
+    init(from d: any Decoder) throws { value = try? T(from: d) }
 }
