@@ -120,12 +120,13 @@ struct DuplicatesView: View {
         result = nil; marked = []; error = nil; progress.value = DuplicateProgress(); running = true; cursor = 0
         var spec = DuplicateSpec()
         spec.nameFilter = query; spec.recursive = recursive; spec.sameName = sameName; spec.includeHidden = showHidden
-        let r = root, sink = progress, stop = StopFlag()
+        let r = root, sink = progress, stop = StopFlag(), frozen = spec
+        let report: @Sendable (DuplicateProgress) -> Void = { p in Task { @MainActor in sink.value = p } }
         task = Task {
             let out = await withTaskCancellationHandler {
                 await Task.detached(priority: .utility) { () -> Result<DuplicateScanResult, any Error> in
-                    Result { try DuplicateFinder.scan(root: r, spec: spec, provider: CryptoKitDigestProvider(), isPlaceholder: Cloud.isPlaceholder,
-                                                      shouldStop: { stop.stopped }, progress: { p in Task { @MainActor in sink.value = p } }) }
+                    Result { try DuplicateFinder.scan(root: r, spec: frozen, provider: CryptoKitDigestProvider(), isPlaceholder: Cloud.isPlaceholder,
+                                                      shouldStop: { stop.stopped }, progress: report) }
                 }.value
             } onCancel: { stop.stop() }       // a detached task does not inherit the cancel: the flag carries it
             if Task.isCancelled { running = false; return }

@@ -13,6 +13,9 @@ public struct DuplicateSpec: Sendable, Equatable {
 
 public struct DuplicateProgress: Sendable, Equatable {
     public var filesWalked = 0, bytesHashed: Int64 = 0, bytesTotal: Int64 = 0
+    public init(filesWalked: Int = 0, bytesHashed: Int64 = 0, bytesTotal: Int64 = 0) {
+        self.filesWalked = filesWalked; self.bytesHashed = bytesHashed; self.bytesTotal = bytesTotal
+    }
 }
 
 public struct DuplicateFile: Sendable, Equatable, Hashable {

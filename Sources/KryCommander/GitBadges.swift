@@ -26,7 +26,7 @@ enum GitSupport {
         (try? url.resourceValues(forKeys: [.volumeIsLocalKey]))?.volumeIsLocal == false
     })
 
-    static func color(_ s: GitFileState) -> NSColor {
+    @MainActor static func color(_ s: GitFileState) -> NSColor {
         switch s {
         case .conflict: .systemRed
         case .modified: .systemOrange
