@@ -10,7 +10,13 @@ enum PreviewPayload: Sendable {
     case image(URL), pdf(URL)
     case message(String)
     /// Binary or unknown file: the hex viewer reads it page by page (size in bytes); an iCloud placeholder is never opened.
-    case hex(URL, Int64)
+    case hex(URL, Int64, local: Bool)
+
+    /// Size and local/network decision for the hex viewer: file-system calls, so off the main thread only.
+    static func hexInfo(_ url: URL) -> PreviewPayload {
+        let v = try? url.resourceValues(forKeys: [.fileSizeKey, .volumeIsLocalKey])
+        return .hex(url, v?.fileSize.map(Int64.init) ?? 0, local: v?.volumeIsLocal ?? false)
+    }
 
     /// Reads at most 2 MiB (+1 to detect truncation). Runs off the main thread.
     static func load(_ url: URL) -> PreviewPayload {
@@ -22,7 +28,7 @@ enum PreviewPayload: Sendable {
         switch kind {
         case .image: return .image(url)
         case .pdf: return .pdf(url)
-        case .binary, .unsupported: return .hex(url, (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).flatMap { $0 }.map(Int64.init) ?? 0)
+        case .binary, .unsupported: return hexInfo(url)
         default: break
         }
         guard case .text(let d) = TextDecoding.decode(data) else { return .message(L("preview.undecodable")) }
@@ -130,8 +136,20 @@ enum PreviewPayload: Sendable {
 
     @objc private func relayout() {
         current?.removeFromSuperview(); current = nil
-        guard var payload else { return }
-        if hexMode, !textHex.isHidden, let u = url { payload = .hex(u, (try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize).flatMap { $0 }.map(Int64.init) ?? 0) }
+        guard let payload else { return }
+        if hexMode, !textHex.isHidden, let u = url {
+            let g = generation      // size and volume kind come off the main thread (AC-58)
+            Task.detached {
+                let p = PreviewPayload.hexInfo(u)
+                await MainActor.run { if self.generation == g, self.hexMode { self.render(p) } }
+            }
+            return
+        }
+        render(payload)
+    }
+
+    private func render(_ payload: PreviewPayload) {
+        current?.removeFromSuperview(); current = nil
         let v: NSView
         switch payload {
         case .text(let t, let tokens, _, _): v = Self.textScroll(Self.highlighted(t, tokens), wrap: wrap, numbers: true)
@@ -142,7 +160,7 @@ enum PreviewPayload: Sendable {
         case .image(let u):
             let iv = NSImageView(image: NSImage(contentsOf: u) ?? NSImage()); iv.imageScaling = .scaleProportionallyUpOrDown; v = iv
         case .pdf(let u): v = PDFBox(url: u)
-        case .hex(let u, let size): v = HexView(url: u, size: size)
+        case .hex(let u, let size, let local): v = HexView(url: u, size: size, local: local)
         case .message(let m):
             let l = themedLabel(m, color: Theme.muted); l.alignment = .center
             let box = NSView(); box.addSubview(l)

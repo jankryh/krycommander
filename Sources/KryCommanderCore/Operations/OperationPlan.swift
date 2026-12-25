@@ -38,9 +38,12 @@ public struct OperationPlan: Sendable, Codable, Identifiable {
     public let nodes: [PlannedNode]        // full tree incl. nested
     public let strategy: MoveStrategy?
     public let totals: Totals
+    /// Branch-view copy/move: the relative subfolders are recreated, `replan` keeps them.
+    public let isBranch: Bool
 
     public init(kind: OperationKind, policy: ConflictPolicy, destinationFolder: URL?, topLevel: [PlannedNode],
-                nodes: [PlannedNode], strategy: MoveStrategy?) {
+                nodes: [PlannedNode], strategy: MoveStrategy?, isBranch: Bool = false) {
+        self.isBranch = isBranch
         id = UUID(); self.kind = kind; self.policy = policy; self.destinationFolder = destinationFolder
         self.topLevel = topLevel; self.nodes = nodes; self.strategy = strategy
         var t = Totals()
@@ -48,7 +51,8 @@ public struct OperationPlan: Sendable, Codable, Identifiable {
         totals = t
     }
 
-    public var conflicts: [PlannedNode] { nodes.filter { $0.resolution != .create } }
+    /// A branch plan's merge into an existing folder is not a conflict by itself, only its files are.
+    public var conflicts: [PlannedNode] { nodes.filter { $0.resolution != .create && !(isBranch && $0.kind == .directory && $0.resolution == .merge) } }
     /// First few conflicts for the review sheet (full list = `conflicts`).
     public var conflictExamples: [PlannedNode] { Array(conflicts.prefix(5)) }
     /// Replacements whose destination is newer than the source ("N newer files will be replaced").

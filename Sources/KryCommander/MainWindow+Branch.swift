@@ -8,8 +8,8 @@ extension MainWindowController {
     /// Copy / move of branch rows: the relative subfolders are recreated in the target; the normal review sheet follows.
     func reviewBranch(_ kind: OperationKind, _ entries: [Entry], into folder: URL) {
         do throws(CoreError) {
-            present(kind == .move ? try planner.move(branch: entries, into: folder, policy: .stopOnConflict)
-                                  : try planner.copy(branch: entries, into: folder, policy: .stopOnConflict))
+            present(kind == .move ? try planner.move(branch: entries, into: folder, policy: .skip)
+                                  : try planner.copy(branch: entries, into: folder, policy: .skip))
         } catch { alert(message(for: error)) }
     }
 

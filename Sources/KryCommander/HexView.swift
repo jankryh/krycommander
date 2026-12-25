@@ -8,8 +8,7 @@ import KryCommanderCore
     private let field = NSTextField(), note = themedLabel(font: Theme.ui, color: Theme.muted)
     private let pager: HexPager
 
-    init(url: URL, size: Int64) {
-        let local = (try? url.resourceValues(forKeys: [.volumeIsLocalKey]).volumeIsLocal) ?? false
+    init(url: URL, size: Int64, local: Bool) {
         if local, size > 0, let mapped = try? Data(contentsOf: url, options: .alwaysMapped) {
             pager = HexPager(size: min(size, Int64(mapped.count))) { o, n in
                 let s = Int(o), e = min(s + n, mapped.count)

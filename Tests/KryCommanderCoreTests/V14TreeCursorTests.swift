@@ -3,7 +3,7 @@ import Foundation
 @testable import KryCommanderCore
 
 @Suite struct V14TreeCursorTests {
-    static let tree = ["/r": ["a", "b"], "/r/a": ["a1"], "/r/a/a1": ["deep"], "/r/b": []]
+    static let tree = ["/r": ["a", "b"], "/r/a": ["a1"], "/r/a/a1": ["deep"], "/r/ab": []]
     static func make() -> TreeState {
         TreeState(root: URL(fileURLWithPath: "/r"), children: { u in
             (tree[u.path] ?? []).map { n in
@@ -39,5 +39,22 @@ import Foundation
             .appendingPathComponent("Sources/KryCommanderCore/Pane/TreeState.swift")
         let text = try String(contentsOf: src, encoding: .utf8)
         #expect(!text.contains("firstIndex"))
+    }
+}
+
+extension V14TreeCursorTests {
+    @Test("V14-AC-48 the ancestor walk climbs more than one level to the nearest visible folder")
+    func ancestorTwoLevels() {
+        let tree = ["/r": ["ab", "zab"], "/r/zab": ["x1"], "/r/zab/x1": ["deep"], "/r/ab": []]
+        var t = TreeState(root: URL(fileURLWithPath: "/r"), children: { u in
+            (tree[u.path] ?? []).map { n in
+                Entry(url: u.appendingPathComponent(n), name: n, kind: .directory, size: nil,
+                      modified: Date(timeIntervalSince1970: 0), isHidden: false, isPackage: false, mark: .none)
+            }
+        })
+        t.move(.down); t.right(); t.right(); t.right(); t.move(.down)    // first row ab is off the path
+        #expect(t.cursorRow?.name == "deep")
+        t.filter = "ab"                                                   // x1 and deep drop out, ab and zab stay: two levels up, not the first row
+        #expect(t.rows.map(\.name) == ["ab", "zab"] && t.cursorRow?.name == "zab")
     }
 }

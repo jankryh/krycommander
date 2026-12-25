@@ -209,6 +209,15 @@ public struct Planner: Sendable {
     /// New plan for the same operation with another policy (review-sheet policy picker).
     public func replan(_ plan: OperationPlan, policy: ConflictPolicy) throws(CoreError) -> OperationPlan {
         let srcs = plan.topLevel.map(\.source)
+        if plan.isBranch, let dest = plan.destinationFolder, plan.kind == .copy || plan.kind == .move {
+            // top-level nodes are the files; their folder relative to the target is the branch folder
+            let entries = plan.topLevel.map { n in
+                let rel = String(n.destination.deletingLastPathComponent().path.dropFirst(dest.path.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+                return Entry(url: n.source, name: n.source.lastPathComponent, kind: n.kind, size: nil, modified: n.sourceMark.modified,
+                             isHidden: false, isPackage: false, mark: n.sourceMark, relativeDir: rel)
+            }
+            return plan.kind == .copy ? try copy(branch: entries, into: dest, policy: policy) : try move(branch: entries, into: dest, policy: policy)
+        }
         switch plan.kind {
         case .copy: return try copy(srcs, into: plan.destinationFolder!, policy: policy)
         case .move: return try move(srcs, into: plan.destinationFolder!, policy: policy)

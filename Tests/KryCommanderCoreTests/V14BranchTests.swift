@@ -135,3 +135,43 @@ import Foundation
         #expect(t2.read("sub/a.txt") == "A1" && t2.read("other/a.txt") == "A2" && t2.names("dst").isEmpty)
     }
 }
+
+extension V14BranchTests {
+    static func conflictTree() throws -> TempDir {
+        try TempDir.make(["src/sub/a.txt": .file("A1"), "src/other/a.txt": .file("A2"), "dst/sub/a.txt": .file("OLD"), "dst/sub/keep": .file("k")])
+    }
+
+    @Test("V14-AC-36 replan of a branch plan keeps sub/ and other/ under every policy; a merge-only folder is no conflict")
+    func replanKeepsStructure() throws {
+        let t = try Self.conflictTree()
+        let es = try BranchListing.list(root: t.path("src"), showHidden: false).entries
+        let p = try Planner().copy(branch: es, into: t.path("dst"), policy: .skip)
+        #expect(p.conflicts.map { $0.destination.lastPathComponent } == ["a.txt"])      // sub/ merge alone is not listed
+        for pol in [ConflictPolicy.skip, .replaceOlder, .replaceAll, .keepBoth] {
+            let r = try Planner().replan(p, policy: pol)
+            #expect(r.isBranch && r.topLevel.map { $0.destination.deletingLastPathComponent().lastPathComponent }.sorted() == ["other", "sub"], "\(pol)")
+        }
+        #expect(try Planner().replan(try Planner().move(branch: es, into: t.path("dst"), policy: .skip), policy: .keepBoth).kind == .move)
+    }
+
+    @Test("V14-AC-36 a branch copy into existing files: skip keeps, keepBoth numbers, replaceAll trashes the old one; undo restores")
+    func policiesExecute() async throws {
+        for pol in [ConflictPolicy.skip, .keepBoth, .replaceAll] {
+            let t = try Self.conflictTree()
+            let es = try BranchListing.list(root: t.path("src"), showHidden: false).entries
+            let plan = try Planner().replan(try Planner().copy(branch: es, into: t.path("dst"), policy: .skip), policy: pol)
+            let journal = try Journal(directory: t.path("journal")), trash = FolderTrash(root: t.url)
+            #expect(await Executor(trash: trash, journal: journal).run(plan) { _ in }.status == .completed)
+            #expect(t.read("dst/other/a.txt") == "A2" && t.exists("dst/sub/keep"), "\(pol)")
+            switch pol {
+            case .skip: #expect(t.read("dst/sub/a.txt") == "OLD" && !t.exists("dst/sub/a 2.txt"))
+            case .keepBoth: #expect(t.read("dst/sub/a.txt") == "OLD" && t.read("dst/sub/a 2.txt") == "A1" && !t.exists("dst/a.txt"))
+            default: #expect(t.read("dst/sub/a.txt") == "A1" && trash.calls.flatMap { $0 }.map(\.lastPathComponent) == ["a.txt"])
+            }
+            let rec = try #require(await journal.records().last)
+            let undo = try UndoPlanner().plan(undo: rec, all: await journal.records())
+            #expect(await UndoExecutor(trash: FolderTrash(root: t.url), journal: journal).run(undo).completed)
+            #expect(t.read("dst/sub/a.txt") == "OLD" && !t.exists("dst/other") && t.exists("dst/sub/keep"), "\(pol)")
+        }
+    }
+}
