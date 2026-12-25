@@ -610,6 +610,8 @@
 "cmd.settings" = "Nastavení";
 "cmd.shortcutsSettings" = "Nastavení klávesových zkratek";
 "cmd.enterPackage" = "Vstoupit do balíčku";
+"cmd.open" = "Otevřít";
+"cmd.openWith" = "Otevřít v aplikaci…";
 "cmd.cancelOp" = "Zrušit operaci";
 "cmd.save" = "Uložit";
 "cmd.pbCopy" = "Kopírovat do schránky";

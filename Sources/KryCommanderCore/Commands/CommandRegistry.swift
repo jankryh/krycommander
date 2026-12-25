@@ -64,6 +64,7 @@ public struct CommandRegistry: Sendable {
         .init("desktop", slash: "desktop", shortcut: "⇧⌘D"), .init("downloads", slash: "downloads", shortcut: "⌥⌘L"),
         .init("nextTab", slash: "nexttab", shortcut: "⌃⇥"), .init("prevTab", slash: "prevtab", shortcut: "⌃⇧⇥"),
         .init("palette", slash: "palette", shortcut: "⇧⌘P"),
+        .init("open", slash: "open", shortcut: "↩"), .init("openWith", slash: "openwith", shortcut: "⇧↩"),
     ]
 
     /// Built-ins followed by the user's commands (ADR 0012).

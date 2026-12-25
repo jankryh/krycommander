@@ -610,6 +610,8 @@
 "cmd.settings" = "Settings";
 "cmd.shortcutsSettings" = "Keyboard shortcuts settings";
 "cmd.enterPackage" = "Enter package";
+"cmd.open" = "Open";
+"cmd.openWith" = "Open with…";
 "cmd.cancelOp" = "Cancel operation";
 "cmd.save" = "Save";
 "cmd.pbCopy" = "Copy to clipboard";

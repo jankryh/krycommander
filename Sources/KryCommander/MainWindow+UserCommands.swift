@@ -111,6 +111,8 @@ extension MainWindowController {
         switch id {
         case "settings": showSettings()
         case "shortcutsSettings": showShortcutsSettings()
+        case "open": open()
+        case "openWith": openWith()
         case "enterPackage": enterPackage()
         case "cancelOp": cancelOperation()
         case "save": saveEditor()

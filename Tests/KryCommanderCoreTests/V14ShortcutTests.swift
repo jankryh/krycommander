@@ -94,4 +94,13 @@ import Foundation
         }
         #expect(CommandRegistry.byID("shortcutsSettings")?.slash == "shortcuts")
     }
+
+    @Test("V14-AC-57 (part B) every default chord parses and is unique; Open and Open with are rebindable registry commands")
+    func defaultChords() throws {
+        let chords = CommandRegistry.all.compactMap { c in c.shortcut.map { (c.id, KeyChord.parse($0)) } }
+        for (id, c) in chords { #expect(c != nil, "\(id)") }
+        #expect(Set(chords.compactMap { $0.1 }).count == chords.count)
+        let m = ShortcutMap()
+        #expect(m.chord(for: "open")?.description == "↩" && m.chord(for: "openWith")?.description == "⇧↩")
+    }
 }
