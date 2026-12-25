@@ -18,6 +18,15 @@ import Foundation
         }
     }
 
+    @Test("ssh -G that times out is a timeout, not a host-key question")
+    func resolveTimeout() async {
+        let run = ScriptedRunner { spec in
+            spec.arguments.first == "-G" ? ProcessResult(status: -1, timedOut: true) : ProcessResult(status: 255, stderr: "Host key verification failed.\n")
+        }
+        let s = SFTPSession(server: V15SessionTests.srv, directory: V15SessionTests.dir, runner: run)
+        guard case .failed(.timedOut) = await s.connect() else { Issue.record("expected timedOut"); return }
+    }
+
     @Test("m4 a failing ssh -G passes its stderr through classify instead of a host-key question")
     func brokenConfig() async {
         let run = ScriptedRunner { spec in

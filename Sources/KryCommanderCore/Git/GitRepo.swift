@@ -55,9 +55,14 @@ public enum GitLocator {
 /// Read-only git invocations (argv only, never a shell). `LC_ALL=C` keeps the output stable; locks and prompts are off.
 public enum GitCommand {
     public static let environment = ["LC_ALL": "C", "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"]
-    public static func status(folder: URL, git: String) -> LaunchSpec {
-        LaunchSpec(executable: git, arguments: ["-C", folder.path, "--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v2", "-z",
-                                                "--branch", "--untracked-files=normal", "--ignored=traditional", "--", "."], environment: environment)
+    /// Lists the repository's `filter.<x>.clean|smudge|process` keys (exit 1 = none). `status` blanks them: a clean filter from a downloaded repo would run a command.
+    public static func filters(folder: URL, git: String) -> LaunchSpec {
+        LaunchSpec(executable: git, arguments: ["-C", folder.path, "config", "-z", "--name-only", "--get-regexp", #"^filter\..*\.(clean|smudge|process)$"#], environment: environment)
+    }
+    public static func parseFilters(_ out: String) -> [String] { out.split(separator: "\0").map(String.init) }
+    public static func status(folder: URL, git: String, filters: [String] = []) -> LaunchSpec {
+        LaunchSpec(executable: git, arguments: ["-C", folder.path, "--no-optional-locks", "-c", "core.fsmonitor=false"] + filters.flatMap { ["-c", $0 + "="] }
+                   + ["status", "--porcelain=v2", "-z", "--branch", "--untracked-files=normal", "--ignored=traditional", "--ignore-submodules=dirty", "--", "."], environment: environment)
     }
     public static func prefix(folder: URL, git: String) -> LaunchSpec {
         LaunchSpec(executable: git, arguments: ["-C", folder.path, "rev-parse", "--show-prefix"], environment: environment)

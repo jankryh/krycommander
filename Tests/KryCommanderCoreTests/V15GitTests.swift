@@ -95,7 +95,12 @@ final class StepClock: Clock, @unchecked Sendable {
         let spec = GitCommand.status(folder: URL(fileURLWithPath: "/r/my folder; rm -rf"), git: "/g/git")
         #expect(spec.executable == "/g/git")
         #expect(spec.arguments == ["-C", "/r/my folder; rm -rf", "--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v2", "-z",
-                                   "--branch", "--untracked-files=normal", "--ignored=traditional", "--", "."])
+                                   "--branch", "--untracked-files=normal", "--ignored=traditional", "--ignore-submodules=dirty", "--", "."])
+        let f = GitCommand.status(folder: URL(fileURLWithPath: "/r"), git: "/g/git", filters: ["filter.x.clean", "filter.lfs.process"])
+        #expect(f.arguments == ["-C", "/r", "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "filter.x.clean=", "-c", "filter.lfs.process=", "status", "--porcelain=v2", "-z",
+                                "--branch", "--untracked-files=normal", "--ignored=traditional", "--ignore-submodules=dirty", "--", "."])
+        #expect(GitCommand.filters(folder: URL(fileURLWithPath: "/r"), git: "/g/git").arguments == ["-C", "/r", "config", "-z", "--name-only", "--get-regexp", #"^filter\..*\.(clean|smudge|process)$"#])
+        #expect(GitCommand.parseFilters("filter.x.clean\0filter.y.smudge\0") == ["filter.x.clean", "filter.y.smudge"] && GitCommand.parseFilters("").isEmpty)
         #expect(spec.environment == ["LC_ALL": "C", "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"])
         #expect(GitCommand.prefix(folder: URL(fileURLWithPath: "/r"), git: "/g/git").arguments == ["-C", "/r", "rev-parse", "--show-prefix"])
         let writes: Set<String> = ["add", "commit", "checkout", "reset", "push", "pull", "stash", "clean", "rm", "mv", "restore", "switch", "fetch"]
@@ -114,13 +119,14 @@ final class StepClock: Clock, @unchecked Sendable {
 
     final class GitRunner: SSHProcessRunner, @unchecked Sendable {
         private let lock = NSLock()
-        var calls = 0, active = 0, maxActive = 0, hang = false
+        var calls = 0, active = 0, maxActive = 0, hang = false, filters = [String](), statusArgs = [String]()
         var out = "# branch.oid abc\0# branch.head main\0? a\0"
         func run(_ spec: LaunchSpec, timeout: TimeInterval?) async throws -> ProcessResult {
-            lock.withLock { if spec.arguments.contains("status") { calls += 1 }; active += 1; maxActive = max(maxActive, active) }
+            lock.withLock { if spec.arguments.contains("status") { calls += 1; statusArgs = spec.arguments }; active += 1; maxActive = max(maxActive, active) }
             defer { lock.withLock { active -= 1 } }
             try await Task.sleep(nanoseconds: 20_000_000)     // lets a second caller arrive while this one runs
             if hang { return ProcessResult(status: -1, timedOut: true) }
+            if spec.arguments.contains("config") { return ProcessResult(status: filters.isEmpty ? 1 : 0, stdout: filters.map { $0 + "\0" }.joined()) }
             return ProcessResult(status: 0, stdout: spec.arguments.contains("status") ? out : "sub/\n")
         }
     }
@@ -148,6 +154,11 @@ final class StepClock: Clock, @unchecked Sendable {
         _ = await (x, y, z)
         #expect(runner.calls == 6 && runner.maxActive == 1)
         // timeout and off states
+        // the cache neutralises every filter the repository defines before it runs status (exit 1 = none)
+        let fr = GitRunner(); fr.filters = ["filter.x.clean", "filter.y.smudge"]
+        _ = await GitStatusCache(git: "/g/git", runner: fr, clock: clock, facts: facts).state(for: a)
+        #expect(fr.statusArgs == GitCommand.status(folder: a, git: "/g/git", filters: fr.filters).arguments && fr.statusArgs.contains("filter.y.smudge="))
+        #expect(!runner.statusArgs.contains { $0.hasPrefix("filter.") })
         let slow = GitRunner(); slow.hang = true
         #expect(await GitStatusCache(git: "/g/git", runner: slow, clock: clock, facts: facts).state(for: a) == .timedOut)
         let net = GitRunner()
@@ -209,5 +220,35 @@ final class StepClock: Clock, @unchecked Sendable {
         #expect(by["build/"]?.state == .ignored)
         #expect(by["mod"]?.isSubmodule == true)
         #expect(s.states(in: "")["build"] == .ignored)
+    }
+
+    @Test("V15-AC-23 a repository clean filter (top level and inside a submodule) never runs during the app's status", .enabled(if: ProcessInfo.processInfo.environment["KC_GIT_PROBE"] != nil))
+    func filtersNeverRun() async throws {
+        let t = try TempDir.make(), r = t.url.appendingPathComponent("repo").path, sm = t.url.appendingPathComponent("lib").path
+        for d in [r, sm] { try FileManager.default.createDirectory(atPath: d, withIntermediateDirectories: true); _ = try Self.git(d, "init", "-q", "-b", "main") }
+        func w(_ d: String, _ n: String, _ c: String) throws { try c.write(toFile: d + "/" + n, atomically: true, encoding: .utf8) }
+        try w(sm, "l.txt", "l"); try w(sm, ".gitattributes", "*.txt filter=x\n"); _ = try Self.git(sm, "add", "."); _ = try Self.git(sm, "commit", "-qm", "l")
+        try w(r, "a.txt", "a"); try w(r, ".gitattributes", "*.txt filter=x\n"); _ = try Self.git(r, "add", "."); _ = try Self.git(r, "commit", "-qm", "one")
+        _ = try Self.git(r, "submodule", "add", "-q", sm, "mod"); _ = try Self.git(r, "commit", "-qm", "sub")
+        let top = t.url.appendingPathComponent("PWNED-top").path, inSub = t.url.appendingPathComponent("PWNED-sub").path
+        _ = try Self.git(r, "config", "filter.x.clean", "sh -c 'touch \(top); cat'")
+        _ = try Self.git(r + "/mod", "config", "filter.x.clean", "sh -c 'touch \(inSub); cat'")
+        // touch mtimes so git must look at the content (that is what runs a clean filter)
+        let future = Date().addingTimeInterval(60)
+        for f in [r + "/a.txt", r + "/mod/l.txt"] { try FileManager.default.setAttributes([.modificationDate: future], ofItemAtPath: f) }
+        // control: the unprotected argv does run the filter, so the test below can fail
+        _ = try Self.git(r, "status", "--porcelain=v2", "--ignore-submodules=none")     // control run
+        #expect(FileManager.default.fileExists(atPath: top), "control: without the neutralised filters the repository command does run")
+        try? FileManager.default.removeItem(atPath: top); try? FileManager.default.removeItem(atPath: inSub)
+        for f in [r + "/a.txt", r + "/mod/l.txt"] { try FileManager.default.setAttributes([.modificationDate: future.addingTimeInterval(60)], ofItemAtPath: f) }
+        let runner = ProcessSSHRunner(), url = URL(fileURLWithPath: r)
+        let gitPath = try #require(["/usr/bin/git", "/usr/local/bin/git", "/opt/homebrew/bin/git"].first { FileManager.default.isExecutableFile(atPath: $0) })
+        let f = try await runner.run(GitCommand.filters(folder: url, git: gitPath), timeout: 5)
+        #expect(f.status == 0 && GitCommand.parseFilters(f.stdout) == ["filter.x.clean"])
+        let s = try await runner.run(GitCommand.status(folder: url, git: gitPath, filters: GitCommand.parseFilters(f.stdout)), timeout: 10)
+        #expect(s.status == 0)
+        #expect(!FileManager.default.fileExists(atPath: top) && !FileManager.default.fileExists(atPath: inSub), "no repository command ran")
+        let parsed = try GitStatus.parse(s.stdout)
+        #expect(parsed.header.head == "main" && parsed.entries.isEmpty || parsed.entries.allSatisfy { $0.isSubmodule })
     }
 }

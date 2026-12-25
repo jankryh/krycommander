@@ -38,6 +38,12 @@ enum GitSupport {
 }
 
 extension PaneViewController {
+    /// The folder watcher fired (a file changed in Finder or an editor): mark the folder stale first, then reload; the cache still coalesces to one run per 2 s.
+    func folderChanged() {
+        let folder = state.folder
+        Task { await GitSupport.cache.invalidate(folder: folder); self.reload() }
+    }
+
     /// Asks the cache (off the main thread: it is an actor and the process runs in the runner) and shows the result.
     func refreshGit() {
         gitGeneration += 1

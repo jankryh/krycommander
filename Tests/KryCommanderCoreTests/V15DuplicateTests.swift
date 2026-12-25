@@ -71,12 +71,15 @@ import Foundation
 
     @Test("V15-AC-27 placeholders are skipped and counted, never read; hidden files follow the setting")
     func placeholders() throws {
-        let t = try TempDir.make(["a": .file("same"), "b": .file("same"), "cloud": .file("same"), ".hid": .file("same"), ".x.pdf.icloud": .file("same")])
-        let r = try Self.scan(t, isPlaceholder: { $0.lastPathComponent == "cloud" })
-        #expect(Self.names(r, t) == [["a", "b"]] && r.skipped == 2)    // `cloud` and the legacy stub; `.hid` is hidden
+        let t = try TempDir.make(["a": .file("same"), "b": .file("same"), "cloud": .file("same"), ".hid": .file("same"), ".x.pdf.icloud": .file("same"),
+                                  "big1": .file(Self.big), "big2": .file(Self.big), "bigcloud": .file(Self.big)])
+        let log = NameLog()
+        let r = try Self.scan(t, reader: log, isPlaceholder: { $0.lastPathComponent.hasSuffix("cloud") })
+        #expect(Self.names(r, t) == [["big1", "big2"], ["a", "b"]] && r.skipped == 3)    // `cloud`, `bigcloud` and the legacy stub; `.hid` is hidden
+        #expect(!log.opened.contains("cloud") && !log.opened.contains("bigcloud"), "a placeholder is never opened, whatever its size")
         var hidden = DuplicateSpec(); hidden.includeHidden = true
-        let r2 = try Self.scan(t, hidden, isPlaceholder: { $0.lastPathComponent == "cloud" })
-        #expect(Self.names(r2, t) == [[".hid", "a", "b"]])
+        let r2 = try Self.scan(t, hidden, isPlaceholder: { $0.lastPathComponent.hasSuffix("cloud") })
+        #expect(Self.names(r2, t) == [["big1", "big2"], [".hid", "a", "b"]])
     }
 
     @Test("V15-AC-28 sameName splits a content group by folded name; name filter; subfolders off")

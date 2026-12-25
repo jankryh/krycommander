@@ -281,7 +281,7 @@ final class PaneTableView: NSTableView {
                 self.table.reloadData(); self.syncTableCursor(); self.updateChrome(); self.renderMode()
             case .failure(let e): self.onError?(e)
             }
-            self.watcher.watch(self.state.folder) { [weak self] in self?.reload() }
+            self.watcher.watch(self.state.folder) { [weak self] in self?.folderChanged() }
         }
     }
 

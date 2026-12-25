@@ -39,6 +39,8 @@ import Foundation
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sources/KryCommander")
         let git = try String(contentsOf: root.appendingPathComponent("GitBadges.swift"), encoding: .utf8)
         #expect(!git.contains("/usr/bin/git") && !git.contains("/bin/sh") && !git.contains("/bin/zsh"))
+        let pane = try String(contentsOf: root.appendingPathComponent("PaneViewController.swift"), encoding: .utf8)
+        #expect(git.contains("invalidate(folder:") && pane.contains("self?.folderChanged()"), "the folder watcher marks the folder stale before the reload")
         let dupes = try String(contentsOf: root.appendingPathComponent("DuplicatesView.swift"), encoding: .utf8)
         #expect(dupes.contains("trashPlan(marked:") && dupes.contains("markAllBut(") && !dupes.contains("Executor(") && !dupes.contains("removeItem") && !dupes.contains("trashItem"))
     }

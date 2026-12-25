@@ -47,7 +47,10 @@ public actor GitStatusCache {
 
     private static func run(_ folder: URL, git: String, runner: any SSHProcessRunner) async -> GitStatusResult {
         do {
-            let s = try await runner.run(GitCommand.status(folder: folder, git: git), timeout: timeout)
+            let f = try await runner.run(GitCommand.filters(folder: folder, git: git), timeout: timeout)
+            if f.timedOut { return .timedOut }
+            guard f.status == 0 || f.status == 1 else { return .off }
+            let s = try await runner.run(GitCommand.status(folder: folder, git: git, filters: GitCommand.parseFilters(f.stdout)), timeout: timeout)
             if s.timedOut { return .timedOut }
             guard s.status == 0 else { return .off }
             let p = try await runner.run(GitCommand.prefix(folder: folder, git: git), timeout: timeout)
