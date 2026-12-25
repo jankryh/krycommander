@@ -628,3 +628,10 @@
 "cmd.nextTab" = "Další karta";
 "cmd.prevTab" = "Předchozí karta";
 "cmd.palette" = "Paleta příkazů";
+"col.ext" = "Přípona";
+"col.kind" = "Druh";
+"col.permissions" = "Oprávnění";
+"col.owner" = "Vlastník";
+"col.created" = "Datum vytvoření";
+"col.kind.document" = "Dokument";
+"col.kind.file" = "Soubor %@";

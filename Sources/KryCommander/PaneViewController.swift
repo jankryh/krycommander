@@ -101,7 +101,7 @@ final class PaneTableView: NSTableView {
     func loadTab() {
         state = PaneState(folder: tabs.current.folder, sort: tabs.current.sort)
         state.filter = tabs.current.filter
-        tree = nil; table.reloadData(); applyMode(); reload(); updateTabBar(); onTabsChanged?()
+        tree = nil; applyColumns(); applyMode(); reload(); updateTabBar(); onTabsChanged?()
     }
     func newTab() { syncTab(); tabs.open(); loadTab() }
     func closeTab() { syncTab(); if tabs.close() { loadTab() } }
@@ -161,6 +161,7 @@ final class PaneTableView: NSTableView {
         table.backgroundColor = Theme.paneBg; table.gridStyleMask = [.solidVerticalGridLineMask]   // turns on drawGrid; our override draws the lines; table.rowHeight = Theme.rowHeight
         table.intercellSpacing = NSSize(width: 0, height: 0); table.focusRingType = .none
         table.headerView?.frame.size.height = Theme.rowHeight
+        applyColumns()
         table.registerForDraggedTypes([.fileURL])
         table.setDraggingSourceOperationMask([.copy, .move], forLocal: true)
         table.setDraggingSourceOperationMask([.copy, .move], forLocal: false)
@@ -359,6 +360,9 @@ final class PaneTableView: NSTableView {
             s.append(NSAttributedString(string: "]", attributes: [.font: Theme.paneFont, .foregroundColor: Theme.muted]))
             if !isUp { s.append(TagStore.dots(for: e.url, font: Theme.paneFont)) }
             text.attributedStringValue = s
+        case "ext", "kind", "permissions", "owner", "created":
+            text.stringValue = isUp ? "" : extraText(id, e); text.textColor = Theme.secondary
+            if id == "permissions" { text.font = Theme.mono }
         case "date":
             text.stringValue = isUp ? "" : formatDate(e.modified); text.alignment = .right; text.textColor = Theme.secondary
         case "size":

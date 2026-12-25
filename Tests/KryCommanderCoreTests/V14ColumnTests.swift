@@ -103,3 +103,15 @@ import Foundation
         #expect(h.hiding(.kind).tabs.allSatisfy { $0.sort.key != .kind })
     }
 }
+
+@Suite struct V14ColumnTextTests {
+    @Test("V14-AC-31 (Core part) Created prints dd.mm.yyyy in Czech; column titles exist in en and cs")
+    func created() throws {
+        let d = Date(timeIntervalSince1970: 1_798_070_400 + 3600)   // 2026-12-24 in UTC+1
+        let z = TimeZone(identifier: "Europe/Prague")!
+        #expect(Display.day(d, in: z, locale: Locale(identifier: "cs")) == "24.12.2026" && Display.day(d, in: z) == "2026-12-24")
+        let en = try LocalizationTests.keys("en"), cs = try LocalizationTests.keys("cs")
+        for c in ExtraColumn.allCases { #expect(en.contains("col.\(c.rawValue)") && cs.contains("col.\(c.rawValue)")) }
+        for k in ["col.kind.document", "col.kind.file"] { #expect(en.contains(k) && cs.contains(k)) }
+    }
+}

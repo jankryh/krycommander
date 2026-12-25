@@ -24,6 +24,13 @@ public enum Display {
         return String(format: "%04d-%02d-%02d %02d:%02d", c.year!, c.month!, c.day!, c.hour!, c.minute!)
     }
 
+    /// `2026-12-24`; Czech `24.12.2026` (the Created column).
+    public static func day(_ d: Date, in zone: TimeZone = .current, locale: Locale = Locale(identifier: "en")) -> String {
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = zone
+        let c = cal.dateComponents([.year, .month, .day], from: d)
+        return isCzech(locale) ? String(format: "%02d.%02d.%04d", c.day!, c.month!, c.year!) : String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
+    }
+
     /// `-rw-r--r--`, `drwxr-xr-x`, `lrwxr-xr-x`; setuid / setgid / sticky show as `s` / `S` / `t` / `T`.
     public static func permissions(_ bits: UInt16, kind: EntryKind) -> String {
         let type = kind == .directory ? "d" : kind == .symlink ? "l" : "-"

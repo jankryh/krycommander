@@ -628,3 +628,10 @@
 "cmd.nextTab" = "Next tab";
 "cmd.prevTab" = "Previous tab";
 "cmd.palette" = "Command palette";
+"col.ext" = "Extension";
+"col.kind" = "Kind";
+"col.permissions" = "Permissions";
+"col.owner" = "Owner";
+"col.created" = "Date Created";
+"col.kind.document" = "Document";
+"col.kind.file" = "%@ file";
