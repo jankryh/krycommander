@@ -25,9 +25,10 @@ import Foundation
         }
     }
 
-    @Test("owner falls back to the uid number")
-    func ownerFallback() throws {
-        let t = try TempDir.make(); try t.add("x", .file("1"))
-        #expect(try FileInfo.read(t.url.appendingPathComponent("x")).owner?.isEmpty == false)
+    @Test("owner falls back to the uid number when the account name is missing")
+    func ownerFallback() {
+        #expect(FileInfo.owner(from: [.ownerAccountName: "jan", .ownerAccountID: NSNumber(value: 501)]) == "jan")
+        #expect(FileInfo.owner(from: [.ownerAccountID: NSNumber(value: 501)]) == "501")
+        #expect(FileInfo.owner(from: [:]) == nil)
     }
 }
