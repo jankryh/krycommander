@@ -112,7 +112,11 @@ struct DuplicatesView: View {
     /// Core refuses a selection that empties a group (the message names it); otherwise the plan goes through the normal review sheet.
     private func trash() {
         guard let g = result?.groups else { return }
-        do { let plan = try g.trashPlan(marked: marked, planner: planner); close(); review(plan) } catch { self.error = message(for: error) }
+        let m = marked, pl = planner
+        Task {      // the plan stats every marked file: off the main thread, the review sheet opens back here
+            let out = await Task.detached(priority: .userInitiated) { Result { try g.trashPlan(marked: m, planner: pl) } }.value
+            switch out { case .success(let plan): close(); review(plan); case .failure(let e): error = (e as? CoreError).map(message(for:)) ?? e.localizedDescription }
+        }
     }
 
     private func start() {

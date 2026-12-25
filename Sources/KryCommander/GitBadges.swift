@@ -22,7 +22,7 @@ enum GitSupport {
     }
 
     static let facts: any GitFacts = Facts()
-    static let cache = GitStatusCache(git: GitLocator.resolve(facts), runner: ProcessSSHRunner(), facts: facts, isNetworkVolume: { url in
+    static let cache = GitStatusCache(candidates: GitLocator.candidates(facts), runner: ProcessSSHRunner(), facts: facts, isNetworkVolume: { url in
         (try? url.resourceValues(forKeys: [.volumeIsLocalKey]))?.volumeIsLocal == false
     })
 
@@ -48,13 +48,18 @@ extension PaneViewController {
     func refreshGit() {
         gitGeneration += 1
         let gen = gitGeneration, folder = state.folder
-        guard remote == nil, zip == nil, !inBranch, host?.workspace.gitColumn ?? true,
-              let repo = GitRepo.find(from: folder, facts: GitSupport.facts) else { applyGit(.off, repo: nil); return }
-        gitWatcher.watch(URL(fileURLWithPath: repo.gitDir)) { [weak self] in   // `git add`, commit, checkout in a terminal
-            guard let self else { return }
-            Task { await GitSupport.cache.invalidate(repo: repo.root); self.refreshGit() }
-        }
+        guard remote == nil, zip == nil, !inBranch, host?.workspace.gitColumn ?? true else { applyGit(.off, repo: nil); return }
         Task { [weak self] in
+            // the folder walk and the network-volume check run in the cache actor, not on the main thread
+            guard let repo = await GitSupport.cache.repo(for: folder) else {
+                if let self, gen == self.gitGeneration { self.applyGit(.off, repo: nil) }
+                return
+            }
+            guard let self, gen == self.gitGeneration else { return }
+            self.gitWatcher.watch(URL(fileURLWithPath: repo.gitDir)) { [weak self] in   // `git add`, commit, checkout in a terminal
+                guard let self else { return }
+                Task { await GitSupport.cache.invalidate(repo: repo.root); self.refreshGit() }
+            }
             var r = await GitSupport.cache.state(for: folder)
             if await GitSupport.cache.isStale(folder: folder) {      // an event inside the 2 s window: ask once more after it
                 try? await Task.sleep(for: .seconds(GitStatusCache.minInterval + 0.1))
