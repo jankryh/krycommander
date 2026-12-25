@@ -20,6 +20,7 @@ private func item(_ key: String, enabled: Bool = true, checked: Bool = false, _ 
 extension PaneViewController {
     func contextMenu(forRow row: Int) -> NSMenu? {
         guard zip == nil, let host else { return nil }
+        if remote != nil { return remoteMenu(forRow: row, host: host) }
         setActive(true)
         let targets = isTree ? (tree?.contextTargets(row: row) ?? []) : state.contextTargets(row: row)
         if isTree, row >= 0 { renderMode() }
@@ -75,5 +76,28 @@ extension PaneViewController {
         let pb = NSPasteboard(name: .init("dev.kryhut.krycommander.info"))
         pb.clearContents(); pb.writeObjects(urls as [NSURL])
         if !NSPerformService("Finder/Show Info", pb) { NSWorkspace.shared.activateFileViewerSelecting(urls) }
+    }
+}
+
+extension PaneViewController {
+    /// Right-click in a server pane: only what a server supports (no Trash, no Quick Look, no Open With).
+    func remoteMenu(forRow row: Int, host: MainWindowController) -> NSMenu {
+        setActive(true)
+        let targets = state.contextTargets(row: row)
+        refreshView()
+        let m = NSMenu()
+        if !targets.isEmpty {
+            m.addItem(item("menu.open") { [weak self] in self?.activateCursor() })
+            m.addItem(item("menu.copy") { [weak host] in host?.transfer(.copy) })
+            m.addItem(item("menu.rename", enabled: targets.count == 1) { [weak host] in host?.rename() })
+            m.addItem(item("sftp.delete.menu") { [weak host] in host?.remoteDelete() })
+            m.addItem(.separator())
+        }
+        m.addItem(item("menu.newFolder") { [weak host] in host?.newFolder() })
+        m.addItem(item("menu.refresh") { [weak host] in host?.refresh() })
+        m.addItem(item("menu.hidden", checked: showHidden) { [weak host] in host?.toggleHidden() })
+        m.addItem(.separator())
+        m.addItem(item("sftp.disconnect") { [weak host] in host?.sftpDisconnect() })
+        return m
     }
 }

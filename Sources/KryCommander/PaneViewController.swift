@@ -54,7 +54,7 @@ final class PaneTableView: NSTableView {
     private let accentBar = BoxView(), header = BoxView(), footer = BoxView(), filterBox = BoxView()
     let footerLabel = themedLabel(color: Theme.secondary), tagLabel = themedLabel(font: Theme.monoBold)
     let isLeft: Bool
-    private let watcher = DirectoryWatcher()
+    let watcher = DirectoryWatcher()
     let lister = DirectoryLister()
     /// Branch view state (PaneViewController+Branch.swift): the folder it was switched on in, the listing task and its cancel flag.
     var cloudStates: [URL: CloudState] = [:], cloudTask: Task<Void, Never>?   // iCloud rows only (V14 item 9)
@@ -88,6 +88,7 @@ final class PaneTableView: NSTableView {
     var pendingFocus: String?
     // ZIP browsing (ZipPane.swift)
     var zip: ZipView?
+    var remote: RemoteView?                              // a server folder shown as a virtual folder (SFTPPane.swift)
     var promiseDelegates: [ZipPromiseDelegate] = []
     var onZipOpen: ((URL, String) -> Void)?              // archive, member: extract to temp and open
     var onZipDrop: (([URL], URL) -> Void)?               // files dropped onto a browsed ZIP -> insert review
@@ -102,6 +103,7 @@ final class PaneTableView: NSTableView {
     func syncTab() { tabs.current.sort = state.sort; tabs.current.filter = state.filter }
 
     func loadTab() {
+        leaveRemote()      // a tab never keeps a server view: SFTP tabs are not restored (ADR 0009)
         state = PaneState(folder: tabs.current.folder, sort: tabs.current.sort)
         state.filter = tabs.current.filter
         tree = nil; applyColumns(); applyMode(); reload(); updateTabBar(); onTabsChanged?()
@@ -256,6 +258,7 @@ final class PaneTableView: NSTableView {
     // MARK: loading (off the main thread; generation guards stale results)
 
     func reload(focus name: String? = nil) {
+        if remote != nil { reloadRemote(focus: name); return }
         if zip != nil { reloadZip(); return }
         if inBranch { reloadBranch(); return }
         loadGeneration += 1
@@ -280,6 +283,7 @@ final class PaneTableView: NSTableView {
     }
 
     func go(to folder: URL, focus name: String? = nil, record: Bool = true) {
+        leaveRemote()
         zip = nil
         if inBranch { endBranch() }
         sizeTask?.cancel(); sizing = []; partialSizes = []      // navigating away cancels the computation (M2-AC-23)
@@ -296,15 +300,15 @@ final class PaneTableView: NSTableView {
     }
 
     func updateChrome() {
-        pathLabel.show(state.folder)
+        pathLabel.show(remote.map { URL(fileURLWithPath: $0.path.path, isDirectory: true) } ?? state.folder)   // crumbs of the server path; a click maps back to RemotePath
         if filterField.stringValue != state.filter { filterField.stringValue = state.filter }
         accentBar.isHidden = !isActive
         titleLabel.textColor = isActive ? Theme.accent : Theme.muted
         modeControl.selectedSegmentBezelColor = Theme.accent   // app accent (orange by default), not the system blue
         // The volume the folder lives on, named, with a chevron so it reads as a popup.
-        volumeButton.title = " " + (VolumeList.containing(state.folder, in: host?.volumeFacts ?? [])?.name ?? L("volumes.button"))
+        volumeButton.title = " " + (remote?.server.display ?? VolumeList.containing(state.folder, in: host?.volumeFacts ?? [])?.name ?? L("volumes.button"))
         volumeButton.imagePosition = .imageLeading
-        volumeButton.image = NSImage(systemSymbolName: "externaldrive", accessibilityDescription: L("volumes.button"))
+        volumeButton.image = NSImage(systemSymbolName: remote == nil ? "externaldrive" : "lock.fill", accessibilityDescription: L("volumes.button"))
         volumeButton.attributedTitle = NSAttributedString(string: volumeButton.title + " ▾", attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: Theme.muted])
         footerLabel.stringValue = L("pane.footer", isTree ? tree?.visibleCount ?? 0 : state.visibleCount, state.selection.count, formatBytes(state.selectionBytes))
         if inBranch { footerLabel.stringValue += branchNote }
@@ -366,7 +370,7 @@ final class PaneTableView: NSTableView {
             let s = NSMutableAttributedString(string: "[", attributes: [.font: Theme.paneFont, .foregroundColor: Theme.muted])
             s.append(NSAttributedString(string: String(inner), attributes: [.font: Theme.paneFont, .foregroundColor: e.kind == .file ? Theme.secondary : Theme.accent]))
             s.append(NSAttributedString(string: "]", attributes: [.font: Theme.paneFont, .foregroundColor: Theme.muted]))
-            if !isUp { s.append(TagStore.dots(for: e.url, font: Theme.paneFont)) }
+            if !isUp, remote == nil { s.append(TagStore.dots(for: e.url, font: Theme.paneFont)) }
             text.attributedStringValue = s
         case "path": text.stringValue = isUp ? "" : e.relativeDir; text.textColor = Theme.secondary
         case "ext", "kind", "permissions", "owner", "created":
@@ -380,10 +384,10 @@ final class PaneTableView: NSTableView {
             let color = marked ? Theme.accent : Theme.text
             let s = NSMutableAttributedString(string: e.name + (isUp ? "" : cloudBadge(e)), attributes: [.font: Theme.paneFont, .foregroundColor: color])
             if e.kind == .symlink {
-                let target = (try? FileManager.default.destinationOfSymbolicLink(atPath: e.url.path)) ?? "?"
+                let target = remote != nil ? "" : (try? FileManager.default.destinationOfSymbolicLink(atPath: e.url.path)) ?? "?"   // a server link's target is not read
                 s.append(NSAttributedString(string: " → " + target, attributes: [.font: Theme.paneFont, .foregroundColor: Theme.muted]))
             }
-            if !isUp { s.append(TagStore.dots(for: e.url, font: Theme.paneFont)) }
+            if !isUp, remote == nil { s.append(TagStore.dots(for: e.url, font: Theme.paneFont)) }
             text.attributedStringValue = s
             text.lineBreakMode = .byTruncatingMiddle   // attributed value resets it; keep long names on one line
             text.toolTip = e.name
@@ -412,6 +416,7 @@ final class PaneTableView: NSTableView {
     // MARK: keys
 
     @objc func activateCursor() {
+        if remote != nil { remoteActivate(); return }
         if zip != nil { zipActivate(); return }
         if isTree { enterTreeCursor(); return }
         if state.isOnParentRow { goParent(); return }
@@ -422,17 +427,20 @@ final class PaneTableView: NSTableView {
     }
 
     func enterAsFolder() {
+        if remote != nil { remoteActivate(); return }
         if zip != nil { zipActivate(); return }
         if state.isOnParentRow { goParent() }
         else if let e = state.cursorEntry, e.kind == .directory || DirectoryLister.folderTarget(of: e) != nil { go(to: e.url) }
     }
 
     func goParent() {
+        if remote != nil { remoteUp(); return }
         if zip != nil { zipUp(); return }
         if let p = state.parent() { go(to: p.folder, focus: p.focus) }
     }
 
     private func pathClicked(_ url: URL) {
+        if remote != nil { if let p = try? RemotePath(url.path) { remoteGo(p) }; focus(); return }
         guard url.standardizedFileURL != state.folder.standardizedFileURL else { return }
         let child = state.folder.standardizedFileURL.pathComponents.dropFirst(url.standardizedFileURL.pathComponents.count).first
         go(to: url, focus: child); focus()
@@ -453,8 +461,8 @@ final class PaneTableView: NSTableView {
         case 121: state.move(.pageDown(pageSize))
         case 115: state.move(.home)
         case 119: state.move(.end)
-        case 99 where mods.isEmpty: host?.togglePreview(); return true        // F3 viewer, fixed key (ADR 0011)
-        case 118 where mods.isEmpty: host?.editFile(); return true             // F4 editor
+        case 99 where mods.isEmpty: if host?.sftpBlocked() != true { host?.togglePreview() }; return true        // F3 viewer, fixed key (ADR 0011)
+        case 118 where mods.isEmpty: if host?.sftpBlocked() != true { host?.editFile() }; return true             // F4 editor
         case 36, 76:                                            // Return
             if shift { openWithMenu() } else if mods.isEmpty { activateCursor() } else { return false }
             return true
@@ -482,7 +490,7 @@ final class PaneTableView: NSTableView {
     var pageSize: Int { max(1, Int(table.visibleRect.height / max(table.rowHeight + 2, 1)) - 1) }
 
     func openWithMenu() {
-        guard let c = state.cursor, let url = state.cursorEntry?.url else { return }
+        guard remote == nil, let c = state.cursor, let url = state.cursorEntry?.url else { return }
         let menu = Launchers.openWithMenu(for: url, target: self, action: #selector(openWithPicked(_:)))
         menu.popUp(positioning: nil, at: NSPoint(x: 20, y: table.rect(ofRow: c).maxY), in: table)
     }
@@ -493,6 +501,7 @@ final class PaneTableView: NSTableView {
     // MARK: drag & drop (rules in Core: DropRules)
 
     func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> (any NSPasteboardWriting)? {
+        if remote != nil { return nil }                     // nothing is dragged out of a server pane (copy with ⇧⌘C)
         if zip != nil { return zipPromise(for: row) }       // members are delivered as file promises (M2-AC-28)
         guard row < state.visible.count, state.visible[row].name != PaneState.parentRowName else { return nil }
         // The marked set is written in draggingSession(willBeginAt:); this just lets the drag start on a row.
@@ -518,6 +527,7 @@ final class PaneTableView: NSTableView {
         guard let urls = info.draggingPasteboard.readObjects(forClasses: [NSURL.self],
                                                              options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty
         else { return false }
+        if remote != nil { host?.remoteUpload(urls, to: self); return true }   // local files dropped on a server = upload review
         if let z = zip { if DropRules.acceptsDrop(ontoArchive: z.archive) { onZipDrop?(urls, z.archive) }; return true }   // ZIP = insert review; other archives are read-only
         return acceptDropped(urls, fromPane: (info.draggingSource as? NSTableView) is PaneTableView)
     }
