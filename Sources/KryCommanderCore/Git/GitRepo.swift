@@ -41,20 +41,34 @@ public struct GitRepo: Sendable, Equatable {
     }
 }
 
-/// Picks the git binary. `/usr/bin/git` is never returned (and never run) without developer tools: that shim opens the install dialog (plan, Q11).
+/// The git binaries the app may try, in order. `/usr/bin/git` is never listed (and never run) without developer tools: that shim opens the install dialog (plan, Q11).
+/// The cache runs `git version` on each and takes the first that `GitCommand.supportsConfigEnv` accepts.
 public enum GitLocator {
     public static let homebrew = ["/opt/homebrew/bin/git", "/usr/local/bin/git"]
-    public static func resolve(_ facts: any GitFacts) -> String? {
-        if let dev = facts.developerDirectory, facts.isDirectory(dev) {
-            for c in [dev + "/usr/bin/git", dev + "/bin/git"] where facts.isFile(c) { return c }
-        }
-        return homebrew.first { facts.isFile($0) }
+    public static func candidates(_ facts: any GitFacts) -> [String] {
+        var out = [String]()
+        if let dev = facts.developerDirectory, facts.isDirectory(dev) { out += [dev + "/usr/bin/git", dev + "/bin/git"].filter(facts.isFile) }
+        return out + homebrew.filter(facts.isFile)
     }
 }
 
 /// Read-only git invocations (argv only, never a shell). `LC_ALL=C` keeps the output stable; locks and prompts are off.
 public enum GitCommand {
-    public static let environment = ["LC_ALL": "C", "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"]
+    /// `GIT_ALLOW_PROTOCOL=none` + `GIT_NO_LAZY_FETCH=1`: a partial clone must not fetch a missing object with the repository's own transport (`core.sshCommand`, `ext::`).
+    public static let environment = ["LC_ALL": "C", "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0",
+                                     "GIT_ALLOW_PROTOCOL": "none", "GIT_NO_LAZY_FETCH": "1", "GIT_CONFIG_NOSYSTEM": "1"]
+    /// `GIT_CONFIG_COUNT` blanking (`blank`) is ignored by git older than this, and then a repository filter would run.
+    public static let minimumVersion = (2, 31)
+    public static func version(git: String) -> LaunchSpec { LaunchSpec(executable: git, arguments: ["version"], environment: environment) }
+    /// Strict: only a first line `git version X.Y[.Z][ ...]` with (X, Y) >= minimumVersion; anything else fails closed.
+    public static func supportsConfigEnv(_ stdout: String) -> Bool {
+        let line = stdout.split(separator: "\n", omittingEmptySubsequences: false).first.map(String.init) ?? ""
+        guard line.hasPrefix("git version ") else { return false }
+        let token = line.dropFirst(12).split(separator: " ", maxSplits: 1).first ?? ""
+        let nums = token.split(separator: ".", omittingEmptySubsequences: false).map { Int($0) }
+        guard nums.count >= 2, let x = nums[0], let y = nums[1], x >= 0, y >= 0 else { return false }
+        return (x, y) >= minimumVersion
+    }
     /// Lists the repository's `filter.<x>.clean|smudge|process` keys (exit 1 = none). `status` blanks them: a clean filter from a downloaded repo would run a command.
     public static func filters(folder: URL, git: String) -> LaunchSpec {
         LaunchSpec(executable: git, arguments: ["-C", folder.path, "config", "-z", "--name-only", "--get-regexp", #"^filter\..*\.(clean|smudge|process)$"#], environment: environment)

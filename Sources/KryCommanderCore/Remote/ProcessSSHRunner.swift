@@ -24,6 +24,11 @@ public struct ProcessSSHRunner: SSHProcessRunner {
         }
     }
 
+    /// No inherited `GIT_*` reaches a child (`GIT_CONFIG_PARAMETERS`, `GIT_DIR` ... would re-enable repository filters or redirect git); ssh and sftp ignore them anyway. The spec's own values win.
+    static func environment(inherited: [String: String], spec: LaunchSpec) -> [String: String] {
+        inherited.filter { !$0.key.hasPrefix("GIT_") }.merging(spec.environment) { _, new in new }
+    }
+
     public func run(_ spec: LaunchSpec, timeout: TimeInterval?) async throws -> ProcessResult {
         try Task.checkCancellation()
         let tmp = FileManager.default.temporaryDirectory, tag = UUID().uuidString
@@ -35,7 +40,7 @@ public struct ProcessSSHRunner: SSHProcessRunner {
         p.executableURL = URL(fileURLWithPath: spec.executable)
         let isSSH = spec.executable == SSHCommand.ssh || spec.executable == SSHCommand.sftp
         p.arguments = (isSSH ? leadingArguments : []) + spec.arguments
-        p.environment = ProcessInfo.processInfo.environment.merging(spec.environment) { _, new in new }
+        p.environment = Self.environment(inherited: ProcessInfo.processInfo.environment, spec: spec)
         if let text = spec.stdin {
             FileManager.default.createFile(atPath: inURL.path, contents: Data(text.utf8), attributes: [.posixPermissions: 0o600])
             p.standardInput = try FileHandle(forReadingFrom: inURL)

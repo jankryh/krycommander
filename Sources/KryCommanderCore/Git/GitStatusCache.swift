@@ -14,16 +14,34 @@ public actor GitStatusCache {
     private struct Entry { var result: GitStatusResult; var at: Date; var stale: Bool }
     private var entries: [String: Entry] = [:]
     private var running: [String: Task<GitStatusResult, Never>] = [:]
-    private let git: String?, runner: any SSHProcessRunner, clock: any Clock, facts: any GitFacts
+    private let candidates: [String], runner: any SSHProcessRunner, clock: any Clock, facts: any GitFacts
     private let isNetworkVolume: @Sendable (URL) -> Bool
+    private var probe: Task<String?, Never>?     // one `git version` pass for the actor's lifetime; a nil answer is kept too
 
-    public init(git: String?, runner: any SSHProcessRunner, clock: any Clock = SystemClock(), facts: any GitFacts = SystemGitFacts(),
+    public init(candidates: [String], runner: any SSHProcessRunner, clock: any Clock = SystemClock(), facts: any GitFacts = SystemGitFacts(),
                 isNetworkVolume: @escaping @Sendable (URL) -> Bool = { _ in false }) {
-        self.git = git; self.runner = runner; self.clock = clock; self.facts = facts; self.isNetworkVolume = isNetworkVolume
+        self.candidates = candidates; self.runner = runner; self.clock = clock; self.facts = facts; self.isNetworkVolume = isNetworkVolume
+    }
+
+    /// The work tree around `folder`, nil on a network volume. File system walk: callers await this instead of walking on the main thread.
+    public func repo(for folder: URL) -> GitRepo? { isNetworkVolume(folder) ? nil : GitRepo.find(from: folder, facts: facts) }
+
+    /// First candidate whose `git version` passes the gate (git older than 2.31 ignores the env blanking, so it is never run for status).
+    private func usableGit() async -> String? {
+        if let p = probe { return await p.value }
+        let (c, runner) = (candidates, runner)
+        let p = Task { () -> String? in
+            for g in c {
+                if let r = try? await runner.run(GitCommand.version(git: g), timeout: Self.timeout), !r.timedOut, r.status == 0, GitCommand.supportsConfigEnv(r.stdout) { return g }
+            }
+            return nil
+        }
+        probe = p
+        return await p.value
     }
 
     public func state(for folder: URL) async -> GitStatusResult {
-        guard let git, !isNetworkVolume(folder), GitRepo.find(from: folder, facts: facts) != nil else { return .off }
+        guard repo(for: folder) != nil, let git = await usableGit() else { return .off }
         let key = folder.standardizedFileURL.path
         if let e = entries[key], !e.stale || clock.now().timeIntervalSince(e.at) < Self.minInterval { return e.result }
         if let t = running[key] { return await t.value }
