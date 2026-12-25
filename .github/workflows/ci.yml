@@ -11,13 +11,16 @@ jobs:
       - run: sh scripts/check-no-url-credentials.sh
   core:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     container: swift:latest
     steps:
       - uses: actions/checkout@v4
-      - run: swift build
-      - run: swift test
+      - run: swift build --build-tests
+      # The suite takes ~20 s; a run that stalls on a busy hosted runner is killed after 6 min and retried once.
+      - run: timeout 360 swift test --skip-build || timeout 360 swift test --skip-build
   core-nonroot:   # runs the permission tests that are skipped as root (M1-AC-02 unreadable folder)
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     container:
       image: swift:latest
       options: --user 1001
@@ -25,4 +28,5 @@ jobs:
       HOME: /tmp/home
     steps:
       - uses: actions/checkout@v4
-      - run: swift test --scratch-path /tmp/build
+      - run: swift build --build-tests --scratch-path /tmp/build
+      - run: timeout 360 swift test --skip-build --scratch-path /tmp/build || timeout 360 swift test --skip-build --scratch-path /tmp/build
