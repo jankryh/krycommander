@@ -12,15 +12,19 @@ public struct ProcessSSHRunner: SSHProcessRunner {
 
     private final class Running: @unchecked Sendable {   // lock-guarded handle shared by the waiter, the timer and the cancel handler
         let lock = NSLock()
-        var process: Process?, cancelled = false, timedOut = false
+        var pid: pid_t = 0, exited = false, cancelled = false, timedOut = false
         func flags() -> (Bool, Bool) { lock.withLock { (cancelled, timedOut) } }
+        /// The child leads its own process group, so a stop also reaches a wrapper script's children (`kill(-pgid)`).
         func stop(timeout: Bool) {
             lock.lock(); defer { lock.unlock() }
             if timeout { timedOut = true } else { cancelled = true }
-            guard let p = process, p.isRunning else { return }
-            p.terminate()
-            let pid = p.processIdentifier
-            DispatchQueue.global().asyncAfter(deadline: .now() + 2) { if p.isRunning { kill(pid, SIGKILL) } }
+            guard pid > 0, !exited else { return }
+            let group = pid
+            kill(-group, SIGTERM)
+            DispatchQueue.global().asyncAfter(deadline: .now() + 2) { [self] in
+                lock.lock(); defer { lock.unlock() }
+                kill(-group, SIGKILL)   // also after the leader exited: stragglers of the group; the pgid stays reserved while a member lives
+            }
         }
     }
 
@@ -36,28 +40,43 @@ public struct ProcessSSHRunner: SSHProcessRunner {
         for u in [outURL, errURL] { guard FileManager.default.createFile(atPath: u.path, contents: nil, attributes: [.posixPermissions: 0o600]) else { throw CoreError.io(path: u.path, message: "temp file") } }
         defer { for u in [outURL, errURL, inURL] { unlink(u.path) } }
 
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: spec.executable)
         let isSSH = spec.executable == SSHCommand.ssh || spec.executable == SSHCommand.sftp
-        p.arguments = (isSSH ? leadingArguments : []) + spec.arguments
-        p.environment = Self.environment(inherited: ProcessInfo.processInfo.environment, spec: spec)
-        if let text = spec.stdin {
-            FileManager.default.createFile(atPath: inURL.path, contents: Data(text.utf8), attributes: [.posixPermissions: 0o600])
-            p.standardInput = try FileHandle(forReadingFrom: inURL)
-        } else { p.standardInput = FileHandle.nullDevice }
-        let outH = try FileHandle(forWritingTo: outURL), errH = try FileHandle(forWritingTo: errURL)
-        p.standardOutput = outH; p.standardError = errH
-        defer { try? outH.close(); try? errH.close() }
+        let argv = [spec.executable] + (isSSH ? leadingArguments : []) + spec.arguments
+        let envp = Self.environment(inherited: ProcessInfo.processInfo.environment, spec: spec).map { "\($0.key)=\($0.value)" }
+        if let text = spec.stdin { _ = FileManager.default.createFile(atPath: inURL.path, contents: Data(text.utf8), attributes: [.posixPermissions: 0o600]) }
+        let inFD = open(spec.stdin == nil ? "/dev/null" : inURL.path, O_RDONLY), outFD = open(outURL.path, O_WRONLY), errFD = open(errURL.path, O_WRONLY)
+        defer { for fd in [inFD, outFD, errFD] where fd >= 0 { close(fd) } }
+        guard inFD >= 0, outFD >= 0, errFD >= 0 else { throw CoreError.io(path: spec.executable, message: "temp file") }
+
+        #if canImport(Darwin)
+        var actions: posix_spawn_file_actions_t? = nil, attr: posix_spawnattr_t? = nil   // opaque pointers on Darwin, structs on glibc
+        #else
+        var actions = posix_spawn_file_actions_t(), attr = posix_spawnattr_t()
+        #endif
+        posix_spawn_file_actions_init(&actions); posix_spawnattr_init(&attr)
+        defer { posix_spawn_file_actions_destroy(&actions); posix_spawnattr_destroy(&attr) }
+        posix_spawn_file_actions_adddup2(&actions, inFD, 0); posix_spawn_file_actions_adddup2(&actions, outFD, 1); posix_spawn_file_actions_adddup2(&actions, errFD, 2)
+        posix_spawnattr_setflags(&attr, Int16(POSIX_SPAWN_SETPGROUP)); posix_spawnattr_setpgroup(&attr, 0)
 
         let box = Running()
         let status: Int32 = try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (c: CheckedContinuation<Int32, any Error>) in
-                p.terminationHandler = { c.resume(returning: $0.terminationStatus) }
                 box.lock.lock()
                 if box.cancelled { box.lock.unlock(); c.resume(throwing: CancellationError()); return }
-                do { try p.run() } catch { box.lock.unlock(); c.resume(throwing: CoreError.io(path: spec.executable, message: error.localizedDescription)); return }
-                box.process = p
+                var pid: pid_t = 0
+                let cArgs = argv.map { strdup($0) } + [nil], cEnv = envp.map { strdup($0) } + [nil]
+                defer { for x in cArgs + cEnv { free(x) } }
+                let rc = posix_spawn(&pid, spec.executable, &actions, &attr, cArgs, cEnv)
+                guard rc == 0 else { box.lock.unlock(); c.resume(throwing: CoreError.io(path: spec.executable, message: String(cString: strerror(rc)))); return }
+                box.pid = pid
                 box.lock.unlock()
+                let child = pid
+                Thread.detachNewThread {
+                    var st: Int32 = 0
+                    while waitpid(child, &st, 0) < 0, errno == EINTR {}
+                    box.lock.withLock { box.exited = true }
+                    c.resume(returning: (st & 0x7f) == 0 ? (st >> 8) & 0xff : st & 0x7f)   // exit code, or the signal number
+                }
                 if let t = timeout { DispatchQueue.global().asyncAfter(deadline: .now() + t) { box.stop(timeout: true) } }
             }
         } onCancel: { box.stop(timeout: false) }
