@@ -11,11 +11,11 @@ struct FakeSocketFS: SocketDirFS, @unchecked Sendable {   // test double, single
 }
 
 @Suite struct V15SSHCommandTests {
-    static let dir = "/Users/jan/.ssh/kc"
+    static let dir = "/Users/example/.ssh/kc"
     static let common = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=2",
-                         "-o", "StrictHostKeyChecking=yes", "-o", "UserKnownHostsFile=~/.ssh/known_hosts /Users/jan/.ssh/kc/known_hosts",
+                         "-o", "StrictHostKeyChecking=yes", "-o", "UserKnownHostsFile=~/.ssh/known_hosts /Users/example/.ssh/kc/known_hosts",
                          "-o", "PasswordAuthentication=no", "-o", "KbdInteractiveAuthentication=no", "-o", "ForwardAgent=no",
-                         "-o", "ClearAllForwardings=yes", "-o", "PermitLocalCommand=no", "-o", "ControlPath=/Users/jan/.ssh/kc/%C"]
+                         "-o", "ClearAllForwardings=yes", "-o", "PermitLocalCommand=no", "-o", "ControlPath=/Users/example/.ssh/kc/%C"]
 
     @Test("V15-AC-02 master argv with user and port, with an alias, with neither")
     func master() {
@@ -52,9 +52,9 @@ struct FakeSocketFS: SocketDirFS, @unchecked Sendable {   // test double, single
     @Test("V15-AC-03 ~/.ssh/kc when it fits, /tmp/kc-<uid> otherwise; the 104-byte socket limit holds")
     func policy() throws {
         let fs = FakeSocketFS()
-        let short = try ControlPathPolicy.directory(home: "/Users/jan", uid: 501, facts: fs)
-        #expect(short.path == "/Users/jan/.ssh/kc" && short.knownHosts == "/Users/jan/.ssh/kc/known_hosts")
-        #expect(fs.box.created == ["/Users/jan/.ssh", "/Users/jan/.ssh/kc"] && fs.box.dirs["/Users/jan/.ssh/kc"]?.mode == 0o700)
+        let short = try ControlPathPolicy.directory(home: "/Users/example", uid: 501, facts: fs)
+        #expect(short.path == "/Users/example/.ssh/kc" && short.knownHosts == "/Users/example/.ssh/kc/known_hosts")
+        #expect(fs.box.created == ["/Users/example/.ssh", "/Users/example/.ssh/kc"] && fs.box.dirs["/Users/example/.ssh/kc"]?.mode == 0o700)
         // boundary: 3 = "/.ssh/kc".count(8) → home of 3 + ... compute exactly
         let fit = "/" + String(repeating: "h", count: ControlPathPolicy.maxDirBytes - "/.ssh/kc".utf8.count - 1)
         #expect((fit + "/.ssh/kc").utf8.count == ControlPathPolicy.maxDirBytes)
@@ -67,20 +67,20 @@ struct FakeSocketFS: SocketDirFS, @unchecked Sendable {   // test double, single
 
     @Test("V15-AC-03 wrong mode is fixed; a symlink, another owner or a failed fix is unsafeSocketDir")
     func policyFacts() throws {
-        let p = "/Users/jan/.ssh/kc"
-        let fs = FakeSocketFS(); fs.box.dirs["/Users/jan/.ssh"] = DirFacts(owner: 501, mode: 0o700); fs.box.dirs[p] = DirFacts(owner: 501, mode: 0o755)
-        _ = try ControlPathPolicy.directory(home: "/Users/jan", uid: 501, facts: fs)
+        let p = "/Users/example/.ssh/kc"
+        let fs = FakeSocketFS(); fs.box.dirs["/Users/example/.ssh"] = DirFacts(owner: 501, mode: 0o700); fs.box.dirs[p] = DirFacts(owner: 501, mode: 0o755)
+        _ = try ControlPathPolicy.directory(home: "/Users/example", uid: 501, facts: fs)
         #expect(fs.box.chmods == [p] && fs.box.dirs[p]?.mode == 0o700)
-        let link = FakeSocketFS(); link.box.dirs[p] = DirFacts(isSymlink: true, owner: 501, mode: 0o700); link.box.dirs["/Users/jan/.ssh"] = DirFacts(owner: 501, mode: 0o700)
-        #expect(throws: CoreError.unsafeSocketDir(p)) { try ControlPathPolicy.directory(home: "/Users/jan", uid: 501, facts: link) }
-        let other = FakeSocketFS(); other.box.dirs[p] = DirFacts(owner: 0, mode: 0o700); other.box.dirs["/Users/jan/.ssh"] = DirFacts(owner: 501, mode: 0o700)
-        #expect(throws: CoreError.unsafeSocketDir(p)) { try ControlPathPolicy.directory(home: "/Users/jan", uid: 501, facts: other) }
+        let link = FakeSocketFS(); link.box.dirs[p] = DirFacts(isSymlink: true, owner: 501, mode: 0o700); link.box.dirs["/Users/example/.ssh"] = DirFacts(owner: 501, mode: 0o700)
+        #expect(throws: CoreError.unsafeSocketDir(p)) { try ControlPathPolicy.directory(home: "/Users/example", uid: 501, facts: link) }
+        let other = FakeSocketFS(); other.box.dirs[p] = DirFacts(owner: 0, mode: 0o700); other.box.dirs["/Users/example/.ssh"] = DirFacts(owner: 501, mode: 0o700)
+        #expect(throws: CoreError.unsafeSocketDir(p)) { try ControlPathPolicy.directory(home: "/Users/example", uid: 501, facts: other) }
         struct StuckFS: SocketDirFS {
             func facts(_ path: String) -> DirFacts? { DirFacts(owner: 501, mode: 0o777) }
             func create(_ path: String, mode: UInt16) throws {}
             func chmod(_ path: String, mode: UInt16) throws {}   // does nothing: still wrong afterwards
         }
-        #expect(throws: CoreError.unsafeSocketDir(p)) { try ControlPathPolicy.directory(home: "/Users/jan", uid: 501, facts: StuckFS()) }
+        #expect(throws: CoreError.unsafeSocketDir(p)) { try ControlPathPolicy.directory(home: "/Users/example", uid: 501, facts: StuckFS()) }
     }
 }
 
