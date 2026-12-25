@@ -94,22 +94,48 @@ final class RecordingReader: ChunkReader, @unchecked Sendable {   // lock-guarde
         #expect(out.outcome.searched == 1 && out.outcome.skipped == 1 && !out.outcome.stopped)
         #expect(Self.skips(out.events)["a.txt"] == .regexTimeout)
         #expect(Self.hits(out.events).map { $0.url.lastPathComponent } == ["b.txt"])
-        #expect(r.seconds < 6, "took \(r.seconds) s")
     }
 
-    @Test("V14-AC-02 cancel latency: a ReDoS file over many lines stops within about a second of the request")
+    @Test("V14-AC-02 a file of ordinary lines is searched in full by a plain regex (no wall-clock file budget); only lines out of budget count")
+    func ordinaryFileNotSkipped() throws {
+        let body = (0..<20_000).map { "ordinary log line number \($0) with some text" }.joined(separator: "\n") + "\nERROR code 4711"
+        let t = try TempDir.make(["big.log": .file(body)])
+        var s = ContentSearchSpec(text: #"ERROR code \d+"#); s.regex = true
+        let r = try Self.run(t.url, s)
+        #expect(Self.skips(r.events).isEmpty && r.outcome.searched == 1 && r.outcome.skipped == 0)
+        #expect(Self.hits(r.events).map(\.line) == [20_001])
+        // With a line budget already used up, every line is given up: after `regexFileTimeouts` of them the file is skipped (a count, not a clock).
+        var ev: [ContentEvent] = []
+        let o = try ContentSearch.walk(root: t.url, spec: s, isPlaceholder: { _ in false }, shouldStop: { false }, lineBudget: -1, emit: { ev.append($0) })
+        #expect(o.searched == 0 && o.skipped == 1 && Self.skips(ev)["big.log"] == .regexTimeout)
+    }
+
+    @Test("V14-AC-02 stalled lines that are not in a row do not skip the file")
+    func scatteredStallsKeepFile() throws {
+        let hot = String(repeating: "a", count: 2000) + "!", ok = "fine line"
+        let t = try TempDir.make(["a.txt": .file([hot, hot, ok, hot, hot, ok, "(a*)*b end"].joined(separator: "\n"))])
+        var s = ContentSearchSpec(text: "(a*)*b"); s.regex = true
+        let r = try Self.run(t.url, s)
+        #expect(Self.skips(r.events).isEmpty && r.outcome.searched == 1)
+        #expect(Self.hits(r.events).map(\.line) == [7])
+    }
+
+    @Test("V14-AC-02 cancel latency: a ReDoS file stops at the next line after the request (polls counted, not timed)")
     func cancelLatency() throws {
         let hot = (0..<200).map { _ in String(repeating: "a", count: 2000) + "!" }.joined(separator: "\n")
         let t = try TempDir.make(["a.txt": .file(hot)])
         var s = ContentSearchSpec(text: "(a*)*b"); s.regex = true
-        let start = Date(), url = t.url, spec = s
-        let box = Box<ContentSearch.Outcome?>(nil)
-        let r = Self.finishes(within: 8) {
+        let url = t.url, spec = s
+        let calls = Box<Int>(0), box = Box<ContentSearch.Outcome?>(nil)
+        let flipAt = 4          // folder, file, line 1, line 2: the request arrives before line 2 is grepped
+        // Only a hang guard, never a pass/fail threshold: a regression waits for the 1,024-line poll or the file give-up, seconds at most.
+        let r = Self.finishes(within: 20) {
             box.value = try? ContentSearch.walk(root: url, spec: spec, isPlaceholder: { _ in false },
-                                                shouldStop: { Date().timeIntervalSince(start) > 0.1 }, emit: { _ in })
+                                                shouldStop: { calls.value += 1; return calls.value >= flipAt }, emit: { _ in })
         }
-        #expect(r.done && r.seconds < 1.0, "walk took \(r.seconds) s")
+        #expect(r.done)
         #expect(box.value?.stopped == true)
+        #expect(calls.value - flipAt <= 0, "polled \(calls.value - flipAt) more times after the request")
     }
 
     @Test("V14-AC-03 decoding: UTF-8, BOMs, Windows-1250 and ISO-8859-2 are found; code page choice; line endings")

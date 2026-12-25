@@ -42,8 +42,9 @@ public enum ContentSearch {
     public static let maxLineLength = 10_000
     /// A line whose regex match runs longer than this is given up (no ReDoS hang); ICU polls the progress block while matching.
     public static let regexLineBudget: TimeInterval = 0.05
-    /// Regex time one file may use in all; past it the rest of the file is not grepped and the file counts as skipped.
-    public static let regexFileBudget: TimeInterval = 1.5
+    /// A file is given up (skipped as `.regexTimeout`) once this many lines in a row ran out of `regexLineBudget`.
+    /// Counts give-ups, not wall time: a large file of ordinary lines never trips it, whatever the CPU speed; a stray stalled line does not either.
+    public static let regexFileTimeouts = 3
     static let maxRangesPerLine = 100
 
     public static func compile(_ spec: ContentSearchSpec) throws(CoreError) -> CompiledContentSearch {
@@ -77,7 +78,7 @@ public enum ContentSearch {
     /// `shouldStop` is polled per folder, per file and per line (every 1,024 lines for a plain search); `stopped` is then true.
     public static func walk(root: URL, spec: ContentSearchSpec, reader: any ChunkReader = FileChunkReader(),
                             isPlaceholder: (URL) -> Bool, shouldStop: () -> Bool,
-                            emit: (ContentEvent) -> Void) throws(CoreError) -> Outcome {
+                            lineBudget: TimeInterval = regexLineBudget, emit: (ContentEvent) -> Void) throws(CoreError) -> Outcome {
         let compiled = try compile(spec)                      // before any file is touched
         let names = spec.nameFilter.split(separator: ";").map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }.map { FilterQuery($0) }
@@ -104,13 +105,14 @@ public enum ContentSearch {
                     out.skipped += 1; emit(.skipped(u, .binary)); continue
                 }
                 out.searched += 1
-                var lineNo = 0, timedOut = false
-                let fileDeadline = Date().addingTimeInterval(regexFileBudget)
+                var lineNo = 0, timedOut = false, lineTimeouts = 0
                 for line in lines(of: text) {
                     lineNo += 1
                     if spec.regex || lineNo % 1024 == 0, shouldStop() { out.stopped = true; return out }
-                    if spec.regex, Date() > fileDeadline { timedOut = true; break }
-                    guard let h = grep(line, lineNo, in: u, compiled) else { continue }
+                    var gaveUp = false
+                    let h = grep(line, lineNo, in: u, compiled, gaveUp: &gaveUp, budget: lineBudget)
+                    if gaveUp { lineTimeouts += 1; if lineTimeouts >= regexFileTimeouts { timedOut = true; break } } else { lineTimeouts = 0 }
+                    guard let h else { continue }
                     emit(.hit(h)); hits += 1
                     if hits >= spec.maxHits { out.truncated = true; return out }
                 }
@@ -149,15 +151,17 @@ public enum ContentSearch {
         return out
     }
 
-    static func grep(_ line: Substring, _ no: Int, in url: URL, _ c: CompiledContentSearch) -> ContentHit? {
+    static func grep(_ line: Substring, _ no: Int, in url: URL, _ c: CompiledContentSearch,
+                       gaveUp: inout Bool, budget: TimeInterval = regexLineBudget) -> ContentHit? {
         let s = String(line.prefix(maxLineLength))
         let ns = NSRange(s.startIndex..., in: s)
-        var found: [NSRange] = []
-        let deadline = Date().addingTimeInterval(regexLineBudget)
+        var found: [NSRange] = [], timedOut = false
+        let deadline = Date().addingTimeInterval(budget)
         c.regex.enumerateMatches(in: s, options: [.reportProgress], range: ns) { m, flags, stop in
-            if flags.contains(.progress) { if Date() > deadline { stop.pointee = true; found = [] }; return }
+            if flags.contains(.progress) { if Date() > deadline { stop.pointee = true; found = []; timedOut = true }; return }
             if let r = m?.range, r.length > 0, found.count < maxRangesPerLine { found.append(r) }
         }
+        gaveUp = timedOut
         guard !found.isEmpty else { return nil }
         let chars = Array(s)
         let ranges: [Range<Int>] = found.compactMap { r in
