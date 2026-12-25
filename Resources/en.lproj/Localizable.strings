@@ -519,7 +519,7 @@
 "sync.review.copyTo" = "Copy into %@";
 "sync.job" = "Synchronize folders";
 "sync.diff.unavailable" = "Needs FileMerge (Xcode command line tools) and two text files";
-"error.invalidServer" = "Not a server address I can connect to: %@ (use smb://, nfs://, afp:// or https://, without a password)";
+"error.invalidServer" = "Not a server address I can connect to: %@ (use smb://, nfs://, afp://, https:// or sftp://, without a password)";
 "network.error.auth" = "The server refused the login";
 "network.error.host" = "The server could not be found";
 "network.error.timeout" = "The server did not answer in time";
@@ -608,6 +608,11 @@
 "diff.notDownloaded" = "A file is not downloaded from iCloud; download it first";
 "error.noTarget" = "Nothing to use for %@";
 "error.invalidPlaceholder" = "Unknown placeholder %@";
+"network.error.ftpUnsupported" = "FTP and FTPS are not supported (they send data in clear text). Use sftp:// instead.";
+"error.unsafeSocketDir" = "The connection folder %@ is not private (wrong owner, mode or a link), so I did not use it";
+"error.invalidRemotePath" = "Not a usable server path: %@";
+"error.unaddressableName" = "This name cannot be used over SFTP safely: %@";
+"error.corruptListing" = "The server folder listing could not be read: %@";
 "cmd.settings" = "Settings";
 "cmd.shortcutsSettings" = "Keyboard shortcuts settings";
 "cmd.enterPackage" = "Enter package";

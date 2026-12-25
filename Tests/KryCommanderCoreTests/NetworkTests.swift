@@ -21,7 +21,7 @@ import Foundation
     }
 
     @Test("V13-AC-52 ServerURL refuses other schemes, empty host, bad ports, and any embedded password", arguments: [
-        "http://host/dav", "ftp://host", "sftp://host", "file:///etc", "vnc://host", "javascript://x", "",  "   ", "smb://", "smb:///share",
+        "http://host/dav", "file:///etc", "vnc://host", "javascript://x", "",  "   ", "smb://", "smb:///share",
         "smb://nas.local:0/s", "smb://nas.local:99999/s", "smb://nas.local:x/s", "smb://fe80::1/s", "smb://[fe80::1/s", "smb://a b/c",
         Self.creds("smb", "user", "pw", "nas.local/share"), ["nas.local", ":", "pw", "@x/y"].joined(), Self.creds("https", "u", "", "host/dav"), "smb://a\nb",
     ])
