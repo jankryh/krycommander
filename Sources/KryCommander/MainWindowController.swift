@@ -247,7 +247,9 @@ import KryCommanderCore
 
     @objc func showSettings() {
         showSheet { close in
-            SettingsView(initial: workspace, usage: usage, ai: ai, exportReport: { [weak self] in self?.exportUsage() }, change: { [weak self] s in
+            SettingsView(initial: workspace, usage: usage, ai: ai, exportReport: { [weak self] in self?.exportUsage() },
+                         openShortcuts: { [weak self] in close(); DispatchQueue.main.async { self?.showShortcutsSettings() } },
+                         openCommands: { [weak self] in close(); DispatchQueue.main.async { self?.showCommandsSettings() } }, change: { [weak self] s in
                 guard let self else { return }
                 let zoomChanged = s.zoom != self.workspace.zoom
                 self.workspace.mode = s.mode; self.workspace.accent = s.accent; self.workspace.renameInline = s.renameInline
@@ -281,7 +283,8 @@ import KryCommanderCore
 
     @objc func palette() {
         showSheet { close in
-            PaletteView(run: { [weak self] spec, arg in
+            PaletteView(registry: CommandRegistry(user: workspace.userCommands),
+                        chords: ShortcutMap(registry: CommandRegistry(user: workspace.userCommands).commands, overrides: workspace.shortcuts), run: { [weak self] spec, arg in
                 close()
                 DispatchQueue.main.async { self?.run(command: spec.id, argument: arg) }   // after the sheet is gone
             }, ask: { [weak self] text in
@@ -342,7 +345,7 @@ import KryCommanderCore
         case "usageReport": exportUsage()
         case "ask": askAI(arg)
         case "aiProposal": showProposal()
-        default: break
+        default: runRegistryExtra(id)
         }
     }
 

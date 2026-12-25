@@ -1,4 +1,5 @@
 import AppKit
+import KryCommanderCore
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     var wc: MainWindowController!
@@ -29,7 +30,19 @@ import AppKit
         return .terminateLater
     }
 
+    /// Chords of the menu being built: registry defaults plus the user's overrides (ADR 0011).
+    private var map = ShortcutMap()
+    private var usedIDs: Set<String> = []
+
+    /// Rebuilds the menu bar after Settings changed shortcuts or user commands.
+    func rebuildMenu() { NSApp.mainMenu = buildMenu() }
+
     private func item(_ title: String, _ sel: Selector, _ key: String = "", _ mods: NSEvent.ModifierFlags = [.command]) -> NSMenuItem {
+        var key = key, mods = mods
+        // the first menu item of a registry command takes its chord from the map; a duplicate item keeps its fixed alias
+        if let id = Self.commandID(forMenu: title), usedIDs.insert(id).inserted {
+            if let c = map.chord(for: id) { (key, mods) = c.menuKeyEquivalent } else { key = "" }
+        }
         let i = NSMenuItem(title: L(title), action: sel, keyEquivalent: key)
         i.keyEquivalentModifierMask = key.isEmpty ? [] : mods
         i.target = sel == #selector(AppDelegate.about) || sel == #selector(AppDelegate.shortcuts) || sel == #selector(AppDelegate.checkForUpdates) ? self : wc
@@ -37,6 +50,8 @@ import AppKit
     }
 
     private func buildMenu() -> NSMenu {
+        map = ShortcutMap(registry: CommandRegistry(user: wc.workspace.userCommands).commands, overrides: wc.workspace.shortcuts)
+        usedIDs = []
         let bar = NSMenu()
         func add(_ title: String?, _ items: [NSMenuItem]) {
             let m = NSMenu(title: title.map { L($0) } ?? "")
@@ -135,6 +150,14 @@ import AppKit
             item("menu.rail", #selector(MainWindowController.toggleRail), "s", [.command, .option]),
             item("menu.addPlace", #selector(MainWindowController.addPlace), "t", [.command, .control]),
             item("menu.palette", #selector(MainWindowController.palette), "P", [.command, .shift])])
+        if !wc.workspace.userCommands.isEmpty {
+            add("menu.commands", wc.workspace.userCommands.map { u in
+                let i = NSMenuItem(title: u.name, action: #selector(MainWindowController.runUserCommandItem(_:)), keyEquivalent: "")
+                i.target = wc; i.representedObject = u.commandID
+                if let c = map.chord(for: u.commandID) { (i.keyEquivalent, i.keyEquivalentModifierMask) = c.menuKeyEquivalent }
+                return i
+            })
+        }
         add("menu.help", [item("menu.shortcuts", #selector(shortcuts))])
         return bar
     }

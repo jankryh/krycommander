@@ -4,6 +4,8 @@ import KryCommanderCore
 /// Cmd+Shift+P: filter commands, Return runs the selected row, `/name args` runs that command directly.
 /// All matching and parsing is Core (`CommandRegistry`, `SlashParser`); this view only renders.
 struct PaletteView: View {
+    let registry: CommandRegistry
+    let chords: ShortcutMap
     let run: (CommandSpec, String) -> Void
     let ask: (String) -> Void
     let close: () -> Void
@@ -12,7 +14,7 @@ struct PaletteView: View {
     @FocusState private var focused: Bool
 
     private var slash: SlashCommand? { SlashParser.parse(query) }
-    private var matches: [CommandSpec] { CommandRegistry().match(slash?.name ?? query, title: { L($0.titleKey) }) }
+    private var matches: [CommandSpec] { registry.match(slash?.name ?? query, title: { L($0.titleKey) }) }
     /// Free text (not a `/command`) adds an "Ask AI" row after the command matches (M4-AC-10).
     private var askText: String? {
         let t = query.trimmingCharacters(in: .whitespaces)
@@ -37,10 +39,10 @@ struct PaletteView: View {
                 ScrollViewReader { proxy in
                     List(Array(matches.enumerated()), id: \.element.id) { i, c in
                         HStack {
-                            Text(L(c.titleKey))
+                            Text(c.title ?? L(c.titleKey))
                             Text("/" + c.slash).foregroundStyle(.secondary)
                             Spacer()
-                            Text(c.shortcut ?? "").foregroundStyle(.secondary)
+                            Text(chords.chord(for: c.id)?.description ?? "").foregroundStyle(.secondary)
                         }
                         .font(.system(size: 12, design: .monospaced))
                         .padding(.vertical, 2).contentShape(Rectangle())
@@ -71,7 +73,7 @@ struct PaletteView: View {
     }
 
     private func submit() {
-        if let s = slash, let spec = CommandRegistry.bySlash(s.name) { run(spec, s.argument) }
+        if let s = slash, let spec = registry.spec(slash: s.name) { run(spec, s.argument) }
         else if let t = askText, selected >= matches.count { ask(t) }
         else if matches.indices.contains(selected) { run(matches[selected], "") }
     }

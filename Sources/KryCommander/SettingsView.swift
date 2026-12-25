@@ -10,15 +10,19 @@ struct SettingsView: View {
     let usage: Usage
     let ai: AIController
     let exportReport: () -> Void
+    let openShortcuts: () -> Void
+    let openCommands: () -> Void
     @State private var logOn: Bool
     @State private var promptsOn: Bool
     @State private var confirmDelete = false
     @State private var language = AppLanguage.current
 
     init(initial: WorkspaceState, usage: Usage, ai: AIController, exportReport: @escaping () -> Void,
+         openShortcuts: @escaping () -> Void, openCommands: @escaping () -> Void,
          change: @escaping (WorkspaceState) -> Void, close: @escaping () -> Void) {
         _s = State(initialValue: initial); self.change = change; self.close = close
         self.usage = usage; self.exportReport = exportReport; self.ai = ai
+        self.openShortcuts = openShortcuts; self.openCommands = openCommands
         _logOn = State(initialValue: usage.isEnabled); _promptsOn = State(initialValue: usage.recordsPrompts)
     }
 
@@ -58,6 +62,10 @@ struct SettingsView: View {
                     Spacer()
                     Button(L("settings.language.relaunch"), action: AppLanguage.relaunch)
                 }
+            }
+            HStack {
+                Button(L("settings.shortcuts") + "…", action: openShortcuts)
+                Button(L("settings.commands") + "…", action: openCommands)
             }
             Divider()
             Text(L("settings.usage")).font(.subheadline)

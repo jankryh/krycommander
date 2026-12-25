@@ -444,6 +444,8 @@ final class PaneTableView: NSTableView {
         case 121: state.move(.pageDown(pageSize))
         case 115: state.move(.home)
         case 119: state.move(.end)
+        case 99 where mods.isEmpty: host?.togglePreview(); return true        // F3 viewer, fixed key (ADR 0011)
+        case 118 where mods.isEmpty: host?.editFile(); return true             // F4 editor
         case 36, 76:                                            // Return
             if shift { openWithMenu() } else if mods.isEmpty { activateCursor() } else { return false }
             return true
