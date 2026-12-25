@@ -13,7 +13,7 @@ enum UserCommandProcess {
         defer { posix_spawn_file_actions_destroy(&fa); posix_spawnattr_destroy(&attr) }
         posix_spawn_file_actions_adddup2(&fa, fds[1], 1); posix_spawn_file_actions_adddup2(&fa, fds[1], 2)
         posix_spawn_file_actions_addclose(&fa, fds[0]); posix_spawn_file_actions_addclose(&fa, fds[1])
-        posix_spawn_file_actions_addchdir_np(&fa, cwd.path)
+        posix_spawn_file_actions_addchdir(&fa, cwd.path)
         posix_spawnattr_setflags(&attr, Int16(POSIX_SPAWN_SETPGROUP)); posix_spawnattr_setpgroup(&attr, 0)
         let cargs = argv.map { strdup($0) } + [nil]
         defer { cargs.forEach { free($0) } }
@@ -22,7 +22,9 @@ enum UserCommandProcess {
         close(fds[1])
         guard rc == 0 else { close(fds[0]); return 127 }
         let box = Box(), child = pid, readFD = fds[0]
-        return await withTaskCancellationHandler {
+        // `sink` is non-escaping in the runner type; the reader thread finishes before this function returns
+        // (the continuation resumes only after EOF + waitpid), so lending it to that thread is safe.
+        return await withoutActuallyEscaping(sink) { sink in await withTaskCancellationHandler {
             await withCheckedContinuation { (c: CheckedContinuation<Int32, Never>) in
                 DispatchQueue.global().async {
                     var buf = [UInt8](repeating: 0, count: 65536)
@@ -36,7 +38,7 @@ enum UserCommandProcess {
         } onCancel: {
             killpg(child, SIGTERM)
             DispatchQueue.global().asyncAfter(deadline: .now() + 3) { if !box.lock.withLock({ box.done }) { killpg(child, SIGKILL) } }
-        }
+        } }
     }
 }
 
