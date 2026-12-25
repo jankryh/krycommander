@@ -273,7 +273,8 @@ import KryCommanderCore
         showSheet { close in
             SettingsView(initial: workspace, usage: usage, ai: ai, exportReport: { [weak self] in self?.exportUsage() },
                          openShortcuts: { [weak self] in close(); DispatchQueue.main.async { self?.showShortcutsSettings() } },
-                         openCommands: { [weak self] in close(); DispatchQueue.main.async { self?.showCommandsSettings() } }, change: { [weak self] s in
+                         openCommands: { [weak self] in close(); DispatchQueue.main.async { self?.showCommandsSettings() } },
+                         openColors: { [weak self] in close(); DispatchQueue.main.async { self?.showColorRules() } }, change: { [weak self] s in
                 guard let self else { return }
                 let zoomChanged = s.zoom != self.workspace.zoom
                 self.workspace.mode = s.mode; self.workspace.accent = s.accent; self.workspace.renameInline = s.renameInline
@@ -360,6 +361,9 @@ import KryCommanderCore
         case "branchView": branchView()
         case "gitColumn": toggleGitColumn()
         case "findDuplicates": findDuplicates()
+        case "splitFile": splitFile()
+        case "joinFiles": joinFiles()
+        case "colorSettings": showColorRules()
         case "checksum": calculateChecksum()
         case "verifyChecksum": verifyChecksum()
         case "cloudDownload": cloudDownload()

@@ -386,7 +386,7 @@ final class PaneTableView: NSTableView {
         case "size":
             text.stringValue = isUp ? "" : sizeText(e); text.alignment = .right; text.textColor = Theme.secondary
         default:
-            let color = marked ? Theme.accent : Theme.text
+            let color = marked ? Theme.accent : Theme.ruleColor(host?.workspace.colorRules.match(name: e.name, isDirectory: e.kind == .directory)) ?? Theme.text   // cursor/selection > marked > colour rule
             let s = NSMutableAttributedString(string: e.name + (isUp ? "" : cloudBadge(e)), attributes: [.font: Theme.paneFont, .foregroundColor: color])
             if e.kind == .symlink {
                 let target = remote != nil ? "" : (try? FileManager.default.destinationOfSymbolicLink(atPath: e.url.path)) ?? "?"   // a server link's target is not read

@@ -8,6 +8,8 @@ struct CanvasItem {
     var isFolder = false, isPackage = false, marked = false, badge = ""
     var label: String { name + badge }
     var depth = 0, expanded: Bool?
+    /// Colour rule for the name (nil = none); marked items keep the accent colour.
+    var tint: NSColor?
 }
 
 /// Shared base of the Brief, Tree and Thumbnails views: custom drawn, one flipped view inside the pane's scroll view.
@@ -69,7 +71,7 @@ struct CanvasItem {
         (s as NSString).draw(in: NSRect(x: r.minX, y: r.midY - h / 2, width: r.width, height: h),
                              withAttributes: [.font: font, .foregroundColor: color, .paragraphStyle: p])
     }
-    func nameColor(_ it: CanvasItem) -> NSColor { it.marked ? Theme.accent : it.isFolder ? Theme.accent : Theme.text }
+    func nameColor(_ it: CanvasItem) -> NSColor { it.marked ? Theme.accent : it.tint ?? (it.isFolder ? Theme.accent : Theme.text) }
 
     // MARK: mouse, keys, menus: decisions are the pane's (same rules as the table)
 

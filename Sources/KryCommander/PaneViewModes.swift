@@ -56,11 +56,11 @@ extension PaneViewController {
             if tree?.showHidden != showHidden { tree?.showHidden = showHidden }
             if tree?.filter != state.filter { tree?.filter = state.filter }
             guard let t = tree else { return }
-            c.items = t.rows.map { CanvasItem(name: $0.name, url: $0.url, isFolder: true, marked: t.marks.contains($0.url.path), depth: $0.depth, expanded: $0.expanded) }
+            c.items = t.rows.map { CanvasItem(name: $0.name, url: $0.url, isFolder: true, marked: t.marks.contains($0.url.path), depth: $0.depth, expanded: $0.expanded, tint: tint(for: $0.name, folder: true)) }
             c.cursor = t.cursor
         default:
             c.items = state.visible.map { e in
-                CanvasItem(name: e.name, url: e.url, isFolder: e.kind == .directory, isPackage: e.isPackage, marked: state.selection.contains(e.id), badge: cloudBadge(e) + gitBadge(e))
+                CanvasItem(name: e.name, url: e.url, isFolder: e.kind == .directory, isPackage: e.isPackage, marked: state.selection.contains(e.id), badge: cloudBadge(e) + gitBadge(e), tint: tint(for: e.name, folder: e.kind == .directory))
             }
             c.cursor = state.cursor
         }
@@ -176,4 +176,9 @@ extension PaneViewController {
         else { return false }
         return acceptDropped(urls, fromPane: info.draggingSource is ItemCanvas || (info.draggingSource as? NSTableView) is PaneTableView)
     }
+}
+
+extension PaneViewController {
+    /// The colour rule's text colour for a name in Brief, Tree and Thumbnails (Full reads the same rules in its cell).
+    func tint(for name: String, folder: Bool) -> NSColor? { Theme.ruleColor(host?.workspace.colorRules.match(name: name, isDirectory: folder)) }
 }
