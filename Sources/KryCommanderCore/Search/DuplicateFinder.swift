@@ -78,8 +78,12 @@ public struct DuplicateGroups: Sendable, Equatable {
     }
 
     /// A normal Trash plan for the marked files. The nodes carry the scan's marks, so a file changed since the scan fails as an item.
-    public func trashPlan(marked: Set<URL>, planner: Planner) throws(CoreError) -> OperationPlan {
+    /// `exists` (lstat by default) re-checks the kept members right now: a group whose kept files all vanished since the scan is refused.
+    public func trashPlan(marked: Set<URL>, planner: Planner, exists: (URL) -> Bool = { var st = stat(); return lstat($0.path, &st) == 0 }) throws(CoreError) -> OperationPlan {
         try validate(marked: marked)
+        for g in groups where g.files.contains(where: { marked.contains($0.url) }) && !g.files.contains(where: { !marked.contains($0.url) && exists($0.url) }) {
+            throw .wouldDeleteAllCopies(g.label)
+        }
         let known = Dictionary(groups.flatMap { $0.files }.map { ($0.url, $0) }, uniquingKeysWith: { a, _ in a })
         if let stranger = marked.first(where: { known[$0] == nil }) { throw .notFound(stranger.path) }
         let files = marked.compactMap { known[$0] }.sorted { $0.url.path < $1.url.path }
