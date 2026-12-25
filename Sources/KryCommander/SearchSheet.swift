@@ -129,7 +129,7 @@ struct SearchSheet: View {
         spec.regex = regex; spec.caseSensitive = caseSensitive; spec.wholeWord = wholeWord; spec.recursive = recursive; spec.nameFilter = q
         do { _ = try ContentSearch.compile(spec) } catch { self.error = message(for: error); running = false; return }
         task = Task {
-            do { for try await e in ContentSearch.search(root: r, spec: spec, isPlaceholder: Self.isPlaceholder) {
+            do { for try await e in ContentSearch.search(root: r, spec: spec, isPlaceholder: Cloud.isPlaceholder) {
                 switch e {
                 case .hit(let h): rows.append(ContentRow(hit: h))
                 case .skipped: skipped += 1
