@@ -644,6 +644,8 @@
 "error.wouldDeleteAllCopies" = "Moving to the Trash would remove every copy in a group: %@";
 "error.invalidAutomationURL" = "The krycommander:// link was refused: %@";
 "error.automationNotAllowed" = "This command cannot be run from a link: %@";
+"error.invalidSplit" = "%@ cannot be split: a part must be at least 64 KiB, the file larger than a part, and there can be at most 999 parts.";
+"error.invalidJoin" = "The files cannot be joined: %@ (start with the first part .001; parts must follow without a gap and there must be at least two).";
 "error.unaddressableName" = "This name cannot be used over SFTP safely: %@";
 "error.corruptListing" = "The server folder listing could not be read: %@";
 "cmd.settings" = "Settings";

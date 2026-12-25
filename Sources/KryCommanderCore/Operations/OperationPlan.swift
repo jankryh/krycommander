@@ -24,6 +24,7 @@ public struct PlannedNode: Sendable, Codable, Equatable {
 
 public enum OperationKind: String, Sendable, Codable {
     case copy, move, trash, rename, batchRename, newFolder, clone, zipCreate, zipExtract, zipInsert, undo
+    case split, join   // 1.5
     // 1.5: SFTP (journaled for history, never undoable except the local copy of a download)
     case remoteDownload, remoteUpload, remoteRename, remoteNewFolder, remoteDelete
 }

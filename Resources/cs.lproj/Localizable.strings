@@ -644,6 +644,8 @@
 "error.wouldDeleteAllCopies" = "Přesun do Koše by odstranil všechny kopie ve skupině: %@";
 "error.invalidAutomationURL" = "Odkaz krycommander:// byl odmítnut: %@";
 "error.automationNotAllowed" = "Tento příkaz nejde spustit z odkazu: %@";
+"error.invalidSplit" = "Soubor %@ nejde rozdělit: díl musí mít aspoň 64 KiB, soubor musí být větší než díl a dílů smí být nejvýš 999.";
+"error.invalidJoin" = "Soubory nejde spojit: %@ (začni prvním dílem .001; díly musí jít bez mezery za sebou a musí být aspoň dva).";
 "error.unaddressableName" = "Tohle jméno přes SFTP nelze bezpečně použít: %@";
 "error.corruptListing" = "Výpis složky ze serveru se nepodařilo přečíst: %@";
 "cmd.settings" = "Nastavení";
