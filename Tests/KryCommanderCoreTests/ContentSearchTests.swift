@@ -113,7 +113,7 @@ final class RecordingReader: ChunkReader, @unchecked Sendable {   // lock-guarde
 
     @Test("V14-AC-04 binary, too large and not-downloaded files are skipped; none is read past the 8 KiB sniff, placeholders not at all")
     func skipping() throws {
-        var bin = Data("text".utf8); bin.append(0); bin.append(Data("needle".utf8))
+        var bin = Data("text".utf8); bin.append(0); bin.append(Data(repeating: 0x61, count: 20_000)); bin.append(Data("needle".utf8))   // larger than the sniff
         let t = try TempDir.make(["ok.txt": .file("needle"), "big.txt": .bytes(5000), "cloud.txt": .file("needle"), ".gone.txt.icloud": .file("x")])
         try bin.write(to: t.path("bin.dat"))
         var spec = ContentSearchSpec(text: "needle"); spec.maxFileSize = 4000; spec.includeHidden = false
