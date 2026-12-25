@@ -116,6 +116,7 @@ func sha256(_ data: Data, chunks: [Int]? = nil) -> String {
         #expect(ChecksumFile.parse("\(md5)  x\n", fileName: "x.MD5").algorithm == .md5)
         let bad = ChecksumFile.parse("\(Self.h)  ok\nnot a sum line\n\(Self.h)\n\(md5)  wrong-length\n\(Self.h)\tx\n\(Self.h) x\n", fileName: "s.sha256")
         #expect(bad.entries.map(\.path) == ["ok"] && bad.malformed == [2, 3, 4, 5, 6])
+        #expect(ChecksumFile.parse("\u{FEFF}\(Self.h)  bom.txt\n", fileName: "s.sha256").entries.map(\.path) == ["bom.txt"])   // a BOM does not break line 1
         #expect(ChecksumFile.parse("", fileName: "s.sha256").entries.isEmpty)
         #expect(ChecksumFile.parse("\(Self.h)  " + String(repeating: "x", count: 5000) + "\n", fileName: "s.sha256").malformed == [1])
         // hostile paths are marked, never dropped silently

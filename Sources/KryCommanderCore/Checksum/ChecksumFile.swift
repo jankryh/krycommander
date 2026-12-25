@@ -129,7 +129,7 @@ public enum ChecksumFile {
         struct Raw { let line: Int, hex: String, path: String, tag: ChecksumAlgorithm? }
         var raws: [Raw] = [], bad: [Int] = []
         // "\r\n" is one Character in Swift, so normalise before splitting
-        for (i, full) in text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n").enumerated() {
+        for (i, full) in (text.hasPrefix("\u{FEFF}") ? String(text.dropFirst()) : text).replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n").enumerated() {
             let n = i + 1
             var line = Substring(full)
             if line.hasSuffix("\r") { line = line.dropLast() }
