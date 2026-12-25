@@ -186,3 +186,10 @@ extension Theme {
         }
     }
 }
+
+import SwiftUI
+
+extension View {
+    /// SwiftUI controls (segmented pickers, default buttons, toggles) in the app accent instead of the system blue.
+    @MainActor func appTint() -> some View { tint(Color(nsColor: Theme.accent)) }
+}

@@ -63,6 +63,7 @@ enum PreviewPayload: Sendable {
         wantsLayer = true
         header.fill = Theme.headerBg; header.edges = [.bottom]
         mode.selectedSegment = 0; mode.target = self; mode.action = #selector(relayout)
+        mode.selectedSegmentBezelColor = Theme.accent
         wrapBox.state = .on; wrapBox.target = self; wrapBox.action = #selector(toggleWrap)
         copyAll.target = self; copyAll.action = #selector(copyAllText)
         for b in [wrapBox, copyAll] { b.font = Theme.ui; b.refusesFirstResponder = true }

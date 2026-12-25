@@ -167,7 +167,7 @@ import KryCommanderCore
         let view = ReviewSheet(plan: plan, replan: { [planner] in try? planner.replan(plan, policy: $0) },
                                confirm: { [weak self] p in self?.window?.endSheet(sheet!); self?.ops.run(p) },
                                cancel: { [weak self] in self?.window?.endSheet(sheet!) })
-        let host = NSHostingController(rootView: view)
+        let host = NSHostingController(rootView: view.appTint())
         sheet = NSWindow(contentViewController: host)
         window?.beginSheet(sheet!)
     }
@@ -274,7 +274,7 @@ import KryCommanderCore
         let close: () -> Void = { [weak self] in
             if let s = self?.activeSheet { self?.window?.endSheet(s); self?.activeSheet = nil }
         }
-        let s = NSWindow(contentViewController: NSHostingController(rootView: make(close)))
+        let s = NSWindow(contentViewController: NSHostingController(rootView: make(close).appTint()))
         activeSheet = s
         window?.beginSheet(s)
     }

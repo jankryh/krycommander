@@ -44,7 +44,7 @@ extension MainWindowController {
         let view = AnswerView(text: text, files: files, reveal: { [weak self] url in
             self?.active.go(to: url.deletingLastPathComponent(), focus: url.lastPathComponent); self?.active.focus()
         })
-        let p = NSPanel(contentViewController: NSHostingController(rootView: view))
+        let p = NSPanel(contentViewController: NSHostingController(rootView: view.appTint()))
         p.title = L("ai.answer.title"); p.styleMask = [.titled, .closable, .resizable, .utilityWindow]
         p.isFloatingPanel = true; p.setContentSize(NSSize(width: 560, height: 400))
         ai.answerPanel = p
