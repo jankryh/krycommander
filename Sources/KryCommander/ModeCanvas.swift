@@ -167,6 +167,7 @@ struct CanvasItem {
     var folder: URL?
     private static let spacing = 24.0, margin: CGFloat = 12
     private var images: [String: NSImage] = [:]
+    private var cloudStates: [String: CloudState] = [:], cloudReading: Set<String> = []   // per reload, never read on main
     private var requests = ThumbnailRequests()
     private var running: [Int: (QLThumbnailGenerator.Request, Task<Void, Never>)] = [:]
     private var grid: GridLayout { GridLayout(width: Double(bounds.width - 2 * Self.margin), cell: Double(cell), spacing: Self.spacing, count: items.count) }
@@ -216,8 +217,19 @@ struct CanvasItem {
     private func canRequest(_ i: Int) -> Bool {
         guard items.indices.contains(i), pane?.zip == nil else { return false }
         let it = items[i]
+        // resource values are read off the main thread and cached until the next reload; until then the tile is not requested
+        guard let cloud = cloudStates[it.url.path] else { readCloud(it.url); return false }
         return ThumbnailPolicy.shouldRequest(ThumbnailCandidate(isFolder: it.isFolder, isPackage: it.isPackage,
-            cloud: Cloud.state(it.url), onNetworkVolume: onNetwork))
+            cloud: cloud, onNetworkVolume: onNetwork))
+    }
+    private func readCloud(_ url: URL) {
+        guard !cloudReading.contains(url.path) else { return }
+        cloudReading.insert(url.path)
+        Task { [weak self] in
+            let s = await Task.detached { Cloud.state(url) }.value
+            guard let self else { return }
+            self.cloudReading.remove(url.path); self.cloudStates[url.path] = s; self.didScroll()
+        }
     }
     private func start(_ i: Int) {
         let url = items[i].url, scale = window?.backingScaleFactor ?? 2
@@ -239,5 +251,5 @@ struct CanvasItem {
     }
     /// Items changed or the mode was left: drop every request (the cache of finished images stays).
     func cancelAll() { for i in requests.cancelAll() { cancel(i) } }
-    override func reload() { cancelAll(); super.reload() }
+    override func reload() { cancelAll(); cloudStates = [:]; super.reload() }
 }
