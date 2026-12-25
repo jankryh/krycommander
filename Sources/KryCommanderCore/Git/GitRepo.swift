@@ -61,8 +61,16 @@ public enum GitCommand {
     }
     public static func parseFilters(_ out: String) -> [String] { out.split(separator: "\0").map(String.init) }
     public static func status(folder: URL, git: String, filters: [String] = []) -> LaunchSpec {
-        LaunchSpec(executable: git, arguments: ["-C", folder.path, "--no-optional-locks", "-c", "core.fsmonitor=false"] + filters.flatMap { ["-c", $0 + "="] }
-                   + ["status", "--porcelain=v2", "-z", "--branch", "--untracked-files=normal", "--ignored=traditional", "--ignore-submodules=dirty", "--", "."], environment: environment)
+        LaunchSpec(executable: git, arguments: ["-C", folder.path, "--no-optional-locks", "-c", "core.fsmonitor=false"]
+                   + ["status", "--porcelain=v2", "-z", "--branch", "--untracked-files=normal", "--ignored=traditional", "--ignore-submodules=dirty", "--", "."],
+                   environment: environment.merging(blank(filters)) { _, new in new })
+    }
+    /// `GIT_CONFIG_*` blanks each key; `-c name=value` splits at the first `=` and a filter name may contain one.
+    static func blank(_ keys: [String]) -> [String: String] {
+        guard !keys.isEmpty else { return [:] }
+        var e = ["GIT_CONFIG_COUNT": String(keys.count)]
+        for (i, k) in keys.enumerated() { e["GIT_CONFIG_KEY_\(i)"] = k; e["GIT_CONFIG_VALUE_\(i)"] = "" }
+        return e
     }
     public static func prefix(folder: URL, git: String) -> LaunchSpec {
         LaunchSpec(executable: git, arguments: ["-C", folder.path, "rev-parse", "--show-prefix"], environment: environment)
