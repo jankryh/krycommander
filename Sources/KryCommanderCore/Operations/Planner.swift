@@ -3,7 +3,17 @@ import Foundation
 public struct Planner: Sendable {
     let volumes: any VolumeResolver
     var identity: @Sendable (URL) -> FileID? = FileIdentity.read
-    public init(volumes: any VolumeResolver = DeviceVolumeResolver()) { self.volumes = volumes }
+    /// Whether the volume holding this folder supports copy-on-write clones (the app asks the system; Linux/tests: no).
+    let canClone: @Sendable (URL) -> Bool
+    public init(volumes: any VolumeResolver = DeviceVolumeResolver(), canClone: @escaping @Sendable (URL) -> Bool = { _ in false }) {
+        self.volumes = volumes; self.canClone = canClone
+    }
+
+    /// Clone only a copy whose every source is on the folder's volume (device id) and that volume can clone. Never a move.
+    func cloneable(_ kind: OperationKind, _ sources: [URL], into folder: URL) -> Bool {
+        guard kind == .copy, canClone(folder), let dv = try? volumes.volumeID(of: folder) else { return false }
+        return sources.allSatisfy { (try? volumes.volumeID(of: $0)) == dv }
+    }
 
     // MARK: copy / move
 
@@ -63,7 +73,7 @@ public struct Planner: Sendable {
             top.append(summary(nodes[before...]))
         }
         return OperationPlan(kind: kind, policy: policy, destinationFolder: dest, topLevel: top, nodes: nodes,
-                             strategy: strategy)
+                             strategy: strategy, cloneCopy: cloneable(kind, srcs, into: dest))
     }
 
     /// One copy plan with a destination folder per source (folder sync). Every destination folder must exist and lie under `root`;
@@ -83,7 +93,8 @@ public struct Planner: Sendable {
                                taken: &takenIn[key]!, group: g, fresh: false, nodes: &nodes)
             top.append(summary(nodes[before...]))
         }
-        return OperationPlan(kind: .copy, policy: policy, destinationFolder: root, topLevel: top, nodes: nodes, strategy: nil)
+        let clone = pairs.allSatisfy { cloneable(.copy, [$0.source], into: $0.folder) }
+        return OperationPlan(kind: .copy, policy: policy, destinationFolder: root, topLevel: top, nodes: nodes, strategy: nil, cloneCopy: clone)
     }
 
     /// Top-level node of a group with subtree totals.
@@ -196,7 +207,7 @@ public struct Planner: Sendable {
         try Naming.validate(target, existing: existing)
         let p = try transfer(.copy, [item], into: parent, policy: .stopOnConflict, names: [item.path: target])
         return OperationPlan(kind: .clone, policy: p.policy, destinationFolder: parent, topLevel: p.topLevel,
-                             nodes: p.nodes, strategy: nil)
+                             nodes: p.nodes, strategy: nil, cloneCopy: p.cloneCopy)
     }
 
     /// Copy of one item into its own folder under the name the user picked after `.selfTarget` (M1-AC-34).

@@ -7,7 +7,7 @@ import KryCommanderCore
 struct CopyfileCopier: FileCopier {
     private final class Context { let step: (Int64) -> Bool; init(_ s: @escaping (Int64) -> Bool) { step = s } }
 
-    func copy(_ from: URL, to: URL, progress: @Sendable (Int64) -> Bool) throws(CoreError) -> Bool {
+    func copy(_ from: URL, to: URL, clone: Bool, progress: @Sendable (Int64) -> Bool) throws(CoreError) -> Bool {
         guard progress(0) else { return false }
         guard let state = copyfile_state_alloc() else { throw .io(path: to.path, message: "copyfile_state_alloc") }
         defer { copyfile_state_free(state) }

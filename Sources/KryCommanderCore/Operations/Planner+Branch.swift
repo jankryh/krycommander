@@ -51,6 +51,7 @@ extension Planner {
             top.append(own[0])
         }
         if top.isEmpty { throw .noOp }
-        return OperationPlan(kind: kind, policy: policy, destinationFolder: dest, topLevel: top, nodes: nodes, strategy: strategy, isBranch: true)
+        return OperationPlan(kind: kind, policy: policy, destinationFolder: dest, topLevel: top, nodes: nodes, strategy: strategy, isBranch: true,
+                             cloneCopy: cloneable(kind, items.map(\.url), into: dest))
     }
 }

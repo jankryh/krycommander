@@ -277,7 +277,7 @@ private struct Run {
             return true
         }
         let base = prog, gate = gate, progress = progress
-        let finished = try copier.copy(n.source, to: n.destination) { bytes in
+        let finished = try copier.copy(n.source, to: n.destination, clone: plan.cloneCopy) { bytes in
             gate?.waitIfPaused()
             if Task.isCancelled { return false }
             var p = base; p.doneBytes += bytes; p.paused = gate?.pausedTotal ?? 0; progress(p)
