@@ -55,6 +55,8 @@ public enum CoreError: Error, Sendable, Codable, Equatable {
     // 1.5: split / join refused (payload = file name)
     case invalidSplit(String)
     case invalidJoin(String)
+    // 1.5: the destination file system can neither hard-link nor rename exclusively (payload = the output path)
+    case publishUnsupported(String)
     // 1.5: automation URL refused (payload = the reason) / a command id outside the whitelist (payload = the id)
     case invalidAutomationURL(String)
     case automationNotAllowed(String)
@@ -102,6 +104,7 @@ public enum CoreError: Error, Sendable, Codable, Equatable {
         case .wouldDeleteAllCopies: "error.wouldDeleteAllCopies"
         case .invalidSplit: "error.invalidSplit"
         case .invalidJoin: "error.invalidJoin"
+        case .publishUnsupported: "error.publishUnsupported"
         case .invalidAutomationURL: "error.invalidAutomationURL"
         case .automationNotAllowed: "error.automationNotAllowed"
         }
@@ -118,6 +121,7 @@ public enum CoreError: Error, Sendable, Codable, Equatable {
         "error.invalidPattern", "error.compareTargets", "error.noTarget", "error.invalidPlaceholder",
         "network.error.ftpUnsupported", "error.unsafeSocketDir", "error.invalidRemotePath", "error.unaddressableName", "error.corruptListing",
         "error.corruptStatus", "error.wouldDeleteAllCopies", "error.invalidAutomationURL", "error.automationNotAllowed",  "error.invalidSplit", "error.invalidJoin",
+        "error.publishUnsupported",
     ]
 
     /// Path or name the error is about (nil for `.noOp`).
@@ -132,7 +136,7 @@ public enum CoreError: Error, Sendable, Codable, Equatable {
              .notEditable(let p), .changedOnDisk(let p), .invalidContent(let p), .selfTarget(let p),
              .invalidPattern(let p), .compareTargets(let p), .noTarget(let p), .invalidPlaceholder(let p),
              .unsafeSocketDir(let p), .invalidRemotePath(let p), .unaddressableName(let p), .corruptListing(let p),
-             .corruptStatus(let p), .wouldDeleteAllCopies(let p), .invalidAutomationURL(let p), .automationNotAllowed(let p), .invalidSplit(let p), .invalidJoin(let p): p
+             .corruptStatus(let p), .wouldDeleteAllCopies(let p), .invalidAutomationURL(let p), .automationNotAllowed(let p), .invalidSplit(let p), .invalidJoin(let p), .publishUnsupported(let p): p
         case .io(let p, _): p
         }
     }

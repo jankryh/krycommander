@@ -847,6 +847,8 @@
 "join.verified" = "%@ was joined and verified against its checksum.";
 "join.mismatch" = "%@: the checksum does not match. Nothing was created.";
 "join.notVerified" = "%@ was joined, but there was no checksum file to verify it.";
+"join.sumsUnusable" = "%@ was joined, but its checksum file has no usable entry for it, so it is not verified.";
+"error.publishUnsupported" = "The destination file system cannot create %@ safely: it supports neither hard links nor an exclusive rename. Join into a folder on another disk and copy the result.";
 "colors.title" = "Colours";
 "colors.hint" = "The first matching rule colours the name. Patterns like *.pdf;*.PDF or node_modules, up to 50 rules.";
 "colors.pattern" = "Pattern";

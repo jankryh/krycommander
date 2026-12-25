@@ -56,7 +56,13 @@ public struct ProcessSSHRunner: SSHProcessRunner {
         posix_spawn_file_actions_init(&actions); posix_spawnattr_init(&attr)
         defer { posix_spawn_file_actions_destroy(&actions); posix_spawnattr_destroy(&attr) }
         posix_spawn_file_actions_adddup2(&actions, inFD, 0); posix_spawn_file_actions_adddup2(&actions, outFD, 1); posix_spawn_file_actions_adddup2(&actions, errFD, 2)
-        posix_spawnattr_setflags(&attr, Int16(POSIX_SPAWN_SETPGROUP)); posix_spawnattr_setpgroup(&attr, 0)
+        #if canImport(Darwin)
+        posix_spawnattr_setflags(&attr, Int16(POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_CLOEXEC_DEFAULT))   // only 0/1/2 (dup2 above) survive the exec
+        #else
+        posix_spawn_file_actions_addclosefrom_np(&actions, 3)   // glibc >= 2.34
+        posix_spawnattr_setflags(&attr, Int16(POSIX_SPAWN_SETPGROUP))
+        #endif
+        posix_spawnattr_setpgroup(&attr, 0)
 
         let box = Running()
         let status: Int32 = try await withTaskCancellationHandler {

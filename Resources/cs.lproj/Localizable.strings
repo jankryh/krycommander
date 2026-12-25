@@ -847,6 +847,8 @@
 "join.verified" = "%@ je spojený a ověřený podle kontrolního součtu.";
 "join.mismatch" = "%@: kontrolní součet nesedí. Nic nevzniklo.";
 "join.notVerified" = "%@ je spojený, ale chyběl soubor se součtem, takže není ověřený.";
+"join.sumsUnusable" = "%@ je spojený, ale soubor se součtem pro něj nemá použitelný záznam, takže není ověřený.";
+"error.publishUnsupported" = "Souborový systém cíle neumí bezpečně vytvořit %@: nepodporuje ani pevné odkazy, ani výlučné přejmenování. Spoj soubory do složky na jiném disku a výsledek zkopíruj.";
 "colors.title" = "Barvy";
 "colors.hint" = "Název obarví první pravidlo, které sedí. Vzory jako *.pdf;*.PDF nebo node_modules, nejvýš 50 pravidel.";
 "colors.pattern" = "Vzor";

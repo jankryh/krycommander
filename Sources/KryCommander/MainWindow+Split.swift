@@ -39,6 +39,7 @@ extension MainWindowController {
         case .verified: alert(L("join.verified", name))
         case .mismatch: alert(L("join.mismatch", name))
         case .notVerified: alert(L("join.notVerified", name))
+        case .sumsUnusable: alert(L("join.sumsUnusable", name))
         case nil: break
         }
     }

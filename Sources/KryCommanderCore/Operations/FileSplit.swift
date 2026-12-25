@@ -124,7 +124,12 @@ public enum FileSplit {
     }
 }
 
-public enum JoinVerdict: Sendable, Equatable { case verified, mismatch, notVerified }
+public enum JoinVerdict: Sendable, Equatable { case verified, mismatch, notVerified, sumsUnusable }
+
+#if !canImport(Darwin)
+/// glibc's renameat2 (>= 2.28) is not in the Swift Glibc module map.
+@_silgen_name("renameat2") private func kc_renameat2(_ o: Int32, _ from: UnsafePointer<CChar>, _ n: Int32, _ to: UnsafePointer<CChar>, _ flags: UInt32) -> Int32
+#endif
 
 public struct JoinPlan: Sendable {
     public let operation: OperationPlan
@@ -166,7 +171,7 @@ public enum FileJoin {
     /// file, and only then links the staging file to its final name (create-exclusive, never an overwrite). A mismatch publishes nothing.
     public static func run(_ plan: JoinPlan, provider: any DigestProvider, trash: any Trash, journal: (any JournalSink)?,
                            chunkSize: Int = Checksum.chunkSize, shouldStop: () -> Bool = { Task.isCancelled },
-                           progress: (OperationProgress) -> Void = { _ in }) async -> JoinResult {
+                           publish: Publish = .system, progress: (OperationProgress) -> Void = { _ in }) async -> JoinResult {
         let id = plan.operation.id
         await journal?.begin(plan.operation)
         func finish(_ status: Outcome.Status, _ error: CoreError? = nil, created: [URL] = [], partial: [URL] = [], verdict: JoinVerdict? = nil) async -> JoinResult {
@@ -174,9 +179,13 @@ public enum FileJoin {
             await journal?.end(o); return JoinResult(outcome: o, verdict: verdict)
         }
         for (u, m) in zip(plan.parts, plan.marks) where (try? FileMark.of(u)) != m { return await finish(.failed, .changedSinceReview(u.path)) }
-        var expected: String?
-        if let sums = plan.sums, let text = try? String(contentsOf: sums, encoding: .utf8) {
-            expected = ChecksumFile.parse(text, fileName: sums.lastPathComponent).entries.first { $0.path == plan.originalName && !$0.unsafe }?.hex.lowercased()
+        var expected: String?, sumsUnusable = false
+        if let sums = plan.sums {
+            // a sums file is a few lines: read at most 1 MiB of it
+            if let h = try? FileHandle(forReadingFrom: sums), let data = try? h.read(upToCount: 1 << 20), let text = String(data: data, encoding: .utf8) {
+                expected = ChecksumFile.parse(text, fileName: sums.lastPathComponent).entries.first { $0.path == plan.originalName && !$0.unsafe }?.hex.lowercased()
+            }
+            sumsUnusable = expected == nil
         }
         let staging = plan.output.deletingLastPathComponent().appendingPathComponent(".kcjoin-\(UUID().uuidString)")
         var hasher: any DigestHasher
@@ -203,16 +212,42 @@ public enum FileJoin {
             try out.close()
         } catch { return await discard(.failed, (error as? CoreError) ?? .io(path: plan.output.path, message: error.localizedDescription)) }
         let hex = hasher.finalize().map { String(format: "%02x", $0) }.joined()
-        let verdict: JoinVerdict = expected == nil ? .notVerified : (expected == hex ? .verified : .mismatch)
+        let verdict: JoinVerdict = expected == nil ? (sumsUnusable ? .sumsUnusable : .notVerified) : (expected == hex ? .verified : .mismatch)
         if verdict == .mismatch { return await discard(.failed, .verifyFailed(plan.originalName)).withVerdict(.mismatch) }
-        guard link(staging.path, plan.output.path) == 0 else {
-            let e: CoreError = errno == EEXIST ? .alreadyExists(plan.output.path) : .io(path: plan.output.path, message: String(cString: strerror(errno)))
+        let rc = publish.run(staging.path, plan.output.path)
+        guard rc == 0 else {
+            let e: CoreError = rc == EEXIST ? .alreadyExists(plan.output.path) : (rc == ENOTSUP ? .publishUnsupported(plan.output.path) : .io(path: plan.output.path, message: String(cString: strerror(rc))))
             return await discard(.failed, e)
         }
-        unlink(staging.path)
+        unlink(staging.path)   // after a rename the staging name is already gone; harmless
         await journal?.record(id, .created(plan.output, (try? FileMark.of(plan.output)) ?? .none))
         prog.doneItems = 1; progress(prog)
         return await finish(.completed, created: [plan.output], verdict: verdict)
+    }
+
+    /// Create-exclusive publish of the staging file (never an overwrite). Each step returns 0 or an errno.
+    public struct Publish: Sendable {
+        public var link: @Sendable (String, String) -> Int32
+        public var renameExclusive: @Sendable (String, String) -> Int32
+        public init(link: @escaping @Sendable (String, String) -> Int32, renameExclusive: @escaping @Sendable (String, String) -> Int32) { self.link = link; self.renameExclusive = renameExclusive }
+
+        public static let system = Publish(
+            link: { Foundation.link($0, $1) == 0 ? 0 : errno },
+            renameExclusive: { from, to in
+                #if canImport(Darwin)
+                return renamex_np(from, to, UInt32(RENAME_EXCL)) == 0 ? 0 : errno
+                #else
+                return kc_renameat2(AT_FDCWD, from, AT_FDCWD, to, 1 /* RENAME_NOREPLACE */) == 0 ? 0 : errno
+                #endif
+            })
+
+        /// Hard link first (FAT32, exFAT, smbfs and FUSE mounts refuse it), then an exclusive rename; ENOTSUP when neither works.
+        func run(_ from: String, _ to: String) -> Int32 {
+            let l = link(from, to)
+            guard [EPERM, ENOTSUP, EOPNOTSUPP, EXDEV, EMLINK, ENOSYS].contains(l) else { return l }
+            let r = renameExclusive(from, to)
+            return [EPERM, ENOTSUP, EOPNOTSUPP, EXDEV, ENOSYS, EINVAL].contains(r) ? ENOTSUP : r
+        }
     }
 }
 
