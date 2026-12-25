@@ -114,9 +114,9 @@ final class RecordingReader: ChunkReader, @unchecked Sendable {   // lock-guarde
     @Test("V14-AC-04 binary, too large and not-downloaded files are skipped; none is read past the 8 KiB sniff, placeholders not at all")
     func skipping() throws {
         var bin = Data("text".utf8); bin.append(0); bin.append(Data(repeating: 0x61, count: 20_000)); bin.append(Data("needle".utf8))   // larger than the sniff
-        let t = try TempDir.make(["ok.txt": .file("needle"), "big.txt": .bytes(5000), "cloud.txt": .file("needle"), ".gone.txt.icloud": .file("x")])
+        let t = try TempDir.make(["ok.txt": .file("needle"), "big.txt": .bytes(40_000), "cloud.txt": .file("needle"), ".gone.txt.icloud": .file("x")])
         try bin.write(to: t.path("bin.dat"))
-        var spec = ContentSearchSpec(text: "needle"); spec.maxFileSize = 4000; spec.includeHidden = false
+        var spec = ContentSearchSpec(text: "needle"); spec.maxFileSize = 30_000; spec.includeHidden = false
         let rd = RecordingReader()
         let r = try Self.run(t.url, spec, reader: rd, placeholder: { $0.lastPathComponent == "cloud.txt" })
         #expect(Self.skips(r.events) == ["big.txt": .tooLarge, "cloud.txt": .notDownloaded, ".gone.txt.icloud": .notDownloaded, "bin.dat": .binary])
@@ -170,15 +170,19 @@ final class RecordingReader: ChunkReader, @unchecked Sendable {   // lock-guarde
         for try await e in ContentSearch.search(root: t.url, spec: cap) { capped.append(e) }
         #expect(Self.hits(capped).count == 3 && capped.last == .truncated)
 
-        // cancel the consumer at the first hit: the stream ends and the producer walk is cancelled (onTermination)
+        // cancel the consumer at the first hit: the stream ends and the producer walk is cancelled (onTermination).
+        // 3000 files: far more than the stream buffers before the cancel lands (same approach as the name search test).
+        var many: [String: Fixture] = [:]
+        for i in 0..<3000 { many["d\(i)/f.txt"] = .file("needle") }
+        let big = try TempDir.make(many)
         let task = Task { () -> Int in
             var n = 0
-            do { for try await e in ContentSearch.search(root: t.url, spec: ContentSearchSpec(text: "needle")) {
+            do { for try await e in ContentSearch.search(root: big.url, spec: ContentSearchSpec(text: "needle")) {
                 if case .hit = e { n += 1; if n == 1 { withUnsafeCurrentTask { $0?.cancel() } } }
             } } catch {}
             return n
         }
-        #expect(await task.value < 20)
+        #expect(await task.value < 3000)
         // the walk itself polls shouldStop per file
         var seen = 0
         let o = try ContentSearch.walk(root: t.url, spec: ContentSearchSpec(text: "needle"), isPlaceholder: { _ in false },
