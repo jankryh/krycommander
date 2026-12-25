@@ -228,6 +228,11 @@ public enum RemotePlanner {
         return plan
     }
 
+    /// A FIFO / socket is "unsupported" (its kind); any other unsafe name is "unaddressable".
+    private static func deleteRefusal(_ safety: RemoteNameSafety, _ name: String) -> CoreError {
+        safety == .special ? .unsupported(RemoteName.escaped(name)) : .unaddressableName(RemoteName.escaped(name))
+    }
+
     /// Folders are expanded bottom-up (`rm` the files, then `rmdir` the folder). `/`, the login folder and any item whose name
     /// cannot be addressed are refused. Symlinks are removed as links, never followed.
     public static func delete(_ targets: [RemoteTarget], server: RemoteServer, login: RemotePath, lister: any RemoteLister) async throws -> RemotePlan {
@@ -236,7 +241,7 @@ public enum RemotePlanner {
         var count = 0
         for (group, t) in targets.enumerated() {
             if t.path.isRoot || t.path == login { throw CoreError.invalidRemotePath(t.path.path) }
-            if t.safety != .ok { throw CoreError.unaddressableName(RemoteName.escaped(t.name)) }
+            if t.safety != .ok { throw Self.deleteRefusal(t.safety, t.name) }
             plan.items.append(RemoteName.escaped(t.name))
             // post-order walk: children first
             var order: [RemoteStep] = []
@@ -247,7 +252,7 @@ public enum RemotePlanner {
                 if cur.kind == .directory {
                     order.append(.init(kind: .removeFolder(cur.path), group: group))
                     for item in try await lister.list(cur.path).items {
-                        if item.safety != .ok { throw CoreError.unaddressableName(RemoteName.escaped(item.name)) }
+                        if item.safety != .ok { throw Self.deleteRefusal(item.safety, item.name) }
                         stack.append((try RemoteTarget(dir: cur.path, item: item), depth + 1))
                     }
                 } else {

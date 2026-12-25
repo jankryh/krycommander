@@ -76,7 +76,9 @@ public actor SFTPSession: RemoteTransport {
         do {
             let g = try await runner.run(HostKeyTrust.resolveCommand(server), timeout: 10)
             guard mine == generation else { return .cancelled }
-            guard g.status == 0, !g.timedOut else { return set(.failed(.hostKeyUnknown), mine) }
+            if g.timedOut { return set(.failed(.timedOut), mine) }
+            // a broken ssh config: show what ssh said, not a host-key question
+            if let e = SSHError.classify(phase: .connect, status: g.status, stderr: g.stderr) { return set(.failed(e), mine) }
             let t: HostKeyTrust.Target
             switch HostKeyTrust.parseResolved(g.stdout) {
             case .viaProxy: return set(.failed(.hostKeyViaProxy), mine)
