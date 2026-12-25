@@ -22,9 +22,7 @@ enum UserCommandProcess {
         close(fds[1])
         guard rc == 0 else { close(fds[0]); return 127 }
         let box = Box(), child = pid, readFD = fds[0]
-        // `sink` is non-escaping in the runner type; the reader thread finishes before this function returns
-        // (the continuation resumes only after EOF + waitpid), so lending it to that thread is safe.
-        return await withoutActuallyEscaping(sink) { sink in await withTaskCancellationHandler {
+        return await withTaskCancellationHandler {
             await withCheckedContinuation { (c: CheckedContinuation<Int32, Never>) in
                 DispatchQueue.global().async {
                     var buf = [UInt8](repeating: 0, count: 65536)
@@ -37,8 +35,8 @@ enum UserCommandProcess {
             }
         } onCancel: {
             killpg(child, SIGTERM)
-            DispatchQueue.global().asyncAfter(deadline: .now() + 3) { if !box.lock.withLock({ box.done }) { killpg(child, SIGKILL) } }
-        } }
+            DispatchQueue.global().asyncAfter(deadline: .now() + 2) { if !box.lock.withLock({ box.done }) { killpg(child, SIGKILL) } }
+        }
     }
 }
 
@@ -57,10 +55,11 @@ extension MainWindowController {
     func runUserCommand(id: String) {
         guard let u = workspace.userCommands.first(where: { $0.commandID == id }) else { return }
         let pane = active
-        let ctx = ExpandContext(cursor: pane.state.cursorEntry?.url,
-                                marked: pane.state.selection.isEmpty ? [] : pane.state.targets.map(\.url),
-                                folder: pane.state.folder, otherFolder: other.state.folder)
         do {
+            let ctx = try ExpandContext.forPanes(cursor: pane.cursorTarget, targets: pane.targetEntries,
+                                                 hasMarks: pane.isTree ? pane.tree?.marks.isEmpty == false : !pane.state.selection.isEmpty,
+                                                 folder: pane.state.folder, activeIsArchive: pane.zip != nil,
+                                                 otherFolder: other.state.folder, otherIsLocal: other.zip == nil)
             let cmd = try UserCommand.expand(u.template, context: ctx)
             if u.runInTerminal { try openInTerminal(cmd, cwd: ctx.folder); return }
             ops.run(userCommand: UserCommand.argv(cmd), cwd: ctx.folder, title: u.name) { [weak self] r in
@@ -78,7 +77,10 @@ extension MainWindowController {
         try UserCommand.terminalScript(cmd, cwd: cwd).write(to: f, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: f.path)
         guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal") else { alert(L("launch.missing", "Terminal")); return }
-        NSWorkspace.shared.open([f], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+        // Terminal has read the script once it is open; remove it a minute later (m1).
+        NSWorkspace.shared.open([f], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration()) { _, _ in
+            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { try? FileManager.default.removeItem(at: f) }
+        }
     }
 
     /// Settings changed shortcuts or commands: store, rebuild the menu bar, save.

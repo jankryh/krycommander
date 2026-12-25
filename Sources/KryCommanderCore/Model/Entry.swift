@@ -48,7 +48,7 @@ struct FileInfo {
                             modified: (a[.modificationDate] as? Date) ?? Date(timeIntervalSince1970: 0))
         return FileInfo(kind: kind, mark: mark, created: a[.creationDate] as? Date,
                         permissions: (a[.posixPermissions] as? NSNumber).map { UInt16(truncatingIfNeeded: $0.intValue & 0o7777) },
-                        owner: a[.ownerAccountName] as? String)
+                        owner: (a[.ownerAccountName] as? String) ?? (a[.ownerAccountID] as? NSNumber).map { "\($0)" })
     }
 
     /// Case/diacritic-folded key used for case-insensitive (APFS-like) comparisons.

@@ -32,6 +32,17 @@ public struct ExpandContext: Sendable, Equatable {
     }
 }
 
+extension ExpandContext {
+    /// The context for the active pane. `cursor` and `targets` come from the pane's own mode (Tree: its folder rows).
+    /// An archive pane (virtual URLs) is no target for a shell command; an archive or remote other pane gives no `%o`.
+    public static func forPanes(cursor: Entry?, targets: [Entry], hasMarks: Bool, folder: URL, activeIsArchive: Bool,
+                                otherFolder: URL?, otherIsLocal: Bool) throws(CoreError) -> ExpandContext {
+        guard !activeIsArchive else { throw .noTarget("archive") }
+        return ExpandContext(cursor: cursor?.url, marked: hasMarks ? targets.map(\.url) : [], folder: folder,
+                             otherFolder: otherIsLocal ? otherFolder : nil)
+    }
+}
+
 extension UserCommand {
     /// One left-to-right pass over the template: `%f` `%F` `%s` `%d` `%o` `%%`. Every substituted value is a single
     /// POSIX single-quoted word and is never scanned again, so a `%` inside a file name stays literal.
@@ -105,7 +116,7 @@ public struct UserCommandResult: Sendable, Equatable {
 
 /// Runs `argv` in `cwd`, feeds stdout + stderr to the sink and returns the exit status. The app implements it with
 /// `Process`; cancellation arrives as task cancellation (the app terminates the process group).
-public typealias UserCommandRunner = @Sendable (_ argv: [String], _ cwd: URL, _ sink: @Sendable (Data) -> Void) async -> Int32
+public typealias UserCommandRunner = @Sendable (_ argv: [String], _ cwd: URL, _ sink: @escaping @Sendable (Data) -> Void) async -> Int32
 
 extension Job {
     /// A user command as a queue job. Outside planner and journal by design (ADR 0012): the job ends `completed`
