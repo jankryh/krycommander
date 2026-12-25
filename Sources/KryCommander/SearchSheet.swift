@@ -15,7 +15,10 @@ struct SearchSheet: View {
     let close: () -> Void
     @State private var query = ""
     @State private var text = ""
-    @State private var regex = false, caseSensitive = false, wholeWord = false, recursive = true
+    @State private var regex = false
+    @State private var caseSensitive = false
+    @State private var wholeWord = false
+    @State private var recursive = true
     @State private var hits: [SearchHit] = []
     @State private var rows: [ContentRow] = []
     @State private var running = false
@@ -23,7 +26,8 @@ struct SearchSheet: View {
     @State private var debounce: Task<Void, Never>?
     @State private var selected = 0
     @State private var truncated = false
-    @State private var searched = 0, skipped = 0
+    @State private var searched = 0
+    @State private var skipped = 0
     @State private var error: String?
     @FocusState private var focus: Field?
     private enum Field { case name, text }
