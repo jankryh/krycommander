@@ -6,11 +6,9 @@ import KryCommanderCore
 extension MainWindowController {
     @objc func compareFolders() {
         let model = SyncModel(left: left.state.folder, right: right.state.folder)
-        let view = SyncView(model: model, apply: { [weak self] res in self?.reviewSync(res) }, openDiff: { row in
-            guard let l = row.left?.url, let r = row.right?.url, row.status == .different, ExternalDiff.isAvailable(left: l, right: r) else { return }
-            let argv = ExternalDiff.command(left: l, right: r)
-            let p = Process(); p.executableURL = URL(fileURLWithPath: argv[0]); p.arguments = Array(argv.dropFirst())
-            try? p.run()
+        let view = SyncView(model: model, apply: { [weak self] res in self?.reviewSync(res) }, openDiff: { [weak self] row in
+            guard let l = row.left?.url, let r = row.right?.url, row.status == .different else { return }
+            self?.showDiff(left: l, right: r)      // the compare window; FileMerge is its button
         })
         let w = NSWindow(contentViewController: NSHostingController(rootView: view))
         w.title = L("sync.title"); w.setContentSize(NSSize(width: 900, height: 600)); w.styleMask.insert([.resizable, .closable])

@@ -23,6 +23,7 @@ import KryCommanderCore
     let jobsButton = NSButton(title: "", target: nil, action: nil)
     var jobsPopover: NSPopover?
     var syncWindow: NSWindow?
+    var diffWindows: [NSWindow] = []
     // Network locations (item 5)
     let mounter = NetworkMounter()
     var connectModel: ConnectModel?
@@ -325,6 +326,8 @@ import KryCommanderCore
         case "sizes": allFolderSizes()
         case "zip": zipAction()
         case "search": search()
+        case "findInFiles": findInFiles()
+        case "compareFiles": compareFiles()
         case "toggleRail": toggleRail()
         case "addPlace": addPlace()
         case "zoomIn": zoomIn()
@@ -466,17 +469,7 @@ import KryCommanderCore
 
     func openFavoriteInNewTab(_ url: URL) { active.newTab(); active.go(to: url); active.focus() }
 
-    @objc func search() {
-        let root = active.state.folder
-        showSheet { close in
-            SearchSheet(root: root, reveal: { [weak self] url in
-                close()
-                DispatchQueue.main.async {      // Return reveals the hit in the active pane, cursor on it
-                    self?.active.go(to: url.deletingLastPathComponent(), focus: url.lastPathComponent); self?.active.focus()
-                }
-            }, close: close)
-        }
-    }
+    // search() and findInFiles() live in MainWindow+Search.swift
 
     // MARK: reviewed undo (Core: Journal, UndoPlanner)
 

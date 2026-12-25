@@ -42,6 +42,7 @@ extension PaneViewController {
         m.addItem(item("ctx.compress") { [weak host] in host?.zip(targets) })      // other pane, like ⇧⌘A
         m.addItem(.separator())
         m.addItem(item("menu.copyPath") { [weak self] in self?.copyPathToPasteboard(urls) })
+        m.addItem(item("ctx.compareFiles") { [weak host] in host?.compareFiles() })
         m.addItem(item("ctx.getInfo") { Self.showInfo(urls) })
         let tags = NSMenuItem(title: L("ctx.tags"), action: nil, keyEquivalent: ""); tags.submenu = tagsMenu(for: urls); m.addItem(tags)
         m.addItem(.separator())

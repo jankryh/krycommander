@@ -11,8 +11,6 @@ import KryCommanderCore
     @Published var result: CompareResult?
     @Published var busy = false
     @Published var error: String?
-    /// Checked once: without FileMerge the double-click does nothing and the tooltip says why.
-    let diffToolPresent = FileManager.default.isExecutableFile(atPath: ExternalDiff.tool)
     let left: URL, right: URL
     private var task: Task<Void, Never>?
     init(left: URL, right: URL) { self.left = left; self.right = right }
@@ -134,7 +132,6 @@ struct SyncView: View {
                         Text(st.0).foregroundStyle(st.1).frame(width: Self.statusW, alignment: .leading)
                     }.font(.system(size: 12)).contentShape(Rectangle())
                         .onTapGesture(count: 2) { openDiff(row) }
-                        .help(model.diffToolPresent ? "" : L("sync.diff.unavailable"))
                 }
                 let sum = SyncPlanner.summary(res)   // same visible rows and directions the plan is built from
                 HStack {
