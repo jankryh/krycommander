@@ -52,6 +52,11 @@ import KryCommanderCore
     /// A read-only job (checksums): the queue gives it progress, pause and cancel; no plan, no journal.
     func run(job: Job) { queue.enqueueLater(job) }
 
+    /// A reviewed SFTP plan (download, upload, rename, New Folder, delete): the same queue, progress and Cancel as a local job.
+    func run(remote plan: RemotePlan, title: String, transport: any RemoteTransport) {
+        queue.enqueueLater(.remote(plan, title: title, transport: transport, trash: WorkspaceTrash(), journal: journal))
+    }
+
     func run(undo plan: UndoPlan) { run(undoBatch: [plan]) }
 
     func run(undoBatch plans: [UndoPlan]) {

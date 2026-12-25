@@ -18,7 +18,7 @@ extension MainWindowController {
 
     func syncPreview() {
         guard previewOn else { return }
-        let e = active.state.cursorEntry
+        let e = active.remote == nil ? active.state.cursorEntry : nil      // a server file is never read for the preview
         preview.show(active.isTree ? nil : e.flatMap { $0.kind == .directory ? nil : $0.url })
     }
 

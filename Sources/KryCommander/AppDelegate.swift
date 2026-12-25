@@ -20,6 +20,9 @@ import KryCommanderCore
     @objc func checkForUpdates() { Task { await updater?.check(manual: true) } }
     func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
 
+    /// No `ssh` master is left behind after quitting (V15-AC-20).
+    func applicationWillTerminate(_ n: Notification) { wc.sftpShutdown() }
+
     /// Quit with running or queued jobs: ask, cancel on confirm and wait up to 5 s for the journal end lines (ADR 0007).
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard wc.ops.isRunning else { return .terminateNow }
