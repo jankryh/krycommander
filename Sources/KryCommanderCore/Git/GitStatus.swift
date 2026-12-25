@@ -99,7 +99,7 @@ public struct GitStatus: Sendable, Equatable {
     /// A folder gets the strongest state of its contents; it is ignored only when everything listed in it is.
     public func states(in prefix: String) -> [String: GitFileState] {
         var per: [String: [GitFileState]] = [:]
-        for e in entries where e.path.hasPrefix(prefix) && e.path.count > prefix.count {
+        for e in entries where e.path.hasPrefix(prefix) && e.path.count > prefix.count && !e.path.split(separator: "/").contains("..") {
             let rest = e.path.dropFirst(prefix.count)
             let name = rest.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: true).first.map(String.init) ?? String(rest)
             per[name, default: []].append(e.state)
