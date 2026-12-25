@@ -103,7 +103,7 @@ public enum ContentSearch {
             for n in entries.sorted() {
                 if shouldStop() { out.stopped = true; return out }
                 let u = dir.appendingPathComponent(n)
-                let legacyHolder = n.hasPrefix(".") && n.hasSuffix(".icloud") && n.count > 8        // `.x.txt.icloud`
+                let legacyHolder = CloudPlaceholder.isLegacyName(n)        // `.x.txt.icloud`
                 if !spec.includeHidden, n.hasPrefix("."), !legacyHolder { continue }
                 guard let info = try? FileInfo.read(u) else { continue }
                 if info.kind == .directory { if spec.recursive { subdirs.append(u) }; continue }

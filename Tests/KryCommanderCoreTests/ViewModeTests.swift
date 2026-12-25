@@ -70,13 +70,12 @@ import Foundation
         obj["thumbnailSize"] = 999
         #expect(try JSONDecoder().decode(WorkspaceState.self, from: JSONSerialization.data(withJSONObject: obj)).thumbnailSize == 256)
 
-        typealias C = ThumbnailCandidate
+        typealias C = ThumbnailCandidate   // V14-AC-54: the cloud state replaces isUbiquitous/isDownloaded/cached
         #expect(ThumbnailPolicy.shouldRequest(C()))
-        #expect(!ThumbnailPolicy.shouldRequest(C(isUbiquitous: true, isDownloaded: false)))
-        #expect(ThumbnailPolicy.shouldRequest(C(isUbiquitous: true, isDownloaded: true)))
+        for s in CloudState.allCases { #expect(ThumbnailPolicy.shouldRequest(C(cloud: s)) == s.mayRead) }
+        #expect(!ThumbnailPolicy.shouldRequest(C(cloud: .notDownloaded)) && !ThumbnailPolicy.shouldRequest(C(cloud: .downloading)))
         #expect(!ThumbnailPolicy.shouldRequest(C(onNetworkVolume: true)))
-        #expect(ThumbnailPolicy.shouldRequest(C(onNetworkVolume: true, cached: true)))
-        #expect(!ThumbnailPolicy.shouldRequest(C(isFolder: true, cached: true)) && !ThumbnailPolicy.shouldRequest(C(isPackage: true)))
+        #expect(!ThumbnailPolicy.shouldRequest(C(isFolder: true)) && !ThumbnailPolicy.shouldRequest(C(isPackage: true)))
 
         // request bookkeeping: only visible, eligible cells start; scrolled-away cells are cancelled; delivered ones are not restarted
         var r = ThumbnailRequests()

@@ -662,6 +662,17 @@
 "cmd.branchView" = "Branch view";
 "cmd.checksum" = "Calculate checksum";
 "cmd.verifyChecksum" = "Verify checksum file";
+"cmd.cloudDownload" = "Download now (iCloud)";
+"cmd.cloudEvict" = "Remove download (iCloud)";
+"menu.cloudDownload" = "Download Now";
+"menu.cloudEvict" = "Remove Download";
+"cloud.state.notDownloaded" = "Not downloaded (iCloud)";
+"cloud.state.downloading" = "Downloading from iCloud";
+"cloud.state.uploading" = "Uploading to iCloud";
+"cloud.state.downloaded" = "Downloaded (iCloud)";
+"cloud.notDownloaded" = "Not downloaded";
+"cloud.evictFailed" = "Could not remove the download: %@";
+"cloud.downloadFailed" = "Could not start the download: %@";
 "menu.branchView" = "Branch View";
 "menu.checksum" = "Calculate Checksum…";
 "menu.verifyChecksum" = "Verify Checksum File";

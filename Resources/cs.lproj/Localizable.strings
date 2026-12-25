@@ -662,6 +662,17 @@
 "cmd.branchView" = "Větvený pohled";
 "cmd.checksum" = "Spočítat kontrolní součet";
 "cmd.verifyChecksum" = "Ověřit soubor s kontrolními součty";
+"cmd.cloudDownload" = "Stáhnout teď (iCloud)";
+"cmd.cloudEvict" = "Odebrat stažení (iCloud)";
+"menu.cloudDownload" = "Stáhnout teď";
+"menu.cloudEvict" = "Odebrat stažení";
+"cloud.state.notDownloaded" = "Není stažený (iCloud)";
+"cloud.state.downloading" = "Stahuje se z iCloudu";
+"cloud.state.uploading" = "Nahrává se do iCloudu";
+"cloud.state.downloaded" = "Stažený (iCloud)";
+"cloud.notDownloaded" = "Není stažený";
+"cloud.evictFailed" = "Stažení se nepodařilo odebrat: %@";
+"cloud.downloadFailed" = "Stahování se nepodařilo spustit: %@";
 "menu.branchView" = "Větvený pohled";
 "menu.checksum" = "Spočítat kontrolní součet…";
 "menu.verifyChecksum" = "Ověřit soubor s kontrolními součty";

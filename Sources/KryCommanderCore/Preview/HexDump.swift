@@ -30,7 +30,9 @@ public final class HexPager: @unchecked Sendable {   // the cache is guarded by 
     private let lock = NSLock()
     private var pages: [Int64: Data] = [:], order: [Int64] = []   // order: least recently used first
 
-    public init(size: Int64, pageSize: Int = 64 * 1024, reader: @escaping Reader) {
+    /// `isPlaceholder`: the item is not downloaded (ADR 0013): no rows, the reader is never called.
+    public init(size: Int64, pageSize: Int = 64 * 1024, isPlaceholder: Bool = false, reader: @escaping Reader) {
+        let size = isPlaceholder ? 0 : size
         self.size = max(0, size); self.pageSize = max(HexDump.bytesPerRow, pageSize / HexDump.bytesPerRow * HexDump.bytesPerRow); self.reader = reader
     }
 
