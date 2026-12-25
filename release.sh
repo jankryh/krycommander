@@ -1,7 +1,8 @@
 #!/bin/bash
 # Builds, signs, notarizes and staples build/KryCommander-<version>.dmg (macOS only, no tests).
-# One-time setup: xcrun notarytool store-credentials krycommander-notary --apple-id <you> --team-id <TEAMID>
-# Override the profile with NOTARY_PROFILE=...; skip notarization with NOTARIZE=0.
+# One-time setup (either): an App Store Connect API key in ~/.appstoreconnect/notary.env (ASC_KEY_ID, ASC_ISSUER_ID,
+# ASC_KEY_PATH; preferred, survives Keychain resets) or: xcrun notarytool store-credentials krycommander-notary --apple-id <you> --team-id <TEAMID>
+# Override the profile with NOTARY_PROFILE=..., the key file with ASC_ENV=...; skip notarization with NOTARIZE=0.
 set -euo pipefail
 cd "$(dirname "$0")"
 VERSION=$(cat VERSION)
@@ -22,7 +23,16 @@ hdiutil create -volname "KryCommander $VERSION" -srcfolder "$STAGE" -ov -format 
 codesign --force --timestamp --sign "$ID" "$DMG"
 
 if [ "${NOTARIZE:-1}" = 1 ]; then
-    xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY_PROFILE" --wait
+    # App Store Connect API key (~/.appstoreconnect/notary.env: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_PATH) when present,
+    # because MDM keeps wiping the Keychain profile; otherwise the Keychain profile.
+    ASC_ENV="${ASC_ENV:-$HOME/.appstoreconnect/notary.env}"
+    if [ -f "$ASC_ENV" ]; then
+        . "$ASC_ENV"
+        NOTARY_AUTH=(--key "$ASC_KEY_PATH" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID")
+    else
+        NOTARY_AUTH=(--keychain-profile "$NOTARY_PROFILE")
+    fi
+    xcrun notarytool submit "$DMG" "${NOTARY_AUTH[@]}" --wait
     xcrun stapler staple "$DMG"
     xcrun stapler validate "$DMG"
     spctl -a -t open --context context:primary-signature -vv "$DMG"
