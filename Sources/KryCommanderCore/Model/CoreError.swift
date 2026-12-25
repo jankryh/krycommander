@@ -52,6 +52,9 @@ public enum CoreError: Error, Sendable, Codable, Equatable {
     // 1.5: git status output that does not parse; the duplicate finder refusing to empty a group (payload = group label)
     case corruptStatus(String)
     case wouldDeleteAllCopies(String)
+    // 1.5: automation URL refused (payload = the reason) / a command id outside the whitelist (payload = the id)
+    case invalidAutomationURL(String)
+    case automationNotAllowed(String)
 
     public var localizationKey: String {
         switch self {
@@ -94,6 +97,8 @@ public enum CoreError: Error, Sendable, Codable, Equatable {
         case .corruptListing: "error.corruptListing"
         case .corruptStatus: "error.corruptStatus"
         case .wouldDeleteAllCopies: "error.wouldDeleteAllCopies"
+        case .invalidAutomationURL: "error.invalidAutomationURL"
+        case .automationNotAllowed: "error.automationNotAllowed"
         }
     }
 
@@ -107,7 +112,7 @@ public enum CoreError: Error, Sendable, Codable, Equatable {
         "error.notEditable", "error.changedOnDisk", "error.invalidContent", "error.selfTarget",
         "error.invalidPattern", "error.compareTargets", "error.noTarget", "error.invalidPlaceholder",
         "network.error.ftpUnsupported", "error.unsafeSocketDir", "error.invalidRemotePath", "error.unaddressableName", "error.corruptListing",
-        "error.corruptStatus", "error.wouldDeleteAllCopies",
+        "error.corruptStatus", "error.wouldDeleteAllCopies", "error.invalidAutomationURL", "error.automationNotAllowed",
     ]
 
     /// Path or name the error is about (nil for `.noOp`).
@@ -122,7 +127,7 @@ public enum CoreError: Error, Sendable, Codable, Equatable {
              .notEditable(let p), .changedOnDisk(let p), .invalidContent(let p), .selfTarget(let p),
              .invalidPattern(let p), .compareTargets(let p), .noTarget(let p), .invalidPlaceholder(let p),
              .unsafeSocketDir(let p), .invalidRemotePath(let p), .unaddressableName(let p), .corruptListing(let p),
-             .corruptStatus(let p), .wouldDeleteAllCopies(let p): p
+             .corruptStatus(let p), .wouldDeleteAllCopies(let p), .invalidAutomationURL(let p), .automationNotAllowed(let p): p
         case .io(let p, _): p
         }
     }

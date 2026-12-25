@@ -642,6 +642,8 @@
 "error.invalidRemotePath" = "Cestu na serveru nelze použít: %@";
 "error.corruptStatus" = "Stav gitu se nepodařilo přečíst: %@";
 "error.wouldDeleteAllCopies" = "Přesun do Koše by odstranil všechny kopie ve skupině: %@";
+"error.invalidAutomationURL" = "Odkaz krycommander:// byl odmítnut: %@";
+"error.automationNotAllowed" = "Tento příkaz nejde spustit z odkazu: %@";
 "error.unaddressableName" = "Tohle jméno přes SFTP nelze bezpečně použít: %@";
 "error.corruptListing" = "Výpis složky ze serveru se nepodařilo přečíst: %@";
 "cmd.settings" = "Nastavení";

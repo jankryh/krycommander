@@ -642,6 +642,8 @@
 "error.invalidRemotePath" = "Not a usable server path: %@";
 "error.corruptStatus" = "Git status could not be read: %@";
 "error.wouldDeleteAllCopies" = "Moving to the Trash would remove every copy in a group: %@";
+"error.invalidAutomationURL" = "The krycommander:// link was refused: %@";
+"error.automationNotAllowed" = "This command cannot be run from a link: %@";
 "error.unaddressableName" = "This name cannot be used over SFTP safely: %@";
 "error.corruptListing" = "The server folder listing could not be read: %@";
 "cmd.settings" = "Settings";
