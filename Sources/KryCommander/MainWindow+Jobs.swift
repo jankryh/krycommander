@@ -15,14 +15,14 @@ extension MainWindowController {
         let activeCount = jobs.filter { [.queued, .running, .paused].contains($0.state) }.count
         let failures = jobs.contains { $0.hasFailures }
         jobsButton.title = (activeCount > 0 ? L("jobs.badge", activeCount) : L("jobs.button")) + (failures ? " ⚠︎" : "")
-        if let p = jobsPopover, p.isShown { p.contentViewController = NSHostingController(rootView: OperationsPopover(jobs: jobs, ops: ops)) }
+        if let p = jobsPopover, p.isShown { p.contentViewController = NSHostingController(rootView: OperationsPopover(jobs: jobs, ops: ops).appTint()) }
     }
 
     @objc func showJobs() {
         if let p = jobsPopover, p.isShown { p.close(); return }
         let p = NSPopover(); p.behavior = .transient
         p.appearance = jobsButton.window?.effectiveAppearance   // follow the app's Light/Dark setting, not the system's
-        p.contentViewController = NSHostingController(rootView: OperationsPopover(jobs: ops.jobs, ops: ops))
+        p.contentViewController = NSHostingController(rootView: OperationsPopover(jobs: ops.jobs, ops: ops).appTint())
         // The button sits at the window's right edge, so a popover centred on it ran past the screen in full screen.
         // NSPopover refuses to show for a positioning rect outside its view, so anchor to the status bar (it spans the
         // window) at a point clamped so the whole panel fits: centre ≤ bar width − half the panel − margin.

@@ -293,6 +293,7 @@ final class PaneTableView: NSTableView {
         if filterField.stringValue != state.filter { filterField.stringValue = state.filter }
         accentBar.isHidden = !isActive
         titleLabel.textColor = isActive ? Theme.accent : Theme.muted
+        modeControl.selectedSegmentBezelColor = Theme.accent   // app accent (orange by default), not the system blue
         // The volume the folder lives on, named, with a chevron so it reads as a popup.
         volumeButton.title = " " + (VolumeList.containing(state.folder, in: host?.volumeFacts ?? [])?.name ?? L("volumes.button"))
         volumeButton.imagePosition = .imageLeading
