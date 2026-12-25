@@ -36,6 +36,9 @@ public actor GitStatusCache {
         return r
     }
 
+    /// True while an invalidated answer is still served (inside the interval): the caller asks again after `minInterval`.
+    public func isStale(folder: URL) -> Bool { entries[folder.standardizedFileURL.path]?.stale ?? false }
+
     public func invalidate(folder: URL) { entries[folder.standardizedFileURL.path]?.stale = true }
 
     public func invalidate(repo root: String) {

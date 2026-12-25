@@ -234,7 +234,7 @@ extension MainWindowController {
     static let notOnSFTP: Set<Selector> = [
         #selector(MainWindowController.moveToOther), #selector(MainWindowController.clone), #selector(MainWindowController.multiRename),
         #selector(MainWindowController.compareFolders), #selector(MainWindowController.branchView), #selector(MainWindowController.search),
-        #selector(MainWindowController.findInFiles), #selector(MainWindowController.compareFiles), #selector(MainWindowController.calculateChecksum),
+        #selector(MainWindowController.findInFiles), #selector(MainWindowController.findDuplicates), #selector(MainWindowController.compareFiles), #selector(MainWindowController.calculateChecksum),
         #selector(MainWindowController.verifyChecksum as (MainWindowController) -> () -> Void), #selector(MainWindowController.cloudDownload),
         #selector(MainWindowController.cloudEvict), #selector(MainWindowController.quickLook as (MainWindowController) -> () -> Void),
         #selector(MainWindowController.editFile), #selector(MainWindowController.togglePreview), #selector(MainWindowController.openVSCode),
@@ -257,7 +257,7 @@ extension MainWindowController: NSMenuItemValidation {
 
 extension MainWindowController {
     /// Palette ids of the same commands (`run(command:)`), plus user commands (prefix `user.`).
-    static let notOnSFTPIDs: Set<String> = ["move", "clone", "multiRename", "sync", "branchView", "search", "findInFiles", "compareFiles", "checksum",
+    static let notOnSFTPIDs: Set<String> = ["move", "clone", "multiRename", "sync", "branchView", "search", "findInFiles", "findDuplicates", "compareFiles", "checksum",
         "verifyChecksum", "cloudDownload", "cloudEvict", "quickLook", "edit", "togglePreview", "openVSCode", "openTerminal", "openClaude", "openCodex",
         "zip", "pbMove", "addPlace", "sizes", "goTo", "openWith", "enterPackage", "ask", "aiProposal"]
 

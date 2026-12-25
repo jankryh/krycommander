@@ -20,7 +20,7 @@ extension MainWindowController {
             }, openEditor: { [weak self] url, line in
                 close()
                 DispatchQueue.main.async { self?.openEditor(url, line: line) }
-            }, close: close)
+            }, duplicates: { [weak self] in close(); DispatchQueue.main.async { self?.findDuplicates() } }, close: close)
         }
     }
 

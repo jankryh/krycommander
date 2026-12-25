@@ -357,6 +357,8 @@ import KryCommanderCore
         case "findInFiles": findInFiles()
         case "compareFiles": compareFiles()
         case "branchView": branchView()
+        case "gitColumn": toggleGitColumn()
+        case "findDuplicates": findDuplicates()
         case "checksum": calculateChecksum()
         case "verifyChecksum": verifyChecksum()
         case "cloudDownload": cloudDownload()
