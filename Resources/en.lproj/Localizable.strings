@@ -730,3 +730,13 @@
 "checksum.sum.malformed.one" = "%d bad line";
 "checksum.sum.malformed.few" = "%d bad lines";
 "checksum.sum.malformed.many" = "%d bad lines";
+"sftp.error.hostKeyUnknown" = "The server's host key is not known yet";
+"sftp.error.hostKeyChanged" = "The server's host key has CHANGED. Someone may be intercepting the connection. If the server was reinstalled, remove the old key in Terminal with ssh-keygen -R";
+"sftp.error.authFailed" = "The server refused your key. Add your key to the agent (ssh-add --apple-use-keychain) or check ~/.ssh/config";
+"sftp.error.passwordOnly" = "Password login is not supported. Set up an SSH key (ssh-copy-id) and add it to the agent (ssh-add --apple-use-keychain).";
+"sftp.error.timedOut" = "The server did not answer in time";
+"sftp.error.refused" = "The server refused the connection";
+"sftp.error.hostNotFound" = "The server could not be found";
+"sftp.error.noSuchFile" = "No such file or folder on the server";
+"sftp.error.permissionDenied" = "The server denied permission";
+"sftp.error.other" = "SFTP failed";
