@@ -155,6 +155,8 @@ import KryCommanderCore
             item("menu.search", #selector(MainWindowController.search), "F", [.command, .shift]),
             item("menu.findInFiles", #selector(MainWindowController.findInFiles), "f", [.command, .option]),
             item("menu.findDuplicates", #selector(MainWindowController.findDuplicates)),
+            item("menu.splitFile", #selector(MainWindowController.splitFile)),
+            item("menu.joinFiles", #selector(MainWindowController.joinFiles)),
             item("menu.compareFiles", #selector(MainWindowController.compareFiles)),
             item("menu.checksum", #selector(MainWindowController.calculateChecksum)),
             item("menu.verifyChecksum", #selector(MainWindowController.verifyChecksum as (MainWindowController) -> () -> Void)),

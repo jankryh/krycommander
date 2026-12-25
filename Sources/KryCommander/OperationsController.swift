@@ -45,6 +45,14 @@ import KryCommanderCore
         Task { [queue, journal] in await queue.enqueue(batch: plans, title: title, trash: WorkspaceTrash(), journal: journal, copier: CopyfileCopier()) }
     }
 
+    func run(split plan: SplitPlan, title: String) {
+        queue.enqueueLater(.split(plan, title: title, provider: CryptoKitDigestProvider(), trash: WorkspaceTrash(), journal: journal))
+    }
+
+    func run(join plan: JoinPlan, title: String, report: @escaping @Sendable (JoinVerdict?) -> Void) {
+        queue.enqueueLater(.join(plan, title: title, provider: CryptoKitDigestProvider(), trash: WorkspaceTrash(), journal: journal, report: report))
+    }
+
     func run(zip plan: ZipPlan) {
         queue.enqueueLater(.zip(plan, title: title(plan.operation), run: ArchiveTool.run, trash: WorkspaceTrash(), journal: journal))
     }

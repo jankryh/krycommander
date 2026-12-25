@@ -55,7 +55,7 @@ extension MainWindowController {
     static let commandIDs: [String: String] = [
         "copyToOther": "copy", "moveToOther": "move", "rename": "rename", "newFolder": "newFolder", "clone": "clone",
         "trashTargets": "trash", "refresh": "refresh", "toggleHidden": "hidden", "newTab": "newTab", "closeTab": "closeTab", "reopenTab": "reopenTab",
-        "goBack": "back", "goForward": "forward", "goToFolder": "goTo", "search": "search", "findInFiles": "findInFiles", "findDuplicates": "findDuplicates", "toggleGitColumn": "gitColumn", "compareFiles": "compareFiles", "undoLast": "undo",
+        "goBack": "back", "goForward": "forward", "goToFolder": "goTo", "search": "search", "findInFiles": "findInFiles", "findDuplicates": "findDuplicates", "splitFile": "splitFile", "joinFiles": "joinFiles", "toggleGitColumn": "gitColumn", "compareFiles": "compareFiles", "undoLast": "undo",
         "showOperations": "operations", "showJobs": "jobs", "folderSizes": "sizes", "zoomIn": "zoomIn", "zoomOut": "zoomOut", "zoomReset": "zoomReset",
         "toggleRail": "toggleRail", "addPlace": "addPlace", "zipAction": "zip", "goHome": "home", "quickLook": "quickLook",
         "togglePreview": "togglePreview", "editFile": "edit", "openVSCode": "openVSCode", "openTerminal": "openTerminal",
