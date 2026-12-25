@@ -567,3 +567,5 @@
 "rail.openNewTab" = "Open in New Tab";
 "ctx.addFavorite" = "Add to Favorites";
 "menu.favorite" = "Favorite %d";
+"error.invalidPattern" = "Invalid search pattern: %@";
+"error.compareTargets" = "Choose two files to compare (%@)";

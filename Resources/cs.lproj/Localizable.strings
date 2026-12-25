@@ -567,3 +567,5 @@
 "rail.openNewTab" = "Otevřít v nové záložce";
 "ctx.addFavorite" = "Přidat do oblíbených";
 "menu.favorite" = "Oblíbená %d";
+"error.invalidPattern" = "Neplatný vzorek hledání: %@";
+"error.compareTargets" = "Vyber dva soubory k porovnání (%@)";
