@@ -39,7 +39,7 @@ import Foundation
     func validation() throws {
         var m = ShortcutMap()
         func chord(_ s: String) -> KeyChord { KeyChord.parse(s)! }
-        #expect(m.validate(chord("⌘B"), for: "copy") == .ok)
+        #expect(m.validate(chord("⌥⌘B"), for: "copy") == .ok)
         #expect(m.validate(chord("⇧⌘M"), for: "copy") == .conflict("move"))
         #expect(m.validate(chord("⇧⌘M"), for: "move") == .ok, "its own chord is not a conflict")
         for r in ["⌘Q", "⌘H", "⌥⌘H", "⌘M", "⌘⇥", "⌘Space", "⌃Space", "⌘`", "⇧⌘3", "⇧⌘4", "⇧⌘5", "⌥⌘D", "⌥⌘⎋", "⌃←", "⌃→", "⌃↑", "⌃↓"] {
@@ -53,7 +53,7 @@ import Foundation
         let u = UserCommand(name: "x", template: "ls")
         var m2 = ShortcutMap(registry: CommandRegistry(user: [u]).commands)
         #expect(m2.assign(chord("⇧⌘C"), to: u.commandID) == .conflict("copy"))
-        #expect(m2.assign(chord("⌘B"), to: u.commandID) == .ok && m2.command(for: chord("⌘B")) == u.commandID)
+        #expect(m2.assign(chord("⌥⌘B"), to: u.commandID) == .ok && m2.command(for: chord("⌥⌘B")) == u.commandID)
         #expect(ShortcutMap.reserved.allSatisfy { KeyChord.parse($0) != nil })
     }
 
@@ -62,7 +62,7 @@ import Foundation
         let home = URL(fileURLWithPath: "/tmp/h")
         var s = WorkspaceState(home: home)
         let u = UserCommand(name: "List", template: "ls -la %s")
-        s.userCommands = [u]; s.shortcuts = ["copy": "⌥⌘G", u.commandID: "⌘B", "move": ""]
+        s.userCommands = [u]; s.shortcuts = ["copy": "⌥⌘G", u.commandID: "⌥⌘B", "move": ""]
         let back = try JSONDecoder().decode(WorkspaceState.self, from: try s.encoded())
         #expect(back.userCommands == [u] && back.shortcuts == s.shortcuts)
         // 1.3 file: neither key present
@@ -71,7 +71,7 @@ import Foundation
         let old = try JSONDecoder().decode(WorkspaceState.self, from: JSONSerialization.data(withJSONObject: obj))
         #expect(old.shortcuts.isEmpty && old.userCommands.isEmpty)
         // bad data: unknown id, unparsable chord, wrong type, one broken user command
-        obj["shortcuts"] = ["copy": "⌥⌘G", "nope": "⌘B", "move": "garbage", "trash": ""]
+        obj["shortcuts"] = ["copy": "⌥⌘G", "nope": "⌥⌘B", "move": "garbage", "trash": ""]
         obj["userCommands"] = [["id": "not-a-uuid"], ["id": u.id.uuidString, "name": "List", "template": "ls", "runInTerminal": false]]
         let tol = try JSONDecoder().decode(WorkspaceState.self, from: JSONSerialization.data(withJSONObject: obj))
         #expect(tol.shortcuts == ["copy": "⌥⌘G", "trash": ""] && tol.userCommands.map(\.name) == ["List"])
@@ -93,6 +93,21 @@ import Foundation
             #expect(en.contains(c.titleKey) && cs.contains(c.titleKey), "\(c.titleKey)")
         }
         #expect(CommandRegistry.byID("shortcutsSettings")?.slash == "shortcuts")
+    }
+
+    @Test("V14-AC-57 (part C) branchView, checksum and verifyChecksum are registered with their slash names and chords; keys and summary strings exist in en and cs")
+    func partC() throws {
+        let want = ["branchView": ("branch", "⌘B"), "checksum": ("checksum", nil), "verifyChecksum": ("verify", nil)] as [String: (String, String?)]
+        let en = try LocalizationTests.keys("en"), cs = try LocalizationTests.keys("cs")
+        for (id, (slash, chord)) in want {
+            let c = try #require(CommandRegistry.byID(id))
+            #expect(c.slash == slash && c.shortcut == chord && en.contains(c.titleKey) && cs.contains(c.titleKey))
+            #expect(en.contains("menu." + id) && cs.contains("menu." + id))
+        }
+        for base in ["pass", "fail", "missing", "notDownloaded", "unsafe", "malformed"] {
+            for f in ["one", "few", "many"] { #expect(en.contains("checksum.sum.\(base).\(f)") && cs.contains("checksum.sum.\(base).\(f)")) }
+        }
+        #expect(ShortcutMap().command(for: KeyChord.parse("⌘B")!) == "branchView")
     }
 
     @Test("V14-AC-57 (part B) every default chord parses and is unique; Open and Open with are rebindable registry commands")

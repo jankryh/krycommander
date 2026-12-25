@@ -49,6 +49,9 @@ import KryCommanderCore
         queue.enqueueLater(.zip(plan, title: title(plan.operation), run: ArchiveTool.run, trash: WorkspaceTrash(), journal: journal))
     }
 
+    /// A read-only job (checksums): the queue gives it progress, pause and cancel; no plan, no journal.
+    func run(job: Job) { queue.enqueueLater(job) }
+
     func run(undo plan: UndoPlan) { run(undoBatch: [plan]) }
 
     func run(undoBatch plans: [UndoPlan]) {

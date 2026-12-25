@@ -7,7 +7,7 @@ extension MainWindowController {
     /// Menu, `/diff` and the context menu: two marked files, one marked per pane, or the two cursor files.
     @objc func compareFiles() {
         func pane(_ p: PaneViewController) -> CompareTargets.Pane {
-            CompareTargets.Pane(marked: p.state.visible.filter { p.state.selection.contains($0.name) }, cursor: p.state.cursorEntry)
+            CompareTargets.Pane(marked: p.state.visible.filter { p.state.selection.contains($0.id) }, cursor: p.state.cursorEntry)
         }
         guard active.zip == nil, other.zip == nil, !active.isTree, !other.isTree else { return alert(message(for: CoreError.compareTargets("pane"))) }
         do {

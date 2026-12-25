@@ -119,7 +119,7 @@ import Foundation
         #expect(r.match("backup", title: { _ in "zzz" }).map(\.id).prefix(2) == [a.commandID, b.commandID])
         #expect(r.spec(slash: "make-backup")?.id == a.commandID && r.spec(id: d.commandID)?.title == "Copy" && r.spec(slash: "copy")?.id == "copy")
         var m = ShortcutMap(registry: r.commands)
-        #expect(m.assign(KeyChord.parse("⌘B")!, to: a.commandID) == .ok && m.command(for: KeyChord.parse("⌘B")!) == a.commandID)
+        #expect(m.assign(KeyChord.parse("⌥⌘B")!, to: a.commandID) == .ok && m.command(for: KeyChord.parse("⌥⌘B")!) == a.commandID)
         #expect(CommandRegistry().match("", title: { _ in "" }).count == CommandRegistry.all.count)
     }
 }

@@ -107,6 +107,7 @@ import KryCommanderCore
             item("menu.sortDate", #selector(MainWindowController.sortDate), "2"),
             item("menu.sortSize", #selector(MainWindowController.sortSize), "3"),
             item("menu.hidden", #selector(MainWindowController.toggleHidden), ".", [.command, .shift]),
+            item("menu.branchView", #selector(MainWindowController.branchView)),
             item("menu.refresh", #selector(MainWindowController.refresh), "r"),
             item("menu.folderSizes", #selector(MainWindowController.folderSizes), "l"),
             .separator(),
@@ -147,6 +148,8 @@ import KryCommanderCore
             item("menu.search", #selector(MainWindowController.search), "F", [.command, .shift]),
             item("menu.findInFiles", #selector(MainWindowController.findInFiles), "f", [.command, .option]),
             item("menu.compareFiles", #selector(MainWindowController.compareFiles)),
+            item("menu.checksum", #selector(MainWindowController.calculateChecksum)),
+            item("menu.verifyChecksum", #selector(MainWindowController.verifyChecksum)),
             item("menu.rail", #selector(MainWindowController.toggleRail), "s", [.command, .option]),
             item("menu.addPlace", #selector(MainWindowController.addPlace), "t", [.command, .control]),
             item("menu.palette", #selector(MainWindowController.palette), "P", [.command, .shift])])

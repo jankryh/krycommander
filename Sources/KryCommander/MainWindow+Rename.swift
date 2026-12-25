@@ -10,7 +10,7 @@ extension MainWindowController {
         let items = marked.map { RenameItem(url: $0.url, modified: $0.modified, isDirectory: $0.kind == .directory) }
         let existing = Set((try? FileManager().contentsOfDirectory(atPath: active.state.folder.path)) ?? [])
         showSheet { close in
-            MultiRenameSheet(spec: workspace.multiRename, items: items, existing: existing, start: { [weak self] spec, pairs in
+            MultiRenameSheet(spec: workspace.multiRename, items: items, existing: existing, existingIn: active.inBranch ? existingNames(for: items) : [:], start: { [weak self] spec, pairs in
                 close()
                 DispatchQueue.main.async {
                     guard let self else { return }

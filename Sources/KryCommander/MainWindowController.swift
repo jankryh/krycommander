@@ -176,6 +176,7 @@ import KryCommanderCore
     @objc func moveToOther() { transfer(.move) }
     /// Cmd+Shift+C/M: into a browsed ZIP = insert review (M2-AC-28); out of one = extract review; else the normal copy/move review.
     func transfer(_ kind: OperationKind, _ urls: [URL]? = nil) {
+        if urls == nil, active.inBranch, active.zip == nil, other.zip == nil { reviewBranch(kind, active.targetEntries, into: other.state.folder); return }
         let urls = urls ?? active.targetEntries.map(\.url)
         if let z = other.zip { reviewInsert(urls, into: z.archive); return }
         if let z = active.zip { reviewExtract(z.archive, members: active.zipMemberTargets(), into: other.state.folder); return }
@@ -331,6 +332,9 @@ import KryCommanderCore
         case "search": search()
         case "findInFiles": findInFiles()
         case "compareFiles": compareFiles()
+        case "branchView": branchView()
+        case "checksum": calculateChecksum()
+        case "verifyChecksum": verifyChecksum()
         case "toggleRail": toggleRail()
         case "addPlace": addPlace()
         case "zoomIn": zoomIn()

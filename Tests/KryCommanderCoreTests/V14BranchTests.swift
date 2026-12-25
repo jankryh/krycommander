@@ -30,7 +30,7 @@ import Foundation
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: locked.path)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path) }
         let r = try BranchListing.list(root: t.url, showHidden: false)
-        #expect(r.entries.count == 7 && r.entries.contains { $0.name == "loop" })
+        #expect(r.entries.count == (getuid() == 0 ? 7 : 6) && r.entries.contains { $0.name == "loop" })   // root also reads locked/
         if getuid() != 0 { #expect(r.unreadable == 1) }              // root can read it
     }
 
