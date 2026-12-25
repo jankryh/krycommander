@@ -7,8 +7,13 @@ import KryCommanderCore
     private let table = NSTableView(), scroll = NSScrollView()
     private let field = NSTextField(), note = themedLabel(font: Theme.ui, color: Theme.muted)
     private let pager: HexPager
+    private let isLocal: Bool
+    /// Network volumes: rows of a page arrive from a background read (a stalled share must not freeze scrolling).
+    private var remoteRows: [Int: [String]] = [:], loading: Set<Int> = []
+    private let rowsPerPage = 64 * 1024 / HexDump.bytesPerRow
 
     init(url: URL, size: Int64, local: Bool) {
+        isLocal = local && size > 0
         if local, size > 0, let mapped = try? Data(contentsOf: url, options: .alwaysMapped) {
             pager = HexPager(size: min(size, Int64(mapped.count))) { o, n in
                 let s = Int(o), e = min(s + n, mapped.count)
@@ -39,9 +44,29 @@ import KryCommanderCore
     func numberOfRows(in tableView: NSTableView) -> Int { Int(min(pager.rowCount, Int64(Int.max))) }
 
     func tableView(_ tv: NSTableView, viewFor col: NSTableColumn?, row: Int) -> NSView? {
-        let l = themedLabel((try? pager.row(Int64(row))) ?? "", font: Theme.paneFont)
+        let l = themedLabel(isLocal ? ((try? pager.row(Int64(row))) ?? "") : remoteRow(row), font: Theme.paneFont)
         l.lineBreakMode = .byClipping
         return l
+    }
+
+    /// Placeholder (empty row) until the page is read off the main thread, then the rows are reloaded.
+    private func remoteRow(_ row: Int) -> String {
+        let page = row / rowsPerPage
+        if let rows = remoteRows[page] { return rows[row - page * rowsPerPage] }
+        if loading.insert(page).inserted {
+            let pager = pager, first = page * rowsPerPage, count = max(min(rowsPerPage, numberOfRows(in: table) - first), 0)
+            Task.detached { [weak self] in
+                let rows = (0..<count).map { (try? pager.row(Int64(first + $0))) ?? "" }
+                await MainActor.run {
+                    guard let self else { return }
+                    self.loading.remove(page)
+                    if self.remoteRows.count >= HexPager.cacheLimit { self.remoteRows.removeAll() }   // bounded like the pager
+                    self.remoteRows[page] = rows
+                    self.table.reloadData(forRowIndexes: IndexSet(first..<(first + rows.count)), columnIndexes: [0])
+                }
+            }
+        }
+        return ""
     }
 
     @objc private func go() {
