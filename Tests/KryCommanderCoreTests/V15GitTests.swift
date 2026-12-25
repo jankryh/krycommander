@@ -361,3 +361,24 @@ final class StepClock: Clock, @unchecked Sendable {
         #expect(!FileManager.default.fileExists(atPath: mark), "an old git got no status launch")
     }
 }
+
+/// Opt-in: `KC_OLD_GIT=<path to a git older than 2.31>`. The app's cache must answer `.off` and never start that git for status.
+@Suite struct V15OldGitProbeTests {
+    @Test("V15-AC-23 real old git: env blanking alone is ignored (control runs the filter), the app's cache stays off with no marker", .enabled(if: ProcessInfo.processInfo.environment["KC_OLD_GIT"] != nil))
+    func oldGit() async throws {
+        let old = ProcessInfo.processInfo.environment["KC_OLD_GIT"]!, P = V15GitProbeTests.self
+        let t = try TempDir.make(), r = t.url.appendingPathComponent("repo").path, mark = t.url.appendingPathComponent("PWNED-old").path
+        try FileManager.default.createDirectory(atPath: r, withIntermediateDirectories: true); _ = try P.git(r, "init", "-q", "-b", "main")
+        try P.w(r, "a.txt", "a"); try P.w(r, ".gitattributes", "*.txt filter=x\n"); _ = try P.git(r, "add", "."); _ = try P.git(r, "commit", "-qm", "one")
+        _ = try P.git(r, "config", "filter.x.clean", "sh -c 'touch \(mark); cat'")
+        try P.touchAll(r, ["a.txt"])
+        let runner = ProcessSSHRunner(), url = URL(fileURLWithPath: r)
+        let v = try await runner.run(GitCommand.version(git: old), timeout: 5)
+        #expect(!GitCommand.supportsConfigEnv(v.stdout), "\(v.stdout)")
+        _ = try await runner.run(GitCommand.status(folder: url, git: old, filters: ["filter.x.clean"]), timeout: 10)    // control: the old git ignores the blanking
+        #expect(FileManager.default.fileExists(atPath: mark), "control: git < 2.31 runs the filter despite GIT_CONFIG_COUNT blanking")
+        try FileManager.default.removeItem(atPath: mark); try P.touchAll(r, ["a.txt"])
+        #expect(await P.appState(r, git: old) == .off)
+        #expect(!FileManager.default.fileExists(atPath: mark), "the app never started status on it")
+    }
+}
