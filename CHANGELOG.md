@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.1 (2026-12-25)
+
+- The view-mode switch in each pane header, the preview mode switch and the controls in sheets and popovers use the app accent (orange by default) instead of the system blue.
+- Release tooling: notarization with an App Store Connect API key.
+
 ## 1.3.0 (2026-12-25)
 
 The popular features: what Total Commander users miss first.
