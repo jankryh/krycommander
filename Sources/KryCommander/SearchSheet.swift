@@ -140,10 +140,4 @@ struct SearchSheet: View {
             if !Task.isCancelled { running = false }
         }
     }
-
-    /// An iCloud file that is not downloaded is never opened (ADR 0013); part D replaces this with `CloudState`.
-    nonisolated static let isPlaceholder: @Sendable (URL) -> Bool = { url in   // pure; called off the main actor (checksums)
-        let v = try? url.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey])
-        return v?.isUbiquitousItem == true && (v?.ubiquitousItemDownloadingStatus.map { $0 != .current } ?? false)
-    }
 }

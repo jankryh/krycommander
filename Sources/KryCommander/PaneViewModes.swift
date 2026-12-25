@@ -57,7 +57,7 @@ extension PaneViewController {
             c.cursor = t.cursor
         default:
             c.items = state.visible.map { e in
-                CanvasItem(name: e.name, url: e.url, isFolder: e.kind == .directory, isPackage: e.isPackage, marked: state.selection.contains(e.id))
+                CanvasItem(name: e.name, url: e.url, isFolder: e.kind == .directory, isPackage: e.isPackage, marked: state.selection.contains(e.id), badge: cloudBadge(e))
             }
             c.cursor = state.cursor
         }

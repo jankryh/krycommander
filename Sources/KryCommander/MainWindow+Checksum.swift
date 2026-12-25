@@ -31,7 +31,7 @@ extension MainWindowController {
             do {
                 let files = try Checksum.collect(targets, base: folder, shouldStop: { Task.isCancelled })
                 let rows = try Checksum.compute(files: files, algorithm: algorithm, provider: CryptoKitDigestProvider(),
-                                                isPlaceholder: SearchSheet.isPlaceholder, shouldStop: { gate.waitIfPaused(); return Task.isCancelled },
+                                                isPlaceholder: Cloud.isPlaceholder, shouldStop: { gate.waitIfPaused(); return Task.isCancelled },
                                                 progress: { done, total in progress(OperationProgress(doneItems: 0, totalItems: files.count, doneBytes: done, totalBytes: total, started: started)) })
                 let text = ChecksumFile.render(rows.compactMap { r in if case .digest(let h) = r.status { (r.path, h) } else { nil } }, algorithm: algorithm)
                 await self.finish(.sums(algorithm: algorithm, rows: rows, text: text), targets: targets, folder: folder)
@@ -50,7 +50,7 @@ extension MainWindowController {
         ops.run(job: Job(title: L("checksum.verifyJob", file.lastPathComponent)) { gate, progress in
             let started = Date()
             do {
-                let report = try ChecksumVerify.run(file, provider: CryptoKitDigestProvider(), isPlaceholder: SearchSheet.isPlaceholder,
+                let report = try ChecksumVerify.run(file, provider: CryptoKitDigestProvider(), isPlaceholder: Cloud.isPlaceholder,
                                                     shouldStop: { gate.waitIfPaused(); return Task.isCancelled },
                                                     progress: { done, total in progress(OperationProgress(totalItems: 0, doneBytes: done, totalBytes: total, started: started)) })
                 await self.finish(.verify(report, name: file.lastPathComponent), targets: [], folder: file.deletingLastPathComponent())

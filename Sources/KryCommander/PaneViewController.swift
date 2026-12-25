@@ -57,6 +57,7 @@ final class PaneTableView: NSTableView {
     private let watcher = DirectoryWatcher()
     let lister = DirectoryLister()
     /// Branch view state (PaneViewController+Branch.swift): the folder it was switched on in, the listing task and its cancel flag.
+    var cloudStates: [URL: CloudState] = [:], cloudTask: Task<Void, Never>?   // iCloud rows only (V14 item 9)
     var branchRoot: URL?, branchTask: Task<Void, Never>?, branchCancel: BranchCancel?, branchNote = ""
 
     private static let dragType = NSPasteboard.PasteboardType("dev.kryhut.krycommander.pane")
@@ -270,6 +271,7 @@ final class PaneTableView: NSTableView {
                 if let name = name ?? self.pendingFocus { self.state.focus(name) }
                 if self.pendingFocus.map({ n in entries.contains { $0.name == n } }) == true { self.pendingFocus = nil }
                 self.treeGen += 1; self.treePending = []; self.tree?.refresh()
+                self.refreshCloud()
                 self.table.reloadData(); self.syncTableCursor(); self.updateChrome(); self.renderMode()
             case .failure(let e): self.onError?(e)
             }
@@ -306,6 +308,7 @@ final class PaneTableView: NSTableView {
         volumeButton.attributedTitle = NSAttributedString(string: volumeButton.title + " ▾", attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: Theme.muted])
         footerLabel.stringValue = L("pane.footer", isTree ? tree?.visibleCount ?? 0 : state.visibleCount, state.selection.count, formatBytes(state.selectionBytes))
         if inBranch { footerLabel.stringValue += branchNote }
+        if let e = state.cursorEntry, let s = cloudStates[e.url], let l = Cloud.label(s) { footerLabel.stringValue += " · " + l }
         tagLabel.stringValue = L(isActive ? "pane.tag.focused" : "pane.tag.ready")   // inactive pane: muted READY (symmetry)
         tagLabel.textColor = isActive ? Theme.accent : Theme.muted
         for c in table.tableColumns {
@@ -375,7 +378,7 @@ final class PaneTableView: NSTableView {
             text.stringValue = isUp ? "" : sizeText(e); text.alignment = .right; text.textColor = Theme.secondary
         default:
             let color = marked ? Theme.accent : Theme.text
-            let s = NSMutableAttributedString(string: e.name, attributes: [.font: Theme.paneFont, .foregroundColor: color])
+            let s = NSMutableAttributedString(string: e.name + (isUp ? "" : cloudBadge(e)), attributes: [.font: Theme.paneFont, .foregroundColor: color])
             if e.kind == .symlink {
                 let target = (try? FileManager.default.destinationOfSymbolicLink(atPath: e.url.path)) ?? "?"
                 s.append(NSAttributedString(string: " → " + target, attributes: [.font: Theme.paneFont, .foregroundColor: Theme.muted]))

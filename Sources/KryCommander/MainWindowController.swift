@@ -122,7 +122,7 @@ import KryCommanderCore
         ops.onJobs = { [weak self] in self?.jobsChanged($0) }
         ops.onFinished = { [weak self] in self?.left.reload(); self?.right.reload(); self?.updateFreeSpace() }
         ops.onError = { [weak self] in self?.alert($0) }
-        ql.currentURL = { [weak self] in self?.active.cursorURL }
+        ql.currentURL = { [weak self] in self?.active.cursorURL.flatMap { Cloud.isPlaceholder($0) ? nil : $0 } }   // Quick Look would download a placeholder (ADR 0013)
         errorReporter = { [weak self] key in Task { @MainActor in self?.usage.log(.error(key: key)) } }
         KryApplication.onAction = { [weak self] sel, sender in self?.logAction(sel, sender: sender) }
         left.reload(); right.reload()
@@ -338,6 +338,8 @@ import KryCommanderCore
         case "branchView": branchView()
         case "checksum": calculateChecksum()
         case "verifyChecksum": verifyChecksum()
+        case "cloudDownload": cloudDownload()
+        case "cloudEvict": cloudEvict()
         case "toggleRail": toggleRail()
         case "addPlace": addPlace()
         case "zoomIn": zoomIn()

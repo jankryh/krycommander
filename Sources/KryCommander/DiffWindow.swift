@@ -20,7 +20,7 @@ import KryCommanderCore
         let (l, r, o) = (left, right, DiffOptions(ignoreWhitespace: ignoreWhitespace))
         task = Task {
             do {
-                switch try await FileCompare.prepare(left: l, right: r, options: o, isPlaceholder: SearchSheet.isPlaceholder) {
+                switch try await FileCompare.prepare(left: l, right: r, options: o, isPlaceholder: Cloud.isPlaceholder) {
                 case .text(let d): phase = .text(d)
                 case .binary(let b): phase = .binary(b)
                 case .tooLarge: phase = .tooLarge

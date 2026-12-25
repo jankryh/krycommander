@@ -20,7 +20,7 @@ enum PreviewPayload: Sendable {
 
     /// Reads at most 2 MiB (+1 to detect truncation). Runs off the main thread.
     static func load(_ url: URL) -> PreviewPayload {
-        if SearchSheet.isPlaceholder(url) { return .message(L("hex.notDownloaded")) }
+        if Cloud.isPlaceholder(url) { return .message(L("hex.notDownloaded")) }
         guard let h = try? FileHandle(forReadingFrom: url) else { return .message(L("error.permissionDenied", url.path)) }
         defer { try? h.close() }
         let data = (try? h.read(upToCount: TextDecoding.previewLimit + 1)) ?? Data()
