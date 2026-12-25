@@ -35,9 +35,16 @@ public struct DiffResult: Sendable, Equatable {
 /// Line diff over Swift's `CollectionDifference` (Myers), after trimming the common prefix and suffix (V14-AC-10..13).
 public enum TextDiff {
     public static let inlineLimit = 1_000
-    static let workBudget = 400_000_000
+    /// Most edits (inserted + removed lines) the Myers search follows: time O((N+M)·D), memory about D² Int32.
+    static let maxEdits = 2_000
 
     public static func diff(left: String, right: String, options: DiffOptions = DiffOptions()) -> DiffResult {
+        try! diff(left: left, right: right, options: options, shouldStop: { false })   // cannot throw without a stop
+    }
+
+    /// `shouldStop` is polled once per edit level; true throws `CancellationError`.
+    public static func diff(left: String, right: String, options: DiffOptions = DiffOptions(),
+                            shouldStop: () -> Bool) throws -> DiffResult {
         let (l, lcrlf) = split(left), (r, rcrlf) = split(right)
         func key(_ s: String) -> String { options.ignoreWhitespace ? s.filter { !$0.isWhitespace } : s }
         let lk = l.map(key), rk = r.map(key)
@@ -46,19 +53,12 @@ public enum TextDiff {
         var suf = 0
         while suf < lk.count - pre, suf < rk.count - pre, lk[lk.count - 1 - suf] == rk[rk.count - 1 - suf] { suf += 1 }
         let lm = Array(lk[pre..<(lk.count - suf)]), rm = Array(rk[pre..<(rk.count - suf)])
-        // Myers costs O((N+M)·D). D is at least the number of lines without a partner on the other side: when that
-        // makes the work too big, the middle is shown as one replaced block instead of hanging (shortcut: coarse, but bounded).
-        var counts: [String: Int] = [:]
-        for k in lm { counts[k, default: 0] += 1 }
-        var common = 0
-        for k in rm { if let c = counts[k], c > 0 { counts[k] = c - 1; common += 1 } }
-        let dMin = lm.count + rm.count - 2 * common
-        let d: CollectionDifference<String> = (lm.count + rm.count) * dMin > workBudget
-            ? CollectionDifference(lm.indices.map { .remove(offset: $0, element: lm[$0], associatedWith: nil) }
-                                   + rm.indices.map { .insert(offset: $0, element: rm[$0], associatedWith: nil) })!
-            : rm.difference(from: lm)
-        var removed = Set<Int>(), inserted = Set<Int>()
-        for c in d { switch c { case .remove(let o, _, _): removed.insert(o); case .insert(let o, _, _): inserted.insert(o) } }
+        // Lines become integers once; Myers gives up past `maxEdits` and the middle is shown as one replaced block
+        // (shortcut: coarse, but the work is bounded for any input).
+        var ids: [String: Int] = [:]
+        func id(_ k: String) -> Int { if let i = ids[k] { return i }; ids[k] = ids.count; return ids.count - 1 }
+        let la = lm.map(id), ra = rm.map(id)
+        let (removed, inserted) = try myers(la, ra, shouldStop: shouldStop) ?? (Set(0..<lm.count), Set(0..<rm.count))
 
         var rows: [DiffRow] = (0..<pre).map { DiffRow(kind: .equal, left: $0 + 1, right: $0 + 1) }
         var i = 0, j = 0
@@ -78,6 +78,38 @@ public enum TextDiff {
         let (ltail, rtail) = (lk.count - suf, rk.count - suf)
         for k in 0..<suf { rows.append(DiffRow(kind: .equal, left: ltail + k + 1, right: rtail + k + 1)) }
         return DiffResult(rows: rows, lineEndingsDiffer: !l.isEmpty && !r.isEmpty && lcrlf != rcrlf, left: l, right: r)
+    }
+
+    /// Myers' O(ND) edit script as (removed indices of `a`, inserted indices of `b`); nil when it needs more than `maxEdits`.
+    static func myers(_ a: [Int], _ b: [Int], shouldStop: () -> Bool) throws -> (Set<Int>, Set<Int>)? {
+        let n = a.count, m = b.count
+        let cap = min(n + m, maxEdits), off = cap
+        var v = [Int](repeating: 0, count: 2 * cap + 2)
+        var trace: [[Int32]] = []                                  // v before level d, for k in -d...d
+        for d in 0...cap {
+            if shouldStop() { throw CancellationError() }
+            trace.append(v[(off - d)...(off + d)].map(Int32.init))
+            for k in stride(from: -d, through: d, by: 2) {
+                var x = (k == -d || (k != d && v[off + k - 1] < v[off + k + 1])) ? v[off + k + 1] : v[off + k - 1] + 1
+                var y = x - k
+                while x < n, y < m, a[x] == b[y] { x += 1; y += 1 }
+                v[off + k] = x
+                guard x >= n, y >= m else { continue }
+                var removed = Set<Int>(), inserted = Set<Int>()
+                var (cx, cy) = (n, m)
+                for e in stride(from: d, to: 0, by: -1) {
+                    let t = trace[e], kk = cx - cy
+                    func at(_ j: Int) -> Int { Int(t[j + e]) }
+                    let down = kk == -e || (kk != e && at(kk - 1) < at(kk + 1))
+                    let pk = down ? kk + 1 : kk - 1
+                    let px = at(pk), py = px - pk
+                    if down { inserted.insert(py) } else { removed.insert(px) }
+                    (cx, cy) = (px, py)
+                }
+                return (removed, inserted)
+            }
+        }
+        return nil
     }
 
     /// Lines without their ending; `crlf` = the text uses `\r\n` (any `\r\n` at all).

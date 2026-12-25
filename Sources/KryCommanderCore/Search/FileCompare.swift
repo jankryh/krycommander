@@ -33,7 +33,7 @@ public enum FileCompare {
         if texts.contains("\u{0}") { return .binary(firstDifference: try firstDifference(left, right, ls, rs, reader)) }
         if texts.contains(where: { lineCount($0) > limits.maxLines }) { return .tooLarge }
         try Task.checkCancellation()
-        return .text(TextDiff.diff(left: texts[0], right: texts[1], options: options))
+        return .text(try TextDiff.diff(left: texts[0], right: texts[1], options: options, shouldStop: { Task.isCancelled }))
     }
 
     static func lineCount(_ s: String) -> Int { s.utf8.reduce(into: 1) { if $1 == 10 { $0 += 1 } } }

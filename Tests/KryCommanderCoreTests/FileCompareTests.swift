@@ -76,6 +76,57 @@ import Foundation
     }
 }
 
+final class Box<T>: @unchecked Sendable {   // one writer, read after the semaphore wait
+    var value: T
+    init(_ v: T) { value = v }
+}
+
+@Suite struct FileCompareDiffBoundTests {
+    /// Rows cover both sides in order, exactly once; equal rows hold equal lines.
+    static func valid(_ d: DiffResult) -> Bool {
+        var l = 0, r = 0
+        for row in d.rows {
+            if let a = row.left { l += 1; if a != l { return false } }
+            if let b = row.right { r += 1; if b != r { return false } }
+            if row.kind == .equal, d.leftLines[row.left! - 1] != d.rightLines[row.right! - 1] { return false }
+        }
+        return l == d.leftLines.count && r == d.rightLines.count
+    }
+
+    @Test("V14-AC-10 a reordered pair at the line limit ends within a bound and still aligns")
+    func reordered() {
+        let base = (0..<50_000).map { "line \($0)" }
+        let cases = [("reversed", Array(base.reversed())), ("halves", Array(base[25_000...] + base[..<25_000]))]
+        for (name, other) in cases {
+            let box = Box<DiffResult?>(nil)
+            let l = base.joined(separator: "\n"), r = other.joined(separator: "\n")
+            let res = ContentSearchTests.finishes(within: 15) { box.value = TextDiff.diff(left: l, right: r) }
+            #expect(res.done, "\(name) did not end within the bound")
+            guard res.done, let d = box.value else { continue }
+            #expect(Self.valid(d), "\(name) alignment")
+        }
+    }
+
+    @Test("V14-AC-10 a small reordering is still diffed exactly; a stop request throws")
+    func exactAndCancel() throws {
+        let d = TextDiff.diff(left: "a\nb\nc\nd", right: "a\nc\nb\nd")
+        #expect(Self.valid(d) && d.rows.filter { $0.kind != .equal }.count == 2)
+        #expect(throws: CancellationError.self) { _ = try TextDiff.diff(left: "a\nb", right: "b\na", shouldStop: { true }) }
+    }
+
+    @Test("V14-AC-10 FileCompare.prepare of a cancelled task throws CancellationError")
+    func prepareCancel() async throws {
+        let l = (0..<20_000).map { "line \($0)" }
+        let t = try TempDir.make(["l.txt": .file(l.joined(separator: "\n")), "r.txt": .file(l.reversed().joined(separator: "\n"))])
+        let task = Task { () async throws -> PreparedCompare in
+            while !Task.isCancelled { await Task.yield() }
+            return try await FileCompare.prepare(left: t.url.appendingPathComponent("l.txt"), right: t.url.appendingPathComponent("r.txt"))
+        }
+        task.cancel()
+        await #expect(throws: CancellationError.self) { _ = try await task.value }
+    }
+}
+
 /// Counts every chunk read.
 final class CountingChunkReader: ChunkReader, @unchecked Sendable {   // lock-guarded test double
     private let lock = NSLock()

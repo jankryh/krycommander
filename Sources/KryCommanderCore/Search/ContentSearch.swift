@@ -19,7 +19,7 @@ public struct ContentHit: Sendable, Equatable {
     public let snippet: String
 }
 
-public enum SkipReason: Sendable, Equatable { case binary, tooLarge, notDownloaded }
+public enum SkipReason: Sendable, Equatable { case binary, tooLarge, notDownloaded, regexTimeout }
 
 public enum ContentEvent: Sendable, Equatable {
     case hit(ContentHit)
@@ -42,6 +42,8 @@ public enum ContentSearch {
     public static let maxLineLength = 10_000
     /// A line whose regex match runs longer than this is given up (no ReDoS hang); ICU polls the progress block while matching.
     public static let regexLineBudget: TimeInterval = 0.05
+    /// Regex time one file may use in all; past it the rest of the file is not grepped and the file counts as skipped.
+    public static let regexFileBudget: TimeInterval = 1.5
     static let maxRangesPerLine = 100
 
     public static func compile(_ spec: ContentSearchSpec) throws(CoreError) -> CompiledContentSearch {
@@ -72,7 +74,7 @@ public enum ContentSearch {
     public struct Outcome: Sendable, Equatable { public var searched = 0, skipped = 0, truncated = false, stopped = false }
 
     /// Synchronous walk (testable without concurrency). Emits hits and skips; the caller adds `.finished` / `.truncated`.
-    /// `shouldStop` is polled per folder, per file and every 1,024 lines; `stopped` is then true.
+    /// `shouldStop` is polled per folder, per file and per line (every 1,024 lines for a plain search); `stopped` is then true.
     public static func walk(root: URL, spec: ContentSearchSpec, reader: any ChunkReader = FileChunkReader(),
                             isPlaceholder: (URL) -> Bool, shouldStop: () -> Bool,
                             emit: (ContentEvent) -> Void) throws(CoreError) -> Outcome {
@@ -102,14 +104,17 @@ public enum ContentSearch {
                     out.skipped += 1; emit(.skipped(u, .binary)); continue
                 }
                 out.searched += 1
-                var lineNo = 0
+                var lineNo = 0, timedOut = false
+                let fileDeadline = Date().addingTimeInterval(regexFileBudget)
                 for line in lines(of: text) {
                     lineNo += 1
-                    if lineNo % 1024 == 0, shouldStop() { out.stopped = true; return out }
+                    if spec.regex || lineNo % 1024 == 0, shouldStop() { out.stopped = true; return out }
+                    if spec.regex, Date() > fileDeadline { timedOut = true; break }
                     guard let h = grep(line, lineNo, in: u, compiled) else { continue }
                     emit(.hit(h)); hits += 1
                     if hits >= spec.maxHits { out.truncated = true; return out }
                 }
+                if timedOut { out.searched -= 1; out.skipped += 1; emit(.skipped(u, .regexTimeout)) }
             }
             stack.append(contentsOf: subdirs.reversed())
         }

@@ -60,7 +60,7 @@ final class RecordingReader: ChunkReader, @unchecked Sendable {   // lock-guarde
         #expect(Self.hits(try Self.run(w.url, ww).events).map(\.line) == [1, 2, 6])
         var wr = ww; wr.regex = true
         #expect(Self.hits(try Self.run(w.url, wr).events).map(\.line) == [1, 2, 6])
-        let c = try TempDir.make(["c.txt": .file("horký čaj.\nčajník")])
+        let c = try TempDir.make(["c.txt": .file("horký čaj.\nčajník\nčajů\nščaj")])
         var cz = ContentSearchSpec(text: "čaj"); cz.wholeWord = true
         #expect(Self.hits(try Self.run(c.url, cz).events).map(\.line) == [1])
 
@@ -72,12 +72,44 @@ final class RecordingReader: ChunkReader, @unchecked Sendable {   // lock-guarde
         #expect(String(Array(hit.snippet)[r]) == "NEEDLE")
     }
 
-    @Test("V14-AC-02 a catastrophic regex is cut off by the step budget, the search ends and later files are still read")
+    /// Runs `work` on its own thread and waits at most `limit`: a hang fails the test instead of stalling the run.
+    static func finishes(within limit: TimeInterval, _ work: @escaping @Sendable () -> Void) -> (done: Bool, seconds: Double) {
+        let sem = DispatchSemaphore(value: 0), t0 = Date()
+        Thread.detachNewThread { work(); sem.signal() }
+        let done = sem.wait(timeout: .now() + limit) == .success
+        return (done, Date().timeIntervalSince(t0))
+    }
+
+    @Test("V14-AC-02 a catastrophic regex is cut off by the step and file budgets, the search ends and later files are still read")
     func redos() throws {
-        let t = try TempDir.make(["a.txt": .file(String(repeating: "a", count: 4000) + "!"), "b.txt": .file("(a+)+$ marker")])
-        var s = ContentSearchSpec(text: "(a+)+$"); s.regex = true
-        let r = try Self.run(t.url, s)             // a hang here fails the whole run through the test timeout; no speed claim is made
-        #expect(r.outcome.searched == 2 && !r.outcome.stopped)
+        let hot = (0..<200).map { _ in String(repeating: "a", count: 2000) + "!" }.joined(separator: "\n")
+        let t = try TempDir.make(["a.txt": .file(hot), "b.txt": .file("(a*)*b marker")])
+        var s = ContentSearchSpec(text: "(a*)*b"); s.regex = true
+        let box = Box<(events: [ContentEvent], outcome: ContentSearch.Outcome)?>(nil)
+        let url = t.url
+        let spec = s
+        let r = Self.finishes(within: 8) { box.value = try? Self.run(url, spec) }
+        #expect(r.done, "the walk did not end within the bound")
+        guard r.done, let out = box.value else { return }
+        #expect(out.outcome.searched == 1 && out.outcome.skipped == 1 && !out.outcome.stopped)
+        #expect(Self.skips(out.events)["a.txt"] == .regexTimeout)
+        #expect(Self.hits(out.events).map { $0.url.lastPathComponent } == ["b.txt"])
+        #expect(r.seconds < 6, "took \(r.seconds) s")
+    }
+
+    @Test("V14-AC-02 cancel latency: a ReDoS file over many lines stops within about a second of the request")
+    func cancelLatency() throws {
+        let hot = (0..<200).map { _ in String(repeating: "a", count: 2000) + "!" }.joined(separator: "\n")
+        let t = try TempDir.make(["a.txt": .file(hot)])
+        var s = ContentSearchSpec(text: "(a*)*b"); s.regex = true
+        let start = Date(), url = t.url, spec = s
+        let box = Box<ContentSearch.Outcome?>(nil)
+        let r = Self.finishes(within: 8) {
+            box.value = try? ContentSearch.walk(root: url, spec: spec, isPlaceholder: { _ in false },
+                                                shouldStop: { Date().timeIntervalSince(start) > 0.1 }, emit: { _ in })
+        }
+        #expect(r.done && r.seconds < 1.0, "walk took \(r.seconds) s")
+        #expect(box.value?.stopped == true)
     }
 
     @Test("V14-AC-03 decoding: UTF-8, BOMs, Windows-1250 and ISO-8859-2 are found; code page choice; line endings")
