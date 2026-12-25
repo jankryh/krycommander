@@ -19,6 +19,8 @@ struct RailView: View {
     let discovered: [ServerURL]
     let openServer: (ServerURL) -> Void
     let removeServer: (String) -> Void
+    let connectedServers: Set<String>           // `sftp://user@host:port` of the open SFTP connections
+    let disconnectServer: (ServerURL) -> Void
     let eject: (URL) -> Void
     @State private var renaming: String?
     @State private var selected: String?
@@ -110,11 +112,14 @@ struct RailView: View {
             Section { if expanded(.network).wrappedValue {
                 ForEach(network.saved) { s in
                     HStack {
-                        Image(systemName: VolumeList.mounted(s.server, in: volumes) != nil ? "externaldrive.connected.to.line.below.fill" : "server.rack")
+                        Image(systemName: VolumeList.mounted(s.server, in: volumes) != nil || connectedServers.contains(RemoteServer(s.server).base) ? "externaldrive.connected.to.line.below.fill" : "server.rack")
                         Text(s.name).lineLimit(1); Spacer()
                     }
                     .contentShape(Rectangle()).onTapGesture { openServer(s.server) }
-                    .contextMenu { Button(L("rail.remove")) { removeServer(s.id) } }
+                    .contextMenu {
+                        if connectedServers.contains(RemoteServer(s.server).base) { Button(L("sftp.disconnect")) { disconnectServer(s.server) } }
+                        Button(L("rail.remove")) { removeServer(s.id) }
+                    }
                 }
                 ForEach(volumes.filter(\.isNetwork), id: \.url) { v in volumeRow(v) }
                 // Found by Bonjour and not saved yet (V13-AC-61).

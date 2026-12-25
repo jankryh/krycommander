@@ -12,12 +12,14 @@ extension MainWindowController {
         showSheet { close in
             ConnectServerSheet(model: model, recent: workspace.network.recent,
                 connect: { [weak self] s, save in self?.connect(s, save: save, close: close) },
-                cancel: { [weak self] in self?.mounter.cancel(); close(); self?.connectModel = nil })
+                cancel: { [weak self] in self?.mounter.cancel(); self?.cancelSFTPConnect(); close(); self?.connectModel = nil })
         }
+        Task.detached { let h = SSHConfigFile.hosts(); await MainActor.run { model.hosts = h } }    // ~/.ssh/config read off the main thread
     }
 
     /// Rail click on a saved server: open its volume when mounted, else connect (no sheet unless it fails).
     func openServer(_ s: ServerURL) {
+        if !s.isMountable { openSFTP(s); return }                  // a saved sftp:// server opens a pane, never a NetFS mount
         if let v = VolumeList.mounted(s, in: volumeFacts) { active.go(to: v.url); active.focus(); return }
         connect(s, save: false, close: nil)
     }
@@ -25,6 +27,7 @@ extension MainWindowController {
     private func connect(_ s: ServerURL, save: Bool, close: (() -> Void)?) {
         if save { workspace.network.save(s) }
         workspace.network.visit(s); persist(); refreshRail()
+        if !s.isMountable { openSFTP(s, close: close); return }
         guard !mounter.isBusy else { return }
         connectModel?.busy = true; connectModel?.message = nil; status.stringValue = L("connect.connecting")
         mounter.mount(s) { [weak self] result in
