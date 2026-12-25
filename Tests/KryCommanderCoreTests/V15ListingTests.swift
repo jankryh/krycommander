@@ -38,6 +38,22 @@ import Foundation
         #expect(r.unsafeDropped == 0)
     }
 
+    @Test("V15-AC-05 real sftp output (captured against OpenSSH 10.x): every name carries the listed folder in front, and that folder part is \\ooo-escaped too")
+    func prefixed() throws {
+        let cap = """
+        sftp> ls -lan "/srv/d \\303\\251"
+        drwxr-xr-x    ? 1000     1000           25 Dec 25 16:48 /srv/d \\303\\251/.
+        drwxr-xr-x    ? 1000     1000           57 Dec 25 16:48 /srv/d \\303\\251/..
+        -rw-r--r--    ? 1000     1000            2 Dec 25 16:48 /srv/d \\303\\251/in side.txt
+        -rw-r--r--    ? 1000     1000            2 Dec 25 16:48 /srv/d \\303\\251/\\305\\276lu\\305\\245.txt
+
+        """
+        let r = try SFTPListing.parse(cap, referenceYear: 2026, timeZone: Self.utc, directory: RemotePath("/srv/d é"))
+        #expect(r.items.map(\.name) == ["in side.txt", "žluť.txt"])
+        let root = try SFTPListing.parse("-rw-r--r--    ? 1000     1000            2 Dec 25 16:48 /x\n", referenceYear: 2026, timeZone: Self.utc, directory: .root)
+        #expect(root.items.map(\.name) == ["x"])
+    }
+
     @Test("V15-AC-05 a raw newline in a name: the continuation line is joined and flagged; a first non-entry line fails closed")
     func newline() throws {
         let r = try Self.parse("-rw-r--r--    1 1000     1000            1 Mar  9 08:00 two\nlines.txt\n-rw-r--r--    1 1000     1000            1 Mar  9 08:00 ok.txt\n")

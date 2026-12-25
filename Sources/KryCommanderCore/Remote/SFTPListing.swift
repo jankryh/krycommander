@@ -73,9 +73,7 @@ public enum SFTPListing {
                       let date = TarListing.date(month: g(7), day: g(8), timeOrYear: g(9), ref: referenceYear, today: today, cal: cal) else { throw .corruptListing(l) }
                 guard ["-", "d", "l"].contains(g(1)) else { throw .corruptListing(l) }   // devices, FIFOs, sockets: not trusted
                 let kind: EntryKind = g(1) == "d" ? .directory : g(1) == "l" ? .symlink : .file
-                var name = g(10)
-                if let prefix, name.hasPrefix(prefix) { name.removeFirst(prefix.count) }
-                rows.append((RemoteItem(name: name, kind: kind, size: size, modified: date, owner: g(4), group: g(5),
+                rows.append((RemoteItem(name: g(10), kind: kind, size: size, modified: date, owner: g(4), group: g(5),
                                         permissions: permissions(g(2)), safety: .ok), false))
             } else {
                 // Not an entry: it continues the previous name (a raw newline in the name).
@@ -87,6 +85,7 @@ public enum SFTPListing {
         var items: [RemoteItem] = [], dropped = 0
         for var r in rows {
             r.item.name = decode(r.item.name)
+            if let prefix, r.item.name.hasPrefix(prefix) { r.item.name.removeFirst(prefix.count) }   // after decoding: sftp escapes the folder part too
             if r.item.name == "." || r.item.name == ".." { continue }
             if RemoteName.isDroppable(r.item.name) { dropped += 1; continue }
             r.item.safety = r.glued ? .unaddressable : RemoteName.safety(r.item.name)

@@ -7,8 +7,10 @@ public enum SFTPCommand: Sendable, Equatable {
     case rename(String, String), mkdir(String), rm(String), rmdir(String)
 }
 
-/// Escaping for sftp's own argument parser: a double-quoted word in which `\` `"` and the glob characters `* ? [ ]` are
-/// backslash-escaped (sftp globs `get`, `put`, `ls`, `rm` arguments), so a name is never an option, a glob or two words.
+/// Escaping for sftp's own argument parser: a double-quoted word in which only `\` and `"` are backslash-escaped. Captured
+/// against real OpenSSH sftp (10.2 and 10.6): escaping `* ? [ ]` as well makes sftp look for a file with the backslashes in its
+/// name, while the plain double-quoted form addresses names with glob characters literally and never touched a glob-matching
+/// sibling (probe: `rm`, `get`, `rename` of a missing `b?.txt` next to `bb.txt`). macOS sftp must be re-checked on a Mac.
 public enum SFTPBatch {
     /// `"…"`; throws `unaddressableName` for a newline, CR or NUL (the batch is line based) and `invalidRemotePath` unless absolute.
     public static func quote(_ path: String) throws(CoreError) -> String {
@@ -17,8 +19,7 @@ public enum SFTPBatch {
         for u in path.unicodeScalars {
             switch u {
             case "\n", "\r", "\0": throw .unaddressableName(String(path.unicodeScalars.map { $0.value < 0x20 ? "?" : Character($0) }))
-            case "\\": out += "\\\\\\\\"   // makeargv turns \\\\ into \\, the glob then reads one literal backslash
-            case "\"", "*", "?", "[", "]": out += "\\" + String(u)
+            case "\\", "\"": out += "\\" + String(u)
             default: out.unicodeScalars.append(u)
             }
         }

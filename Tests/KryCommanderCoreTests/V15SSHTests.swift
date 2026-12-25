@@ -98,14 +98,14 @@ struct FakeSocketFS: SocketDirFS, @unchecked Sendable {   // test double, single
         #expect(try SFTPBatch.script([.pwd, .mkdir("/x")]) == "pwd\nmkdir \"/x\"\n")
     }
 
-    @Test("V15-AC-04 quote escapes backslash, double quote and the glob characters; a leading - is harmless")
+    @Test("V15-AC-04 quote escapes only backslash and double quote (glob characters stay literal, as captured from real sftp); a leading - is harmless")
     func quoting() throws {
-        #expect(try SFTPBatch.quote(#"/d/a "b"*.txt"#) == #""/d/a \"b\"\*.txt""#)
+        #expect(try SFTPBatch.quote(#"/d/a "b"*.txt"#) == #""/d/a \"b\"*.txt""#)
         #expect(try SFTPBatch.quote("/d/-rf") == "\"/d/-rf\"")
-        #expect(try SFTPBatch.quote("/d/[x]?") == #""/d/\[x\]\?""#)
+        #expect(try SFTPBatch.quote("/d/[x]?") == "\"/d/[x]?\"")
         #expect(try SFTPBatch.quote("/d/žluť 😀.txt") == "\"/d/žluť 😀.txt\"")
         #expect(try SFTPBatch.quote("/d/it's $HOME `id` ; &") == "\"/d/it's $HOME `id` ; &\"")   // no shell: these mean nothing to sftp
-        #expect(try SFTPBatch.quote("/d/back\\slash") == "\"/d/back\\\\\\\\slash\"")
+        #expect(try SFTPBatch.quote("/d/back\\slash") == "\"/d/back\\\\slash\"")
         #expect(try SFTPBatch.quote("/d/ lead and trail ") == "\"/d/ lead and trail \"")
     }
 
@@ -121,13 +121,10 @@ struct FakeSocketFS: SocketDirFS, @unchecked Sendable {   // test double, single
 
     @Test("V15-AC-04 the quoted word survives sftp's own tokenizer: a reference splitter reads back the same name")
     func roundTrip() throws {
-        // makeargv-like: inside double quotes a backslash escapes the next character; then glob-unescape one more level.
+        // sftp's tokenizer: inside double quotes a backslash makes the next character literal.
         func unquote(_ q: String) -> String {
             var out = "", it = q.dropFirst().dropLast().makeIterator()
-            var arg = ""
-            while let c = it.next() { if c == "\\", let n = it.next() { arg.append(n) } else { arg.append(c) } }
-            var g = arg.makeIterator()
-            while let c = g.next() { if c == "\\", let n = g.next() { out.append(n) } else { out.append(c) } }
+            while let c = it.next() { if c == "\\", let n = it.next() { out.append(n) } else { out.append(c) } }
             return out
         }
         for name in ["a b", "a\"b", "*", "?", "[a]", "back\\slash", "tail\\", "\\\\", "-rf", "x\\*y"] {
