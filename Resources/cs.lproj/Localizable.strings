@@ -859,3 +859,12 @@
 "colors.remove" = "Odebrat";
 "colors.up" = "Nahoru";
 "colors.down" = "Dolů";
+"cmd.commandLine" = "Přejít do příkazového řádku";
+"cmd.toggleCommandLine" = "Zobrazit nebo skrýt příkazový řádek";
+"menu.commandLine" = "Přejít do příkazového řádku";
+"menu.toggleCommandLine" = "Příkazový řádek";
+"error.commandLineNotLocal" = "Příkazový řádek funguje jen v místních složkách";
+"cmdline.multiline" = "Příkazový řádek přijímá jen jeden řádek";
+"cmdline.cdUnsupported" = "cd: jen jedna obyčejná cesta ke složce";
+"cmdline.placeholder" = "Příkaz (zsh, spustí se bez kontroly) — %s %d %o se doplní";
+"cmdline.notFolder" = "Není složka: %@";
