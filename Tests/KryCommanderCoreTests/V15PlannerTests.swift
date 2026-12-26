@@ -6,7 +6,7 @@ import Foundation
 final class FakeRemote: RemoteTransport, @unchecked Sendable {
     private let lock = NSLock()
     var files: [String: String] = [:], dirs: Set<String> = ["/"], modified = Date(timeIntervalSince1970: 1_700_000_000)
-    var log: [SFTPCommand] = [], failOn: ((SFTPCommand) -> SSHFailure?)?, hang: ((SFTPCommand) -> Bool)?, listFail: Set<String> = []
+    var log: [SFTPCommand] = [], failOn: ((SFTPCommand) -> SSHFailure?)?, hang: ((SFTPCommand) -> Bool)?, onHang: (@Sendable () -> Void)?, listFail: Set<String> = []
     var rawNames: [String: [String]] = [:]    // extra listing names per folder: (name, safety) are decided by the parser, so we feed text instead
     var listingText: [String: String] = [:]
 
@@ -30,7 +30,7 @@ final class FakeRemote: RemoteTransport, @unchecked Sendable {
     func run(_ commands: [SFTPCommand]) async throws {
         for c in commands {
             try Task.checkCancellation()
-            if hang?(c) == true { while !Task.isCancelled { try await Task.sleep(nanoseconds: 2_000_000) }; apply(.part(c)); throw CancellationError() }
+            if hang?(c) == true { onHang?(); while !Task.isCancelled { try await Task.sleep(nanoseconds: 2_000_000) }; apply(.part(c)); throw CancellationError() }
             try lock.withLock {
                 log.append(c)
                 if let f = failOn?(c) { throw f }
@@ -166,13 +166,15 @@ final class FakeRemote: RemoteTransport, @unchecked Sendable {
     @Test("V15-AC-12 cancel during a file: nothing is published, the outcome is cancelled, staging is gone; progress reports finished files")
     func downloadCancel() async throws {
         let r = Self.remote(); r.hang = { if case .get(let rp, _) = $0 { rp == "/srv/photos/2026/2.jpg" } else { false } }
+        let (hung, hungSignal) = AsyncStream<Void>.makeStream()
+        r.onHang = { hungSignal.yield() }
         let t = try TempDir.make(["dst/": .folder, "j/": .folder])
         let journal = try Journal(directory: t.path("j"))
         let plan = try await RemotePlanner.download([Self.target(r, "/srv", "photos")], to: t.path("dst"), server: Self.srv, lister: r)
         final class Seen: @unchecked Sendable { var done = 0 }
         let seen = Seen()
         let task = Task { await RemoteExecutor(transport: r, trash: FolderTrash(root: t.url), journal: journal).execute(plan, progress: { seen.done = $0.doneItems }) }
-        try await Task.sleep(nanoseconds: 300_000_000)
+        for await _ in hung { break }   // the fake signals when the second get starts to hang, so the first file is finished; no wall-clock wait
         task.cancel()
         let out = await task.value
         #expect(out.status == .cancelled && out.created.isEmpty && !FileManager.default.fileExists(atPath: t.path("dst/photos").path))
