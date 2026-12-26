@@ -42,13 +42,22 @@ enum PerfFixture {
         func row(_ op: String, _ n: Int, _ ms: Double) { rows.append((op, n, ms)); print(String(format: "PERF %-34@ n=%-7d %10.1f ms", op as NSString, n, ms)) }
         let e = PerfFixture.entries(100_000)
         var p = PaneState(folder: URL(fileURLWithPath: "/perf"))
-        row("P1 load 100k (sort on main)", e.count, PerfFixture.best { p.load(e) })
+        // P1/P2 time a fresh, unsorted `prepare` (what a load or a sort-key change does off the main thread), never a toggle of a sorted list.
+        var rng = SystemRandomNumberGenerator()
+        let shuffled = e.shuffled(using: &rng)
         for k in [SortKey.name, .date, .size, .ext] {
-            row("P2 sort by \(k.rawValue) 100k", e.count, PerfFixture.best { p.sort = SortSpec(key: k, ascending: true); p.sort = SortSpec(key: k, ascending: false) } / 2)
+            let spec = SortSpec(key: k)
+            row("P1 prepare \(k.rawValue) 100k fresh", e.count, PerfFixture.best { _ = PaneState.prepare(e, sort: spec) })
+            row("P2 prepare \(k.rawValue) 100k shuffled", e.count, PerfFixture.best { _ = PaneState.prepare(shuffled, sort: spec) })
         }
-        p.sort = SortSpec(key: .name)
-        row("P2 sort by name 10k", 10_000, PerfFixture.best { var q = PaneState(folder: p.folder); q.load(Array(e.prefix(10_000))) })
-        row("P2 sort by name 40k", 40_000, PerfFixture.best { var q = PaneState(folder: p.folder); q.load(Array(e.prefix(40_000))) })
+        let presorted = PaneState.prepare(e, sort: SortSpec(key: .name)).entries
+        row("P2 prepare name 100k presorted", e.count, PerfFixture.best { _ = PaneState.prepare(presorted, sort: SortSpec(key: .name)) })
+        row("P1 load(prepared) 100k", e.count, PerfFixture.best { p.load(PaneState.prepare(e, sort: p.sort)) })
+        let prepared = PaneState.prepare(e, sort: p.sort)
+        row("P1 load(prepared) only", e.count, PerfFixture.best { p.load(prepared) })
+        row("P2 prepare name 10k", 10_000, PerfFixture.best { _ = PaneState.prepare(Array(e.prefix(10_000)), sort: SortSpec(key: .name)) })
+        row("P2 prepare name 40k", 40_000, PerfFixture.best { _ = PaneState.prepare(Array(e.prefix(40_000)), sort: SortSpec(key: .name)) })
+        p.load(prepared)
         var typed = ["f", "fi", "fil", "file 1", "file 12"]
         row("P3 filter keystroke (avg of 5)", e.count, PerfFixture.best { for f in typed { p.filter = f }; p.filter = "" } / 6)
         typed = []
