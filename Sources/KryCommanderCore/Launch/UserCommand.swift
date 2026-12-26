@@ -61,20 +61,38 @@ extension UserCommand {
         var out = "", i = template.startIndex, pos = 0
         // POSIX quote state of the user's own text (`.literal` only): a value is one single-quoted word, so inside the
         // user's quotes, after a backslash or after `$` it would turn the file name into shell code.
+        // `quote` is `'`, `"` or `A` (ANSI-C `$'…'`: `\` escapes the next character, only an unescaped `'` closes it).
+        // Arithmetic (`$((`, `((`, `$[`), subscripts (`a[`) and `let` evaluate even a single-quoted value as code: refused too.
         var quote: Character?, escaped = false, afterDollar = false
+        var arith = 0, subscripts = 0, letArgs = false, word = "", prev: Character = " "
         while i < template.endIndex {
             let ch = template[i]
             guard ch == "%" else {
+                let plain = quote == nil && !escaped, opensANSI = afterDollar
                 if escaped { escaped = false }
+                else if quote == "A" { if ch == "\\" { escaped = true } else if ch == "'" { quote = nil } }
                 else if quote == "'" { if ch == "'" { quote = nil } }
                 else if ch == "\\" { escaped = true }
                 else if quote == "\"" { if ch == "\"" { quote = nil } }
-                else if ch == "'" || ch == "\"" { quote = ch }
+                else if ch == "'" { quote = opensANSI ? "A" : "'" }
+                else if ch == "\"" { quote = ch }
                 afterDollar = quote == nil && !escaped && ch == "$"
+                if plain {
+                    switch ch {
+                    case "(": if prev == "(" { arith += 1 }
+                    case ")": if arith > 0, prev == ")" { arith -= 1 }
+                    case "[": if prev == "$" || prev == "_" || prev.isLetter || prev.isNumber { subscripts += 1 }
+                    case "]": if subscripts > 0 { subscripts -= 1 }
+                    case ";", "&", "|", "\n": letArgs = false; word = ""
+                    case " ", "\t": if word == "let" { letArgs = true }; word = ""
+                    default: word.append(ch)
+                    }
+                    prev = ch
+                }
                 out.append(ch); i = template.index(after: i); pos += 1; continue
             }
-            let wasQuoted = quote != nil || escaped || afterDollar
-            escaped = false; afterDollar = false
+            let wasQuoted = quote != nil || escaped || afterDollar || arith > 0 || subscripts > 0 || letArgs
+            escaped = false; afterDollar = false; prev = "x"
             let next = template.index(after: i)
             guard next < template.endIndex else {
                 if unknown == .literal { out.append(ch); break }   // a trailing `%` (`50%`)
