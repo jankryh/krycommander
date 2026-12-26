@@ -7,71 +7,65 @@ import Foundation
                         "$(touch PWNED).txt", "back\\slash.txt", "-rf", "--help", "line1\nline2.txt", "žluťoučký kůň 🐎.txt",
                         "e\u{0301}.txt", "\u{00E9}.txt", "100%s%f%%.txt", "%F", "*?[x].txt", "~", "#c", "!bang"]
 
-    /// Runs `script` with a real shell in `cwd`; returns stdout bytes.
-    static func run(_ shell: String, _ script: String, cwd: URL) throws -> (out: Data, status: Int32) {
-        let p = Process(); p.executableURL = URL(fileURLWithPath: shell); p.arguments = ["-c", script]; p.currentDirectoryURL = cwd
-        let pipe = Pipe(); p.standardOutput = pipe; p.standardError = FileHandle.nullDevice
-        try p.run()
-        let d = pipe.fileHandleForReading.readDataToEndOfFile(); p.waitUntilExit()
-        return (d, p.terminationStatus)
-    }
-    static var shells: [String] { ["/bin/sh", "/bin/bash", "/bin/zsh", "/usr/bin/zsh"].filter { FileManager.default.isExecutableFile(atPath: $0) } }
-
     func ctx(_ names: [String], in t: TempDir, cursor: String? = nil, marked: [String] = [], other: String = "other dir") throws -> ExpandContext {
         ExpandContext(cursor: (cursor ?? names.first).map { t.url.appendingPathComponent($0) },
                       marked: marked.map { t.url.appendingPathComponent($0) }, folder: t.url,
                       otherFolder: t.url.appendingPathComponent(other))
     }
 
-    @Test("V14-AC-22 every placeholder expands to single-quoted words that real shells print back unchanged; no file name is ever executed")
+    @Test("V14-AC-22 every placeholder reaches real shells as a positional value that prints back unchanged; no file name is ever executed")
     func quoting() throws {
+        let safe = Self.nasty.filter { !$0.contains("$") && !$0.contains("`") && !$0.contains("=") }
         let t = try TempDir.make()   // Swift String equality is canonical: NFC and NFD names need a loop, not a dictionary
         for n in Self.nasty { try t.add(n, .file("x")) }
-        #expect(!Self.shells.isEmpty)
-        for shell in Self.shells {
-            for name in Self.nasty {
+        #expect(!ShellRun.shells.isEmpty)
+        for shell in ShellRun.shells {
+            for name in safe {
                 let c = try ctx(Self.nasty, in: t, cursor: name, marked: [name, "a b.txt"])
-                let script = try UserCommand.expand("printf '%%s\\0' %f %F %s %d %o", context: c)
-                let r = try Self.run(shell, script, cwd: t.url)
-                let got = r.out.split(separator: 0, omittingEmptySubsequences: false).dropLast().map { String(decoding: $0, as: UTF8.self) }
+                let e = try UserCommand.expand("printf '%%s\\0' %f %F %s %d %o", context: c)
+                let r = try ShellRun.run(shell, "-c", e, cwd: t.url)
                 let path = t.url.appendingPathComponent(name).path, other = t.url.appendingPathComponent("other dir").path
-                #expect(got == [path, name, path, t.url.appendingPathComponent("a b.txt").path, t.url.path, other], "\(shell) \(name.debugDescription): \(got)")
+                #expect(ShellRun.words(r.out) == [path, name, path, t.url.appendingPathComponent("a b.txt").path, t.url.path, other], "\(shell) \(name.debugDescription)")
             }
             #expect(!t.exists("PWNED"), "\(shell): a file name was executed")
         }
+        // `$`, a backtick or `=` in a used value: refused, the name is in the message
+        for name in Self.nasty where !safe.contains(name) {
+            #expect(throws: CoreError.unsafeName(name)) { try UserCommand.expand("ls %s", context: try ctx(Self.nasty, in: t, cursor: name)) }
+        }
     }
 
-    @Test("V14-AC-22 unicode: NFC and NFD names stay byte-identical through the quoting")
+    @Test("V14-AC-22 unicode: NFC and NFD names stay byte-identical through the positional values")
     func unicodeForms() throws {
         let nfc = "\u{00E9}", nfd = "e\u{0301}"
         for s in [nfc, nfd] {
             let u = URL(fileURLWithPath: "/tmp/\(s)")
             let q = try UserCommand.expand("%F", context: ExpandContext(cursor: u, folder: u))
-            #expect(q.utf8.elementsEqual(("'" + s + "'").utf8))
+            #expect(q.values[3].utf8.elementsEqual(s.utf8) && q.script.hasSuffix("\n\"${_kc_F}\""))
         }
     }
 
     @Test("V14-AC-22 placeholders come only from the template: a % inside a file name is never expanded again")
     func noDoubleExpansion() throws {
         let u = URL(fileURLWithPath: "/tmp/100%s%f%%x%d")
-        let out = try UserCommand.expand("echo %f %F %%", context: ExpandContext(cursor: u, marked: [u], folder: URL(fileURLWithPath: "/work")))
-        #expect(out == "echo '/tmp/100%s%f%%x%d' '100%s%f%%x%d' %")
-        #expect(try UserCommand.expand("%s", context: ExpandContext(cursor: u, marked: [u, u], folder: u)) == "'/tmp/100%s%f%%x%d' '/tmp/100%s%f%%x%d'")
+        let e = try UserCommand.expand("echo %f %F %%", context: ExpandContext(cursor: u, marked: [u], folder: URL(fileURLWithPath: "/work")))
+        #expect(e.script.hasSuffix("echo \"${_kc_f}\" \"${_kc_F}\" %") && e.values == ["", "", "/tmp/100%s%f%%x%d", "100%s%f%%x%d"])
+        #expect(try UserCommand.expand("%s", context: ExpandContext(cursor: u, marked: [u, u], folder: u)).values.suffix(2) == ["/tmp/100%s%f%%x%d", "/tmp/100%s%f%%x%d"])
     }
 
     @Test("V14-AC-22 %s: three marks → three words, none → the cursor item; no usable target and unknown placeholders are errors")
     func targets() throws {
         let f = URL(fileURLWithPath: "/w")
         let a = URL(fileURLWithPath: "/w/a"), b = URL(fileURLWithPath: "/w/b c"), c = URL(fileURLWithPath: "/w/d")
-        #expect(try UserCommand.expand("ls %s", context: ExpandContext(cursor: a, marked: [a, b, c], folder: f)) == "ls '/w/a' '/w/b c' '/w/d'")
-        #expect(try UserCommand.expand("ls %s", context: ExpandContext(cursor: b, folder: f)) == "ls '/w/b c'")
+        #expect(try UserCommand.expand("ls %s", context: ExpandContext(cursor: a, marked: [a, b, c], folder: f)).values.suffix(3) == ["/w/a", "/w/b c", "/w/d"])
+        #expect(try UserCommand.expand("ls %s", context: ExpandContext(cursor: b, folder: f)).values.suffix(1) == ["/w/b c"])
         let none = ExpandContext(cursor: nil, folder: f), dots = ExpandContext(cursor: URL(fileURLWithPath: "/w/.."), folder: f)
         for tok in ["%f", "%F", "%s"] {
             for cx in [none, dots] {
                 #expect(throws: CoreError.noTarget(tok)) { try UserCommand.expand("x \(tok)", context: cx) }
             }
         }
-        #expect(try UserCommand.expand("pwd %d", context: none) == "pwd '/w'", "%d needs no cursor")
+        #expect(try UserCommand.expand("pwd %d", context: none).values[0] == "/w", "%d needs no cursor")
         #expect(throws: CoreError.noTarget("%o")) { try UserCommand.expand("%o", context: none) }
         #expect(throws: CoreError.invalidPlaceholder("%x@6")) { try UserCommand.expand("ab %f%x", context: ExpandContext(cursor: a, folder: f)) }
         #expect(throws: CoreError.invalidPlaceholder("%@4")) { try UserCommand.expand("ab %", context: none) }
@@ -79,9 +73,10 @@ import Foundation
 
     @Test("V14-AC-23 argv, Terminal script, output buffer, runner job states")
     func running() async throws {
-        #expect(UserCommand.argv("ls 'a b'") == ["/bin/zsh", "-lc", "ls 'a b'"])
-        #expect(try UserCommand.terminalScript("ls", cwd: URL(fileURLWithPath: "/tmp/it's")) == "#!/bin/bash\ncd '/tmp/it'\\''s' || exit 1\nls\n")
-        #expect(throws: CoreError.self) { try UserCommand.terminalScript("ls", cwd: URL(fileURLWithPath: "/tmp/a\nb")) }
+        let e = Expansion(script: "ls \"${@}\"", values: ["a b", "it's"])
+        #expect(UserCommand.argv(e) == ["/bin/zsh", "-lc", "ls \"${@}\"", "zsh", "a b", "it's"])
+        #expect(try UserCommand.terminalScript(e, cwd: URL(fileURLWithPath: "/tmp/it's")) == "#!/bin/bash\ncd '/tmp/it'\\''s' || exit 1\nset -- 'a b' 'it'\\''s'\nls \"${@}\"\n")
+        #expect(throws: CoreError.self) { try UserCommand.terminalScript(e, cwd: URL(fileURLWithPath: "/tmp/a\nb")) }
         let b = OutputBuffer(limit: 10)
         b.append(Data("12345".utf8)); b.append(Data("6789012345".utf8)); b.append(Data("x".utf8))
         #expect(b.isTruncated && b.text(notice: "[cut]") == "1234567890[cut]")

@@ -72,7 +72,7 @@ extension MainWindowController {
         showSheet { close in UserCommandOutputView(title: title, result: r, close: close) }
     }
 
-    private func openInTerminal(_ cmd: String, cwd: URL) throws {
+    private func openInTerminal(_ cmd: Expansion, cwd: URL) throws {
         let f = FileManager.default.temporaryDirectory.appendingPathComponent("krycommander-user-\(UUID().uuidString).command")
         try UserCommand.terminalScript(cmd, cwd: cwd).write(to: f, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: f.path)

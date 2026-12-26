@@ -3,128 +3,130 @@ import Foundation
 @testable import KryCommanderCore
 
 @Suite struct V16ExpandTests {
-    static let nasty = ["a b", "it's", "$(touch CANARY1)", "`touch CANARY2`", "';touch CANARY3;'", "-rf", "%s%d", "žluť 😀",
-                        "line1\nline2", ";touch CANARY4", "--help"]
-    static func shells() -> [String] { ["/bin/sh", "/bin/zsh", "/usr/bin/zsh"].filter { FileManager.default.isExecutableFile(atPath: $0) } }
-
-    func ctx(_ t: TempDir, marked: [String]) -> ExpandContext {
-        ExpandContext(cursor: marked.first.map { t.url.appendingPathComponent($0) }, marked: marked.map { t.url.appendingPathComponent($0) },
-                      folder: t.url, otherFolder: URL(fileURLWithPath: "/o"))
+    func ctx(_ cursor: String = "/f/a b", marked: [String] = [], folder: String = "/f", other: String? = "/o") -> ExpandContext {
+        ExpandContext(cursor: URL(fileURLWithPath: cursor), marked: marked.map { URL(fileURLWithPath: $0) }, folder: URL(fileURLWithPath: folder),
+                      otherFolder: other.map { URL(fileURLWithPath: $0) })
+    }
+    /// The template part of the script (without the preamble line).
+    func script(_ t: String, _ c: ExpandContext, _ m: UserCommand.UnknownPlaceholder = .literal) throws -> String {
+        let s = try UserCommand.expand(t, context: c, unknown: m).script
+        return String(s[s.index(after: s.firstIndex(of: "\n")!)...])
     }
 
     @Test("V16-AC-05 .literal keeps unknown placeholders and a trailing percent; %% still collapses; .error is unchanged")
     func literal() throws {
         let c = ExpandContext(cursor: nil, folder: URL(fileURLWithPath: "/f"))
-        #expect(try UserCommand.expand("date +%Y-%m", context: c, unknown: .literal) == "date +%Y-%m")
-        // plan example `date +%Y-%m-%d`: %d IS a placeholder (active folder), so the day is written %%d
-        #expect(try UserCommand.expand("date +%Y-%m-%d", context: c, unknown: .literal) == "date +%Y-%m-'/f'")
-        #expect(try UserCommand.expand("date +%Y-%m-%%d", context: c, unknown: .literal) == "date +%Y-%m-%d")
-        #expect(try UserCommand.expand("echo 50%", context: c, unknown: .literal) == "echo 50%")
-        #expect(try UserCommand.expand("echo %%Y %d", context: c, unknown: .literal) == "echo %Y '/f'")
-        #expect(try UserCommand.expand("%%%Y", context: c, unknown: .literal) == "%%Y")
+        #expect(try script("date +%Y-%m", c) == "date +%Y-%m")
+        // `%d` IS a placeholder (active folder): the documented example is date '+%Y-%m-%d', or %%d for the day
+        #expect(try script("date +%Y-%m-%d", c) == #"date +%Y-%m-"${_kc_d}""#)
+        #expect(try script("date '+%Y-%m-%d'", c) == "date '+%Y-%m-%d'")
+        #expect(try script("date +%Y-%m-%%d", c) == "date +%Y-%m-%d")
+        #expect(try script("echo 50%", c) == "echo 50%")
+        #expect(try script("echo %%Y %d", c) == #"echo %Y "${_kc_d}""#)
+        #expect(try script("%%%Y", c) == "%%Y")
         #expect(throws: CoreError.self) { try UserCommand.expand("date +%Y", context: c) }
         #expect(throws: CoreError.self) { try UserCommand.expand("50%", context: c, unknown: .error) }
     }
 
-    @Test("V16-AC-05 %s with hostile names: real shells print each name back byte for byte, no canary file is created (0 canaries)")
-    func canaries() throws {
-        let t = try TempDir.make()
-        let names = Self.nasty.filter { !$0.contains("/") }
-        for n in names { try t.add(n, .file("x")) }
-        let shells = Self.shells()
-        #expect(!shells.isEmpty)
-        for shell in shells {
-            let expanded = try UserCommand.expand("printf '%%s\\0' %s", context: ctx(t, marked: names), unknown: .literal)
-            let r = try V14UserCommandTests.run(shell, expanded, cwd: t.url)
-            let got = r.out.split(separator: 0, omittingEmptySubsequences: false).dropLast().map { String(decoding: $0, as: UTF8.self) }
-            #expect(got == names.map { t.url.appendingPathComponent($0).path }, "\(shell)")
-            // a name that contains placeholder text is not expanded a second time
-            #expect(got.contains(t.url.appendingPathComponent("%s%d").path))
-        }
-        // the whole path the app uses: UserCommand.argv = /bin/zsh -lc <expanded>
-        if let zsh = Self.shells().first(where: { $0.hasSuffix("zsh") }) {
-            let argv = UserCommand.argv(try UserCommand.expand("printf '%%s\\0' %s", context: ctx(t, marked: names), unknown: .literal))
-            let p = Process(); p.executableURL = URL(fileURLWithPath: zsh); p.arguments = Array(argv.dropFirst()); p.currentDirectoryURL = t.url
-            let pipe = Pipe(); p.standardOutput = pipe; p.standardError = FileHandle.nullDevice
-            try p.run(); let d = pipe.fileHandleForReading.readDataToEndOfFile(); p.waitUntilExit()
-            #expect(d.split(separator: 0, omittingEmptySubsequences: false).dropLast().count == names.count)
-        }
-        for i in 1...4 { #expect(!t.exists("CANARY\(i)"), "canary \(i) was executed") }
-        #expect(!FileManager.default.fileExists(atPath: "x"))
+    @Test("V16-AC-05 the reference is quoted outside quotes, bare inside double quotes, and a name never appears in the script")
+    func references() throws {
+        let c = ctx()
+        #expect(try script("x%sy", c) == #"x"${@}"y"#)
+        #expect(try script(#"echo "x%sy" "%F" $"a%d""#, c) == #"echo "x${@}y" "${_kc_F}" $"a${_kc_d}""#)
+        #expect(try script("ls %f %F %d %o %s", c) == #"ls "${_kc_f}" "${_kc_F}" "${_kc_d}" "${_kc_o}" "${@}""#)
+        let e = try UserCommand.expand("ls %f %F %d %o %s", context: ctx(marked: ["/f/a b", "/f/c"]))
+        #expect(e.values == ["/f", "/o", "/f/a b", "a b", "/f/a b", "/f/c"])
+        for v in e.values where v.count > 2 { #expect(!e.script.contains(v), "\(v)") }
+        #expect(e.script.hasPrefix("_kc_d=$1 _kc_o=$2 _kc_f=$3 _kc_F=$4; shift 4\n"))
     }
 
-    static let hostile = ["$(touch CANARY5)", "a\\'$(touch CANARY6)'", "`touch CANARY7`"]
-
-    @Test("V16-AC-05 a value placeholder inside the user's quotes or right after $ or a backslash is refused; %% is always fine")
-    func quoted() throws {
-        let c = ExpandContext(cursor: URL(fileURLWithPath: "/f/a b"), folder: URL(fileURLWithPath: "/f"), otherFolder: URL(fileURLWithPath: "/o"))
-        let bad = ["printf '%s\\n' x", "echo \"%s\"", "git log --format='%s'", "date '+%d'", "echo $%s", "ls \\%s", "echo \"x%dy\"", "echo '%f'",
-                   "echo \"%F\"", "echo 'a' '%o'", "echo \"it's\" \"%s\""]
-        for t in bad { #expect(throws: CoreError.self, "\(t)") { try UserCommand.expand(t, context: c, unknown: .literal) } }
-        #expect(throws: CoreError.placeholderQuoted("%s")) { try UserCommand.expand("echo '%s'", context: c, unknown: .literal) }
-        #expect(try UserCommand.expand("date +%Y-%m-%d", context: c, unknown: .literal) == "date +%Y-%m-'/f'")
-        #expect(try UserCommand.expand("ls %s", context: c, unknown: .literal) == "ls '/f/a b'")
-        #expect(try UserCommand.expand("printf '%%s\\n' %s", context: c, unknown: .literal) == "printf '%s\\n' '/f/a b'")
-        #expect(try UserCommand.expand("echo \"%%d\" 'it'\\''s' %d \\' %o", context: c, unknown: .literal) == "echo \"%d\" 'it'\\''s' '/f' \\' '/o'")
-        #expect(try UserCommand.expand("echo '%Y' \"%Q\" 100%", context: c, unknown: .literal) == "echo '%Y' \"%Q\" 100%")   // unknown stays literal
-        // the user-command path (.error) is unchanged
-        #expect(try UserCommand.expand("echo '%s'", context: c) == "echo ''/f/a b''")
+    @Test("V16-AC-05 a slot holds its value only when the template uses it; %s defaults to the cursor item")
+    func slots() throws {
+        #expect(try UserCommand.expand("echo %d", context: ctx()).values == ["/f", "", "", ""])
+        #expect(try UserCommand.expand("echo %F", context: ctx()).values == ["", "", "", "a b"])
+        #expect(try UserCommand.expand("echo %s", context: ctx()).values == ["", "", "", "", "/f/a b"])
+        #expect(try UserCommand.expand("echo hi", context: ctx()).values == ["", "", "", ""])
+        // an unused slot with a hostile value must not trip the value rule
+        let c = ExpandContext(cursor: URL(fileURLWithPath: "/f/ok"), folder: URL(fileURLWithPath: "/f=x"))
+        #expect(try UserCommand.expand("echo %F", context: c).values[3] == "ok")
     }
 
-    @Test("V16-AC-05 accepted templates with hostile names: real sh, bash and zsh (-c and -lc) create 0 canaries")
-    func acceptedCanaries() throws {
+    @Test("V16-AC-05 a used value with $, a backtick or = is refused in both modes; other shell characters are fine")
+    func unsafeNames() throws {
+        for bad in ["$(touch C1)", "a`touch C2`b", "x[$(touch C3)]", "PATH=0", "$RECYCLE.BIN", "a=b.txt"] {
+            for m in [UserCommand.UnknownPlaceholder.literal, .error] {
+                let c = ctx("/f/\(bad)", marked: ["/f/ok", "/f/\(bad)"])
+                for t in ["ls %F", "ls %f", "ls %s"] {
+                    #expect(throws: CoreError.unsafeName(bad), "\(t) \(bad)") { try UserCommand.expand(t, context: c, unknown: m) }
+                }
+                #expect(throws: CoreError.unsafeName(bad)) { try UserCommand.expand("ls %d", context: ctx(folder: "/f/\(bad)"), unknown: m) }
+                #expect(throws: CoreError.unsafeName(bad)) { try UserCommand.expand("ls %o", context: ctx(other: "/f/\(bad)"), unknown: m) }
+            }
+        }
+        for ok in ["a b.txt", "it's", "Report (1).pdf", "Tom & Jerry.mp4", "x;y|z", "\"q\"", "a\\b", "-rf", "*?[x]", "l1\nl2"] {
+            _ = try UserCommand.expand("ls %f %F %s", context: ctx("/f/\(ok)"))
+        }
+    }
+
+    @Test("V16-AC-05 more than 256 KiB of values in total is refused; below it is fine")
+    func tooMany() throws {
+        func marked(_ n: Int) -> [String] { (0..<n).map { "/f/\(String(repeating: "a", count: 200))\($0)" } }   // ~210 bytes each
+        _ = try UserCommand.expand("ls %s", context: ctx(marked: marked(1000)))
+        for m in [UserCommand.UnknownPlaceholder.literal, .error] {
+            #expect(throws: CoreError.tooManyTargets(2000)) { try UserCommand.expand("ls %s", context: ctx(marked: marked(2000)), unknown: m) }
+        }
+        _ = try UserCommand.expand("echo hi", context: ctx(marked: marked(2000)))   // marks do not count unless %s is used
+    }
+
+    @Test("V16-AC-05 values reach real shells byte for byte through argv, in -c and -lc (sh, dash, bash, zsh)")
+    func valuesIntact() throws {
+        let names = ["a b", "it's", "-rf", "%s%d", "žluť 😀", "line1\nline2", ";touch CANARY4", "--help", "*?[x]", "Report (1).pdf", "x&y|z", "a\\b", "\"q\""]
         let t = try TempDir.make()
-        for n in Self.hostile { try t.add(n, .file("x")) }
-        var ran = 0
-        for shell in ["/bin/sh", "/bin/bash", "/usr/bin/bash", "/bin/zsh", "/usr/bin/zsh"] where FileManager.default.isExecutableFile(atPath: shell) {
-            for tmpl in ["ls %s", "printf '%%s\\n' %s", "echo +%Y-%m-%d %s", "echo %s%d"] {
-                let expanded = try UserCommand.expand(tmpl, context: ctx(t, marked: Self.hostile), unknown: .literal)
-                for flag in ["-c", "-lc"] {
-                    let p = Process(); p.executableURL = URL(fileURLWithPath: shell); p.arguments = [flag, expanded]; p.currentDirectoryURL = t.url
-                    p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
-                    try p.run(); p.waitUntilExit(); ran += 1
+        let c = ExpandContext(cursor: t.url.appendingPathComponent(names[0]), marked: names.map { t.url.appendingPathComponent($0) },
+                              folder: t.url, otherFolder: t.url.appendingPathComponent("other dir"))
+        let want = [c.cursor!.path, names[0]] + names.map { t.url.appendingPathComponent($0).path } + [t.url.path, t.url.appendingPathComponent("other dir").path]
+        #expect(!ShellRun.shells.isEmpty)
+        for m in [UserCommand.UnknownPlaceholder.literal, .error] {
+            let e = try UserCommand.expand(#"printf '%%s\0' %f %F %s %d %o"#, context: c, unknown: m)
+            for shell in ShellRun.shells {
+                for flag in ShellRun.flags(shell) {
+                    #expect(ShellRun.words(try ShellRun.run(shell, flag, e, cwd: t.url).out) == want, "\(shell) \(flag)")
                 }
             }
         }
-        #expect(ran > 0)
-        for i in 5...7 { #expect(!t.exists("CANARY\(i)"), "canary \(i) was executed") }
+        #expect(!t.exists("CANARY4"))
     }
 
-    static let evaluated = ["echo $'it\\'s %s'", "echo $'\\' %s '", "echo $((%s))", "echo $(( %s ))", "echo $((%F+1))", "echo $[%s]", "(( %F ))",
-                            "let x=%F", "a[%F]=1", "echo ${a[%F]}", "echo $(( a[%F] ))", "x=1; let y=%s",
-                            "echo '\\'' %s"]   // the last one: `\` is no escape inside '…'
-
-    @Test("V16-AC-05 ANSI-C quotes honour \\' and arithmetic, subscripts and let evaluate their operand: a value placeholder there is refused")
-    func evaluated() throws {
-        let c = ExpandContext(cursor: URL(fileURLWithPath: "/f/a b"), folder: URL(fileURLWithPath: "/f"), otherFolder: URL(fileURLWithPath: "/o"))
-        for t in Self.evaluated { #expect(throws: CoreError.self, "\(t)") { try UserCommand.expand(t, context: c, unknown: .literal) } }
-        for t in ["[[ -n %s ]]", "$(echo %s)", "echo {%s,b}", "for f in %s; do echo $f; done", "echo $'don\\'t' %s", "echo $(( 1+2 )) %s", "echo a[b] %s",
-                  "let x=1; echo %s", "echo $((1)) $(echo %s)"] {
-            #expect(throws: Never.self, "\(t)") { _ = try UserCommand.expand(t, context: c, unknown: .literal) }
+    @Test("V16-AC-05 a placeholder inside single quotes or ANSI-C quotes stays literal on the command line and is an error for user commands")
+    func singleQuotes() throws {
+        let c = ctx()
+        for t in ["printf '%s\\n' x", "git log --format='%s'", "date '+%d'", "echo '%f'", "echo 'a' '%o'", "echo $'a %s b'", "echo $'it\\'s %F'", "cat <<<'%s'"] {
+            let lit = try script(t, c)
+            #expect(lit.contains("%") && !lit.contains("${"), "\(t) -> \(lit)")
+            #expect(throws: CoreError.self, "\(t)") { try UserCommand.expand(t, context: c, unknown: .error) }
         }
-        // after a backslash-percent pair the escape state is spent: `\%` stays, the path is quoted normally
-        #expect(try UserCommand.expand("\\%%%s", context: c, unknown: .literal) == "\\%'/f/a b'")
-        #expect(try UserCommand.expand("echo $'don\\'t' %s", context: c, unknown: .literal) == "echo $'don\\'t' '/f/a b'")
+        #expect(throws: CoreError.placeholderQuoted("%s")) { try UserCommand.expand("echo '%s'", context: c, unknown: .error) }
+        #expect(try script("printf '%%s\\n' %s", c) == #"printf '%s\n' "${@}""#)
+        #expect(try script("echo \"%%d\" 'it'\\''s' %d \\' %o", c) == #"echo "%d" 'it'\''s' "${_kc_d}" \' "${_kc_o}""#)
+        #expect(try script("echo '%Y' \"%Q\" 100%", c) == "echo '%Y' \"%Q\" 100%")
+        // an unterminated quote is the shell's business: the text stays as written
+        #expect(try script("echo '%s", c) == "echo '%s")
     }
 
-    @Test("V16-AC-05 accepted templates with hostile names (incl. arithmetic and ANSI-C lookalikes): real sh, dash, bash, zsh create 0 canaries")
-    func acceptedCanariesMore() throws {
-        let hostile = ["$(touch CANARY8)", "x[$(touch CANARY9)]", "\"$(touch CANARY10)\"", "`touch CANARY11`"]
-        let t = try TempDir.make()
-        for n in hostile { try t.add(n, .file("x")) }
-        var ran = 0
-        for shell in ["/bin/sh", "/bin/dash", "/usr/bin/dash", "/bin/bash", "/usr/bin/bash", "/bin/zsh", "/usr/bin/zsh"] where FileManager.default.isExecutableFile(atPath: shell) {
-            for tmpl in ["ls %s", "printf '%%s\\n' %s", "date +%Y-%m-%d", "[[ -n %s ]]", "$(echo %s)", "echo $'don\\'t' %s"] {
-                let expanded = try UserCommand.expand(tmpl, context: ctx(t, marked: hostile), unknown: .literal)
-                for flag in ["-c", "-lc"] {
-                    let p = Process(); p.executableURL = URL(fileURLWithPath: shell); p.arguments = [flag, expanded]; p.currentDirectoryURL = t.url
-                    p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
-                    try p.run(); p.waitUntilExit(); ran += 1
-                }
+    @Test("V16-AC-05 a placeholder after a backslash, right after $, or inside ${…} is refused in both modes")
+    func refused() throws {
+        let c = ctx()
+        for t in ["ls \\%s", "echo $%s", "echo \"$%s\"", "echo ${x:-%s}", "echo \"${x:-%s}\"", "echo ${a[%F]}", "echo ${x:%F}", "echo ${x:-${y:-%s}}", "echo \"a\\%s\""] {
+            for m in [UserCommand.UnknownPlaceholder.literal, .error] {
+                #expect(throws: CoreError.placeholderQuoted(String(t.firstIndex(of: "%").map { t[$0...].prefix(2) }!)), "\(t) \(m)") {
+                    try UserCommand.expand(t, context: c, unknown: m) }
             }
         }
-        #expect(ran > 0)
-        for i in 8...11 { #expect(!t.exists("CANARY\(i)"), "canary \(i) was executed") }
+        // the escape and the brace state are spent after they end
+        #expect(try script("\\%%%s", c) == #"\%"${@}""#)
+        #expect(try script("echo ${x} %s", c) == #"echo ${x} "${@}""#)
+        #expect(try script("echo $'don\\'t' %s", c) == #"echo $'don\'t' "${@}""#)
+        #expect(try script("echo $(( 1+2 )) %s $(echo %F)", c) == #"echo $(( 1+2 )) "${@}" $(echo "${_kc_F}")"#)
     }
 
     @Test("V16-AC-06 forPanes: remote or archive active pane refused; remote or archive other pane gives no %o but %s works")
@@ -140,7 +142,7 @@ import Foundation
             try ExpandContext.forPanes(cursor: a, targets: [a], hasMarks: false, folder: f, activeIsArchive: false, activeIsRemote: true, otherFolder: o, otherIsLocal: true) }
         let c = try ExpandContext.forPanes(cursor: a, targets: [a], hasMarks: false, folder: f, activeIsArchive: false, otherFolder: o, otherIsLocal: false)
         #expect(throws: CoreError.noTarget("%o")) { try UserCommand.expand("ls %o", context: c) }
-        #expect(try UserCommand.expand("ls %s", context: c) == "ls '/f/a'")
+        #expect(try UserCommand.expand("ls %s", context: c).values.last == "/f/a")
     }
 
     @Test("V16-AC-06 both app callers pass otherIsLocal with remote == nil and the active pane's remote state")

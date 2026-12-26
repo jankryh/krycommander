@@ -15,18 +15,18 @@ jobs:
     container: swift:latest
     steps:
       - uses: actions/checkout@v7
+      - run: apt-get update && apt-get install -y --no-install-recommends zsh bash dash
       - run: swift build --build-tests
       # The suite takes ~20 s; a run that stalls on a busy hosted runner is killed after 6 min and retried once.
       - run: timeout 360 swift test --skip-build || timeout 360 swift test --skip-build
   core-nonroot:   # runs the permission tests that are skipped as root (M1-AC-02 unreadable folder)
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    container:
-      image: swift:latest
-      options: --user 1001
+    container: swift:latest   # root only to install the shells; the build and tests run as uid 1001 (setpriv)
     env:
       HOME: /tmp/home
     steps:
       - uses: actions/checkout@v7
-      - run: swift build --build-tests --scratch-path /tmp/build
-      - run: timeout 360 swift test --skip-build --scratch-path /tmp/build || timeout 360 swift test --skip-build --scratch-path /tmp/build
+      - run: apt-get update && apt-get install -y --no-install-recommends zsh bash dash && mkdir -p /tmp/home && chmod 777 /tmp/home
+      - run: setpriv --reuid=1001 --regid=1001 --clear-groups swift build --build-tests --scratch-path /tmp/build
+      - run: setpriv --reuid=1001 --regid=1001 --clear-groups sh -c 'timeout 360 swift test --skip-build --scratch-path /tmp/build || timeout 360 swift test --skip-build --scratch-path /tmp/build'

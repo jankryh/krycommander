@@ -44,14 +44,26 @@ extension ExpandContext {
     }
 }
 
+/// What runs: `script` is the user's template with every placeholder replaced by a reference to a positional parameter,
+/// `values` are those parameters (`$1…`). A file name is never part of the script text (ADR 0014).
+public struct Expansion: Sendable, Equatable {
+    public let script: String
+    public let values: [String]
+}
+
 extension UserCommand {
-    /// One left-to-right pass over the template: `%f` `%F` `%s` `%d` `%o` `%%`. Every substituted value is a single
-    /// POSIX single-quoted word and is never scanned again, so a `%` inside a file name stays literal.
     /// `unknown`: user commands reject an unknown `%x`; the command line keeps it literally (`date +%Y`).
     public enum UnknownPlaceholder: Sendable { case error, literal }
 
+    /// Owner questions 17 and 18, one constant each: names with these characters are refused (they reach arithmetic,
+    /// `[[ -eq ]]`, `typeset -i`); all values together stay under this many UTF-8 bytes (macOS ARG_MAX is 1 MiB with the environment).
+    static let unsafeScalars: Set<Unicode.Scalar> = ["$", "`", "="]
+    static let maxValueBytes = 262_144
+
+    /// One left-to-right pass: `%f` `%F` `%s` `%d` `%o` `%%`. The user's own quote state decides how a reference is written
+    /// (`"${x}"`, or bare inside `"…"`) and where a placeholder is refused or kept literal.
     public static func expand(_ template: String, context c: ExpandContext,
-                              unknown: UnknownPlaceholder = .error) throws(CoreError) -> String {
+                              unknown: UnknownPlaceholder = .error) throws(CoreError) -> Expansion {
         func cursorURL(_ token: String) throws(CoreError) -> URL {
             guard let u = c.cursor, u.lastPathComponent != PaneState.parentRowName, !u.lastPathComponent.isEmpty else {
                 throw .noTarget(token)
@@ -59,16 +71,13 @@ extension UserCommand {
             return u
         }
         var out = "", i = template.startIndex, pos = 0
-        // POSIX quote state of the user's own text (`.literal` only): a value is one single-quoted word, so inside the
-        // user's quotes, after a backslash or after `$` it would turn the file name into shell code.
-        // `quote` is `'`, `"` or `A` (ANSI-C `$'…'`: `\` escapes the next character, only an unescaped `'` closes it).
-        // Arithmetic (`$((`, `((`, `$[`), subscripts (`a[`) and `let` evaluate even a single-quoted value as code: refused too.
-        var quote: Character?, escaped = false, afterDollar = false
-        var arith = 0, subscripts = 0, letArgs = false, word = "", prev: Character = " "
+        var d = "", o = "", f = "", F = "", s: [String] = []   // a slot holds its value only when the template uses it
+        // quote: `'`, `"` or `A` (ANSI-C `$'…'`: `\` escapes the next character); braces: open `${`.
+        var quote: Character?, escaped = false, afterDollar = false, braces = 0
         while i < template.endIndex {
             let ch = template[i]
             guard ch == "%" else {
-                let plain = quote == nil && !escaped, opensANSI = afterDollar
+                let opensBrace = afterDollar, opensANSI = afterDollar && quote == nil
                 if escaped { escaped = false }
                 else if quote == "A" { if ch == "\\" { escaped = true } else if ch == "'" { quote = nil } }
                 else if quote == "'" { if ch == "'" { quote = nil } }
@@ -76,59 +85,63 @@ extension UserCommand {
                 else if quote == "\"" { if ch == "\"" { quote = nil } }
                 else if ch == "'" { quote = opensANSI ? "A" : "'" }
                 else if ch == "\"" { quote = ch }
-                afterDollar = quote == nil && !escaped && ch == "$"
-                if plain {
-                    switch ch {
-                    case "(": if prev == "(" { arith += 1 }
-                    case ")": if arith > 0, prev == ")" { arith -= 1 }
-                    case "[": if prev == "$" || prev == "_" || prev.isLetter || prev.isNumber { subscripts += 1 }
-                    case "]": if subscripts > 0 { subscripts -= 1 }
-                    case ";", "&", "|", "\n": letArgs = false; word = ""
-                    case " ", "\t": if word == "let" { letArgs = true }; word = ""
-                    default: word.append(ch)
-                    }
-                    prev = ch
+                if quote != "'" && quote != "A" && !escaped {
+                    if ch == "{" && opensBrace { braces += 1 } else if ch == "}" && braces > 0 { braces -= 1 }
                 }
+                afterDollar = (quote == nil || quote == "\"") && !escaped && ch == "$"
                 out.append(ch); i = template.index(after: i); pos += 1; continue
             }
-            let wasQuoted = quote != nil || escaped || afterDollar || arith > 0 || subscripts > 0 || letArgs
-            escaped = false; afterDollar = false; prev = "x"
+            let wasEscaped = escaped, wasDollar = afterDollar, inQuote = quote
+            escaped = false; afterDollar = false
             let next = template.index(after: i)
             guard next < template.endIndex else {
                 if unknown == .literal { out.append(ch); break }   // a trailing `%` (`50%`)
                 throw .invalidPlaceholder("%@\(pos + 1)")
             }
             let tok = template[next]
-            switch tok {
-            case "%": out += "%"
-            case _ where wasQuoted && unknown == .literal && "fFsdo".contains(tok): throw .placeholderQuoted("%\(tok)")
-            case "f": out += LaunchCommand.shellQuote(try cursorURL("%f").path)
-            case "F": out += LaunchCommand.shellQuote(try cursorURL("%F").lastPathComponent)   // a leading `-` stays: the user writes `--`
-            case "s":
-                let items = c.marked.isEmpty ? [try cursorURL("%s")] : c.marked
-                out += items.map { LaunchCommand.shellQuote($0.path) }.joined(separator: " ")
-            case "d": out += LaunchCommand.shellQuote(c.folder.path)
-            case "o":
-                guard let o = c.otherFolder else { throw .noTarget("%o") }
-                out += LaunchCommand.shellQuote(o.path)
-            default:
+            if tok == "%" { out += "%" }
+            else if "fFsdo".contains(tok) {
+                if wasEscaped || wasDollar || braces > 0 { throw .placeholderQuoted("%\(tok)") }
+                if inQuote == "'" || inQuote == "A" {   // nothing expands in there: keep the text, or say so
+                    guard unknown == .literal else { throw .placeholderQuoted("%\(tok)") }
+                    out += "%\(tok)"; i = template.index(after: next); pos += 2; continue
+                }
+                let ref: String
+                switch tok {
+                case "f": f = try cursorURL("%f").path; ref = "${_kc_f}"
+                case "F": F = try cursorURL("%F").lastPathComponent; ref = "${_kc_F}"   // a leading `-` stays: the user writes `--`
+                case "s": s = (c.marked.isEmpty ? [try cursorURL("%s")] : c.marked).map(\.path); ref = "${@}"
+                case "d": d = c.folder.path; ref = "${_kc_d}"
+                default:
+                    guard let u = c.otherFolder else { throw .noTarget("%o") }
+                    o = u.path; ref = "${_kc_o}"
+                }
+                out += inQuote == nil ? "\"\(ref)\"" : ref
+            } else {
                 guard unknown == .literal else { throw .invalidPlaceholder("%\(tok)@\(pos + 1)") }
                 out.append(ch); i = next; pos += 1; continue   // `%` stays, the next character is read normally
             }
             i = template.index(after: next); pos += 2
         }
-        return out
+        let values = [d, o, f, F] + s
+        if let bad = values.first(where: { $0.unicodeScalars.contains(where: unsafeScalars.contains) }) {
+            throw .unsafeName((bad as NSString).lastPathComponent)
+        }
+        guard values.reduce(0, { $0 + $1.utf8.count }) <= maxValueBytes else { throw .tooManyTargets(s.count) }
+        return Expansion(script: "_kc_d=$1 _kc_o=$2 _kc_f=$3 _kc_F=$4; shift 4\n" + out, values: values)
     }
 
-    public static func argv(_ expanded: String) -> [String] { ["/bin/zsh", "-lc", expanded] }
+    /// `$0` is "zsh" so that `$1…` are the values.
+    public static func argv(_ e: Expansion) -> [String] { ["/bin/zsh", "-lc", e.script, "zsh"] + e.values }
 
     /// A `.command` script for "Run in Terminal". Folders with control characters are refused, as for the launchers.
-    public static func terminalScript(_ expanded: String, cwd: URL) throws(CoreError) -> String {
+    public static func terminalScript(_ e: Expansion, cwd: URL) throws(CoreError) -> String {
         let p = cwd.path
         guard !p.isEmpty, !p.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F }) else {
             throw CoreError.invalidName(p.debugDescription)
         }
-        return "#!/bin/bash\ncd \(LaunchCommand.shellQuote(p)) || exit 1\n\(expanded)\n"
+        let set = e.values.map(LaunchCommand.shellQuote).joined(separator: " ")
+        return "#!/bin/bash\ncd \(LaunchCommand.shellQuote(p)) || exit 1\nset -- \(set)\n\(e.script)\n"
     }
 }
 

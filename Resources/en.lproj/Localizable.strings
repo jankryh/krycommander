@@ -638,6 +638,8 @@
 "error.noTarget" = "Nothing to use for %@";
 "error.invalidPlaceholder" = "Unknown placeholder %@";
 "error.placeholderQuoted" = "Placeholders must stand outside quotes and not right after $ or \\ (%@); write %%%% for a literal %%";
+"error.unsafeName" = "The file name “%@” contains $, ` or =; rename it or run the command in Terminal";
+"error.tooManyTargets" = "Too many items for one command (%@); select fewer files";
 "network.error.ftpUnsupported" = "FTP and FTPS are not supported (they send data in clear text). Use sftp:// instead.";
 "error.unsafeSocketDir" = "The connection folder %@ is not private (wrong owner, mode or a link), so I did not use it";
 "error.invalidRemotePath" = "Not a usable server path: %@";
