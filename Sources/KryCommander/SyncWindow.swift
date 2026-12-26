@@ -166,11 +166,7 @@ struct SyncReviewSheet: View {
                 List(p.topLevel, id: \.source) { Text($0.source.path).font(.system(size: 11)).lineLimit(1) }.frame(height: 90)
                 if p.newerReplacedCount > 0 { Text(L("review.warnNewer", p.newerReplacedCount)).foregroundStyle(.orange) }
             }
-            HStack {
-                Spacer()
-                Button(L("review.cancel"), role: .cancel, action: cancel).keyboardShortcut(.cancelAction)
-                Button(L("review.confirm"), action: confirm).keyboardShortcut(.defaultAction)
-            }
-        }.padding(16).frame(width: 560)
+            SheetButtons(cancel: cancel, primary: confirm, primaryTitle: L("review.confirm"))
+        }.sheetChrome(.m)
     }
 }
