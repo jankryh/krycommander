@@ -24,10 +24,13 @@ extension MainWindowController {
             showSheet { close in
                 JoinSheet(plan: plan, start: { [weak self] in
                     close()
-                    DispatchQueue.main.async {
-                        self?.ops.run(join: plan, title: L("join.job", plan.originalName), report: { verdict in
-                            Task { @MainActor [weak self] in self?.showJoinVerdict(verdict, name: plan.originalName) }
-                        })
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self else { return }
+                        let name = plan.originalName
+                        let done: @Sendable (JoinVerdict?) -> Void = { [weak self] verdict in
+                            Task { @MainActor [weak self] in self?.showJoinVerdict(verdict, name: name) }
+                        }
+                        self.ops.run(join: plan, title: L("join.job", name), report: done)
                     }
                 }, cancel: close)
             }

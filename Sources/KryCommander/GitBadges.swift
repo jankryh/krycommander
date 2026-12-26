@@ -55,8 +55,8 @@ extension PaneViewController {
                 if let self, gen == self.gitGeneration { self.applyGit(.off, repo: nil) }
                 return
             }
-            guard let self, gen == self.gitGeneration else { return }
-            self.gitWatcher.watch(URL(fileURLWithPath: repo.gitDir)) { [weak self] in   // `git add`, commit, checkout in a terminal
+            guard let me = self, gen == me.gitGeneration else { return }
+            me.gitWatcher.watch(URL(fileURLWithPath: repo.gitDir)) { [weak self] in   // `git add`, commit, checkout in a terminal
                 guard let self else { return }
                 Task { await GitSupport.cache.invalidate(repo: repo.root); self.refreshGit() }
             }
@@ -65,8 +65,8 @@ extension PaneViewController {
                 try? await Task.sleep(for: .seconds(GitStatusCache.minInterval + 0.1))
                 r = await GitSupport.cache.state(for: folder)
             }
-            guard let self, gen == self.gitGeneration else { return }
-            self.applyGit(r, repo: repo)
+            guard let me = self, gen == me.gitGeneration else { return }   // weak again: the pane may be gone after the waits
+            me.applyGit(r, repo: repo)
         }
     }
 

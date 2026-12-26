@@ -19,7 +19,7 @@ extension MainWindowController {
             case .navigate(let folder, let pane): target(pane).go(to: URL(fileURLWithPath: folder))
             case .reveal(let folder, let name, let pane): target(pane).go(to: URL(fileURLWithPath: folder), focus: name)
             }
-        } catch let e as CoreError { say(message(for: e)) } catch { say(error.localizedDescription) }
+        } catch { say(message(for: error)) }      // resolve throws(CoreError)
     }
 
     private func target(_ pane: AutomationPane?) -> PaneViewController {
