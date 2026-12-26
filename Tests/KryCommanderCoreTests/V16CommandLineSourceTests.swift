@@ -31,7 +31,9 @@ import Foundation
                     "selectAll", "deselectAll", "undoLast"] {
             #expect(t.contains("MainWindowController.\(sel)"), "\(sel)")
         }
-        #expect(try V15AppSourceTests.text("MainWindowController.swift").contains("commandLineVeto(sel)"))
+        #expect(try V15AppSourceTests.text("MainWindowController.swift").contains("commandLineVeto(sel, from: sender)"))
+        #expect(t.contains("!(sender is NSButton)"))   // action-bar clicks act on the files even while the field has focus
+        #expect(try V15AppSourceTests.text("main.swift").contains("Self.veto?(action, sender)"))
         #expect(t.contains("editor.deleteToBeginningOfParagraph"))
     }
 

@@ -73,8 +73,9 @@ extension MainWindowController {
 
     /// While the field has the keyboard, item-acting menu equivalents are text edits or nothing (⌘⌫ never trashes files).
     /// `KryApplication.veto` calls this before the action runs.
-    func commandLineVeto(_ sel: Selector) -> Bool {
-        guard commandLineFocused, Self.itemActing.contains(sel), let editor = window?.firstResponder as? NSTextView else { return false }
+    /// A click on an action-bar button is a mouse action on the files, not a key meant for the field: it is not vetoed.
+    func commandLineVeto(_ sel: Selector, from sender: Any?) -> Bool {
+        guard commandLineFocused, !(sender is NSButton), Self.itemActing.contains(sel), let editor = window?.firstResponder as? NSTextView else { return false }
         switch sel {
         case #selector(MainWindowController.selectAll as (MainWindowController) -> () -> Void): editor.selectAll(nil)
         case #selector(MainWindowController.copyPB): editor.copy(nil)

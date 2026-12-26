@@ -132,7 +132,7 @@ import KryCommanderCore
         ql.currentURL = { [weak self] in self?.active.cursorURL.flatMap { $0.isFileURL && !Cloud.isPlaceholder($0) ? $0 : nil } }   // Quick Look would download a placeholder (ADR 0013)
         errorReporter = { [weak self] key in Task { @MainActor in self?.usage.log(.error(key: key)) } }
         KryApplication.onAction = { [weak self] sel, sender in self?.logAction(sel, sender: sender) }
-        KryApplication.veto = { [weak self] sel in (self?.commandLineVeto(sel) ?? false) || (self?.sftpVeto(sel) ?? false) }
+        KryApplication.veto = { [weak self] sel, sender in (self?.commandLineVeto(sel, from: sender) ?? false) || (self?.sftpVeto(sel) ?? false) }
         left.reload(); right.reload()
         left.isActive = true; updateFreeSpace()
         DispatchQueue.main.async { self.left.focus() }
