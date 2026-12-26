@@ -28,7 +28,7 @@ Probe (scratch harness: real `sh`, `dash`, `bash` 5, `zsh` 5.9, each with `-c` a
 | Positional params + `$`/`` ` `` rule | 0 canaries | 12 of 16 run (documented) | yes | expand |
 | + `=` rule | `PATH=0` next to `0/ls`: assignment blocked (without the rule, `ls` ran `./0/ls` in bash and zsh) | — | — | — |
 
-Further measurements: `+%Y-%m-"${_kc_d}"` → one word `+%Y-%m-/a b`. `x"${@}"y` with `s1`, `s 2` → `xs1`, `s 2y`. On Linux (2 MiB `ARG_MAX`), 1.5 MB of argv runs and 3 MB fails with `E2BIG` (exit 126 from the spawning shell). macOS `ARG_MAX` is 1 MiB, so `%s` is capped at 256 KiB of paths in total (`tooManyTargets`) instead of a spawn failure.
+Further measurements: in the harness, `dash -lc` printed nothing for any name, because the container's `/etc/profile.d/lang.sh` is not POSIX (`Syntax error: redirection unexpected`). That is a container artifact: `dash -c` and the other shells printed every value back byte for byte. `+%Y-%m-"${_kc_d}"` → one word `+%Y-%m-/a b`. `x"${@}"y` with `s1`, `s 2` → `xs1`, `s 2y`. On Linux (2 MiB `ARG_MAX`), 1.5 MB of argv runs and 3 MB fails with `E2BIG` (exit 126 from the spawning shell). macOS `ARG_MAX` is 1 MiB, so `%s` is capped at 256 KiB of paths in total (`tooManyTargets`) instead of a spawn failure.
 
 ## Consequences
 - The ADR 0012 exception (not reviewed, not journaled, not undoable) now also covers typed commands; the field's placeholder text says so.
