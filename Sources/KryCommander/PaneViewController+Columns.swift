@@ -61,7 +61,7 @@ extension PaneViewController: NSMenuDelegate {
         syncTab()
         if tabs.shows(c) { tabs.hide(c) } else { tabs.show(c) }
         // hiding the sorted column already put every tab of the pane back on name sort in Core
-        state.sort = tabs.current.sort
+        if tabs.current.sort != sync.want { sortTo(tabs.current.sort) }
         applyColumns(); refreshView(); onTabsChanged?()
     }
 }
