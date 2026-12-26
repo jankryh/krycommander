@@ -143,6 +143,9 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
     public var gitColumn = true
     /// Name colour rules (1.5, Settings → Colours): ordered, first match wins.
     public var colorRules = ColorRules()
+    /// Command line (1.6): typed lines (max 100) and whether the bar is shown.
+    public var commandHistory = CommandHistory()
+    public var commandLineVisible = true
     /// False only in files saved before seeding existed: places are then seeded once on restore.
     /// A seeded list the user emptied stays empty.
     public private(set) var placesSeeded = true
@@ -155,7 +158,7 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
         places = .defaults(home: home)
     }
 
-    private enum CodingKeys: String, CodingKey { case left, right, places, recent, mode, accent, zoom, renameInline, railVisible, railWidth, railCollapsed, placesSeeded, favoritesMigrated, updates, multiRename, network, thumbnailSize, shortcuts, userCommands, gitColumn, colorRules }
+    private enum CodingKeys: String, CodingKey { case left, right, places, recent, mode, accent, zoom, renameInline, railVisible, railWidth, railCollapsed, placesSeeded, favoritesMigrated, updates, multiRename, network, thumbnailSize, shortcuts, userCommands, gitColumn, colorRules, commandHistory, commandLineVisible }
     public init(from d: any Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         left = try c.decode(PaneTabs.self, forKey: .left); right = try c.decode(PaneTabs.self, forKey: .right)
@@ -173,6 +176,8 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
         thumbnailSize = ThumbnailSize.clamp((try? c.decodeIfPresent(Int.self, forKey: .thumbnailSize)) ?? ThumbnailSize.default)
         gitColumn = (try? c.decodeIfPresent(Bool.self, forKey: .gitColumn)) ?? true
         colorRules = (try? c.decodeIfPresent(ColorRules.self, forKey: .colorRules)) ?? ColorRules()
+        commandHistory = (try? c.decodeIfPresent(CommandHistory.self, forKey: .commandHistory)) ?? CommandHistory()
+        commandLineVisible = (try? c.decodeIfPresent(Bool.self, forKey: .commandLineVisible)) ?? true
         // tolerant: a bad entry is dropped, the rest of the workspace survives
         userCommands = (try? c.decodeIfPresent([Lossy<UserCommand>].self, forKey: .userCommands))?.compactMap(\.value) ?? []
         let raw = (try? c.decodeIfPresent([String: String].self, forKey: .shortcuts)) ?? [:]
