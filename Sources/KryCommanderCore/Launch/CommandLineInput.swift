@@ -16,6 +16,23 @@ public enum CommandLineRefusal: Sendable, Equatable {
 
 /// Not named `CommandLine`: that is a Swift standard library type.
 public enum CommandLineParser {
+    /// ⌘↩ (Total Commander's Ctrl+Enter): the text to insert for the cursor item. A plain name stays as is; anything the
+    /// shell would treat specially is single-quoted. A trailing space separates it from what is typed next. The user sees
+    /// the text before Return, so this is a typing aid, not a safety boundary.
+    public static func insertion(name: String) -> String {
+        let plain = !name.isEmpty && name.unicodeScalars.allSatisfy { s in
+            CharacterSet.alphanumerics.contains(s) || "._-+,@%:/".unicodeScalars.contains(s)
+        }
+        return (plain ? name : LaunchCommand.shellQuote(name)) + " "
+    }
+
+    /// Where the inserted text goes: replaces the selection, a space first when the caret follows a non-space character.
+    public static func insert(_ piece: String, into text: String, selection: Range<Int>) -> (text: String, caret: Int) {
+        let chars = Array(text), lo = max(0, min(selection.lowerBound, chars.count)), hi = max(lo, min(selection.upperBound, chars.count))
+        let lead = lo > 0 && chars[lo - 1] != " " ? " " : ""
+        let new = String(chars[..<lo]) + lead + piece + String(chars[hi...])
+        return (new, lo + lead.count + piece.count)
+    }
     /// `plain` is false for a word the shell would expand: variables, command substitution, globs, braces,
     /// a quoted leading `~`, `#`/`=` first.
     private struct Word { var text = "", plain = true }

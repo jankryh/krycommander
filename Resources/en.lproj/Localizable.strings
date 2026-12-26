@@ -863,6 +863,8 @@
 "cmd.toggleCommandLine" = "Show or hide the command line";
 "menu.commandLine" = "Focus Command Line";
 "menu.toggleCommandLine" = "Command Line";
+"cmd.insertName" = "Insert name into command line";
+"menu.insertName" = "Insert Name into Command Line";
 "error.commandLineNotLocal" = "The command line works in local folders only";
 "cmdline.multiline" = "The command line takes a single line";
 "cmdline.cdUnsupported" = "cd: only one plain folder path";

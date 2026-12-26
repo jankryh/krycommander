@@ -32,6 +32,19 @@ extension MainWindowController {
         if !workspace.commandLineVisible, commandLineFocused { active.focus() }
     }
 
+    /// ⌘↩: the cursor item's name goes into the command line at the caret; focus stays where it was (Total Commander).
+    @objc func insertName() {
+        guard let e = active.cursorTarget, e.name != PaneState.parentRowName else { NSSound.beep(); return }
+        if !workspace.commandLineVisible { workspace.commandLineVisible = true; commandBar.setVisible(true); persist() }
+        let f = commandBar.field, piece = CommandLineParser.insertion(name: e.name)
+        let editor = commandLineFocused ? f.currentEditor() : nil
+        let sel = editor.map { r in r.selectedRange.location ..< r.selectedRange.location + r.selectedRange.length }
+            ?? f.stringValue.count ..< f.stringValue.count
+        let out = CommandLineParser.insert(piece, into: f.stringValue, selection: sel)
+        f.stringValue = out.text
+        editor?.selectedRange = NSRange(location: out.caret, length: 0)
+    }
+
     func submitCommandLine(_ text: String) {
         let action = CommandLineParser.parse(text)
         switch action {

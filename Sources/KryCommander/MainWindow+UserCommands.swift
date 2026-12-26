@@ -134,6 +134,7 @@ extension MainWindowController {
         case "palette": palette()
         case "commandLine": focusCommandLine()
         case "toggleCommandLine": toggleCommandLine()
+        case "insertName": insertName()
         default: if id.hasPrefix("user.") { runUserCommand(id: id) }
         }
     }

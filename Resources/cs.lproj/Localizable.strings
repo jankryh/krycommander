@@ -863,6 +863,8 @@
 "cmd.toggleCommandLine" = "Zobrazit nebo skrýt příkazový řádek";
 "menu.commandLine" = "Přejít do příkazového řádku";
 "menu.toggleCommandLine" = "Příkazový řádek";
+"cmd.insertName" = "Vložit název do příkazového řádku";
+"menu.insertName" = "Vložit název do příkazového řádku";
 "error.commandLineNotLocal" = "Příkazový řádek funguje jen v místních složkách";
 "cmdline.multiline" = "Příkazový řádek přijímá jen jeden řádek";
 "cmdline.cdUnsupported" = "cd: jen jedna obyčejná cesta ke složce";
