@@ -174,8 +174,16 @@ final class FakeRemote: RemoteTransport, @unchecked Sendable {
         final class Seen: @unchecked Sendable { var done = 0 }
         let seen = Seen()
         let task = Task { await RemoteExecutor(transport: r, trash: FolderTrash(root: t.url), journal: journal).execute(plan, progress: { seen.done = $0.doneItems }) }
-        for await _ in hung { break }   // the fake signals when the second get starts to hang, so the first file is finished; no wall-clock wait
+        // the fake signals when the second get starts to hang, so the first file is finished; the 30 s race is a hang guard only
+        let signalled = await withTaskGroup(of: Bool.self) { g in
+            g.addTask { for await _ in hung { return true }; return false }
+            g.addTask { try? await Task.sleep(for: .seconds(30)); return false }
+            let first = await g.next() ?? false
+            g.cancelAll()
+            return first
+        }
         task.cancel()
+        #expect(signalled, "the fake never reported the hanging get: the download did not reach the second file")
         let out = await task.value
         #expect(out.status == .cancelled && out.created.isEmpty && !FileManager.default.fileExists(atPath: t.path("dst/photos").path))
         #expect(!FileManager.default.fileExists(atPath: plan.staging!.path))
