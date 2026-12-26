@@ -867,5 +867,5 @@
 "error.commandLineNotLocal" = "Příkazový řádek funguje jen v místních složkách";
 "cmdline.multiline" = "Příkazový řádek přijímá jen jeden řádek";
 "cmdline.cdUnsupported" = "cd: jen jedna obyčejná cesta ke složce";
-"cmdline.placeholder" = "Příkaz pro zsh · %%s %%d %%o";
+"cmdline.placeholder" = "Příkaz pro zsh · %s %d %o";
 "cmdline.notFolder" = "Není složka: %@";

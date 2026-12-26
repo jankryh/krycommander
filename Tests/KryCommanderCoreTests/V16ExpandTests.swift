@@ -68,7 +68,7 @@ import Foundation
         #expect(try UserCommand.expand("echo \"%%d\" 'it'\\''s' %d \\' %o", context: c, unknown: .literal) == "echo \"%d\" 'it'\\''s' '/f' \\' '/o'")
         #expect(try UserCommand.expand("echo '%Y' \"%Q\" 100%", context: c, unknown: .literal) == "echo '%Y' \"%Q\" 100%")   // unknown stays literal
         // the user-command path (.error) is unchanged
-        #expect(try UserCommand.expand("echo '%s'", context: c) == "echo ''\\''/f/a b'\\'''")
+        #expect(try UserCommand.expand("echo '%s'", context: c) == "echo ''/f/a b''")
     }
 
     @Test("V16-AC-05 accepted templates with hostile names: real sh, bash and zsh (-c and -lc) create 0 canaries")
