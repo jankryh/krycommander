@@ -19,7 +19,7 @@ import Foundation
         #expect(try Self.text("RemoteDeleteSheet.swift").contains("Button(L(\"review.cancel\"), action: cancel).keyboardShortcut(.defaultAction)"))
     }
 
-    @Test("V15-AC-17 a saved sftp server is routed to the SFTP pane before any mount; no scheme://user:pw@host literal in the app sources")
+    @Test("V15-AC-17 a saved sftp server is routed to the SFTP pane before any mount; no URL with embedded credentials in the app sources")
     func routingAndSecrets() throws {
         let net = try Self.text("MainWindow+Network.swift")
         let route = try #require(net.range(of: "if !s.isMountable { openSFTP(s")), mount = try #require(net.range(of: "mounter.mount(s)"))

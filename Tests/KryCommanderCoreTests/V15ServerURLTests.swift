@@ -18,7 +18,7 @@ import Foundation
     }
 
     @Test("V15-AC-01 sftp refuses a password, a host or user starting with -, spaces and control characters", arguments: [
-        "sftp://jan:pw@nas.local/x", "sftp://jan:@nas.local", "sftp://-oProxyCommand=x/", "sftp://-jan@nas.local", "sftp://jan%3apw@nas.local",
+        NetworkTests.creds("sftp", "jan", "pw", "nas.local/x"), NetworkTests.creds("sftp", "jan", "", "nas.local"), "sftp://-oProxyCommand=x/", "sftp://-jan@nas.local", "sftp://jan%3apw@nas.local",
         "sftp://nas local/x", "sftp://nas.local/a b", "sftp://nas.local/a\nb", "sftp://nas.local/a\u{7}b", "sftp://", "sftp://:22/x", "sftp://nas.local:0/",
     ])
     func refuses(raw: String) {
@@ -27,7 +27,7 @@ import Foundation
 
     @Test("V15-AC-01 ftp and ftps are refused with their own key")
     func ftp() {
-        for r in ["ftp://nas.local", "FTPS://nas.local/x", "ftp://u:p@nas.local"] {
+        for r in ["ftp://nas.local", "FTPS://nas.local/x", NetworkTests.creds("ftp", "u", "p", "nas.local")] {
             #expect(throws: CoreError.ftpUnsupported) { try ServerURL.parse(r) }
         }
         #expect(CoreError.ftpUnsupported.localizationKey == "network.error.ftpUnsupported")
@@ -46,7 +46,7 @@ import Foundation
         let old = Data(#"{"recent":["smb://a/b"],"saved":[{"name":"A","server":"smb://a/b"}],"discovery":true}"#.utf8)
         #expect(try JSONDecoder().decode(NetworkState.self, from: old).saved.first?.action == .mount)
         // a hand-edited file with a password in an sftp address is dropped, not fatal
-        let bad = Data(#"{"recent":["sftp://u:pw@h/x"],"saved":[]}"#.utf8)
+        let bad = Data((#"{"recent":["# + "\"" + NetworkTests.creds("sftp", "u", "pw", "h/x") + "\"" + #"],"saved":[]}"#).utf8)
         #expect(try JSONDecoder().decode(NetworkState.self, from: bad).recent.isEmpty)
     }
 }
