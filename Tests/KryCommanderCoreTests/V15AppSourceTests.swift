@@ -16,7 +16,8 @@ import Foundation
             let line = try #require(try Self.text(file).split(separator: "\n").first { $0.contains(key) }, "\(file) has no \(key) button")
             #expect(!line.contains("defaultAction") && !line.contains("keyboardShortcut"), "\(file): \(line)")
         }
-        #expect(try Self.text("RemoteDeleteSheet.swift").contains("Button(L(\"review.cancel\"), action: cancel).keyboardShortcut(.defaultAction)"))
+        let delete = try Self.text("RemoteDeleteSheet.swift")
+        #expect(delete.contains("SheetButtons(cancel: cancel, primary: confirm, primaryTitle: L(\"sftp.delete.confirm\"), destructive: true)"))
     }
 
     @Test("V15-AC-17 a saved sftp server is routed to the SFTP pane before any mount; no URL with embedded credentials in the app sources")
