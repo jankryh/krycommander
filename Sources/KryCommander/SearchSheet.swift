@@ -50,7 +50,7 @@ struct SearchSheet: View {
                 .listStyle(.plain)
             Text(error ?? statusLine).font(.system(size: 11)).foregroundStyle(error == nil ? Color.secondary : Color.red)
         }
-        .padding(14).frame(width: 720, height: 480)
+        .sheetChrome(.l, height: 480)
         .onAppear { focus = focusText ? .text : .name }
         .onDisappear { task?.cancel(); debounce?.cancel() }
     }
