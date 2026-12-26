@@ -157,7 +157,7 @@ struct Order: Sendable, CustomTestStringConvertible {
         await ListingSync.settle(j.p, j.t, prepare: { i, e in
             await MainActor.run { s.prepares += 1; hook(s, s.prepares) }
             return i.prepare(e)
-        }, land: { p, t in s.landOnce(p, t) })
+        }, land: { p, t in s.prepares > 4 ? .dropped : s.landOnce(p, t) })   // bounded: a loop mutant fails instead of hanging
     }
 
     @Test("V16-AC-30 S1 settle re-prepares once")
