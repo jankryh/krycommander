@@ -21,13 +21,9 @@ struct RemoteDeleteSheet: View {
                 Text(n).font(.system(size: 12, design: .monospaced)).lineLimit(1)
             }.frame(minHeight: 100)
             Text(summary).font(.caption).foregroundStyle(.secondary)
-            HStack {
-                Spacer()
-                Button(L("review.cancel"), action: cancel).keyboardShortcut(.defaultAction)
-                Button(L("sftp.delete.confirm"), role: .destructive, action: confirm)
-            }
+            SheetButtons(cancel: cancel, primary: confirm, primaryTitle: L("sftp.delete.confirm"), destructive: true)
         }
-        .padding(16).frame(width: 480, height: 360)
+        .sheetChrome(.m, height: 360)
         .onExitCommand(perform: cancel)
     }
 }
