@@ -80,6 +80,9 @@ public enum CommandLineParser {
         return URL(fileURLWithPath: full).standardizedFileURL
     }
 
+    /// The typed text goes to zsh byte for byte: no placeholder expansion, a `%` stays a `%` (ADR 0014).
+    public static func argv(_ text: String) -> [String] { ["/bin/zsh", "-lc", text] }
+
     /// Job title: the first 60 characters of the typed text.
     public static func title(_ text: String) -> String {
         let t = text.trimmingCharacters(in: .whitespaces)

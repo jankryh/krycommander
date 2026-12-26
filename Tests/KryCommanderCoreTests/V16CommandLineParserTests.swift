@@ -74,3 +74,17 @@ import Foundation
         #expect(old.commandHistory.entries.isEmpty && old.commandLineVisible)
     }
 }
+
+@Suite struct V16CommandLineNoPlaceholderTests {
+    @Test("V16-AC-29 the command line never expands placeholders; % reaches zsh unchanged")
+    func argvIsVerbatim() throws {
+        let text = #"printf '%s\n' %d %% $HOME"#
+        #expect(CommandLineParser.argv(text) == ["/bin/zsh", "-lc", text])
+        guard FileManager.default.isExecutableFile(atPath: "/bin/zsh") else { return }
+        let p = Process(); p.executableURL = URL(fileURLWithPath: "/bin/zsh")
+        p.arguments = ["-fc", #"printf '%s|' %d %% %s"#]      // -f: no user startup files
+        let out = Pipe(); p.standardOutput = out
+        try p.run(); p.waitUntilExit()
+        #expect(String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self) == "%d|%%|%s|")
+    }
+}

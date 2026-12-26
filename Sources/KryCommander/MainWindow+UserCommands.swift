@@ -58,8 +58,8 @@ extension MainWindowController {
         do {
             let ctx = try ExpandContext.forPanes(cursor: pane.cursorTarget, targets: pane.targetEntries,
                                                  hasMarks: pane.isTree ? pane.tree?.marks.isEmpty == false : !pane.state.selection.isEmpty,
-                                                 folder: pane.state.folder, activeIsArchive: pane.zip != nil, activeIsRemote: pane.remote != nil,
-                                                 otherFolder: other.state.folder, otherIsLocal: other.zip == nil && other.remote == nil)
+                                                 folder: pane.state.folder, activeIsArchive: pane.zip != nil,
+                                                 otherFolder: other.state.folder, otherIsLocal: other.zip == nil)
             let cmd = try UserCommand.expand(u.template, context: ctx)
             if u.runInTerminal { try openInTerminal(cmd, cwd: ctx.folder); return }
             ops.run(userCommand: UserCommand.argv(cmd), cwd: ctx.folder, title: u.name) { [weak self] r in
@@ -72,7 +72,7 @@ extension MainWindowController {
         showSheet { close in UserCommandOutputView(title: title, result: r, close: close) }
     }
 
-    private func openInTerminal(_ cmd: Expansion, cwd: URL) throws {
+    private func openInTerminal(_ cmd: String, cwd: URL) throws {
         let f = FileManager.default.temporaryDirectory.appendingPathComponent("krycommander-user-\(UUID().uuidString).command")
         try UserCommand.terminalScript(cmd, cwd: cwd).write(to: f, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: f.path)
@@ -132,8 +132,6 @@ extension MainWindowController {
         case "nextTab": nextTab()
         case "prevTab": prevTab()
         case "palette": palette()
-        case "commandLine": focusCommandLine()
-        case "toggleCommandLine": toggleCommandLine()
         default: if id.hasPrefix("user.") { runUserCommand(id: id) }
         }
     }

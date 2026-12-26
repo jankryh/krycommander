@@ -7,7 +7,8 @@ import Foundation
     @Test("V16-AC-08 the command line reuses the user-command runner and expander: no own spawn, shell or quoting")
     func reuse() throws {
         let t = try V15AppSourceTests.text("MainWindow+CommandLine.swift")
-        #expect(t.contains("UserCommand.expand(") && t.contains("unknown: .literal") && t.contains("ops.run(userCommand:"))
+        #expect(t.contains("CommandLineParser.argv(") && t.contains("ops.run(userCommand:"))
+        #expect(!t.contains("expand"), "no expansion on the command line")
         #expect(t.contains("CommandLineParser.parse("))
         for banned in ["posix_spawn", "Process(", "/bin/sh", "shellQuote", "NSTask"] { #expect(!t.contains(banned), "\(banned)") }
         let bar = try V15AppSourceTests.text("CommandLineBar.swift")

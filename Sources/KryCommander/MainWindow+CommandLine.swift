@@ -47,25 +47,12 @@ extension MainWindowController {
         case .back: pane.goBack()
         case .cd(let t): changeFolder(pane, CommandLineParser.resolve(t, folder: pane.state.folder, home: FileManager.default.homeDirectoryForCurrentUser))
         case .run(let cmdText):
-            do {
-                let ctx = try expandContext()
-                let cmd = try UserCommand.expand(cmdText, context: ctx, unknown: .literal)
-                let title = CommandLineParser.title(cmdText)
-                ops.run(userCommand: UserCommand.argv(cmd), cwd: ctx.folder, title: title) { [weak self] r in
-                    DispatchQueue.main.async { self?.showUserCommandOutput(title, r) }
-                }
-            } catch { alert(message(for: error)) }      // expandContext and expand throw CoreError
+            let title = CommandLineParser.title(cmdText)   // no expansion: the text reaches zsh unchanged
+            ops.run(userCommand: CommandLineParser.argv(cmdText), cwd: pane.state.folder, title: title) { [weak self] r in
+                DispatchQueue.main.async { self?.showUserCommandOutput(title, r) }
+            }
         case .empty, .refuse: break
         }
-    }
-
-    /// Same context as a user command (one expander); the remote/archive checks mirror `runUserCommand`.
-    private func expandContext() throws(CoreError) -> ExpandContext {
-        let pane = active
-        return try ExpandContext.forPanes(cursor: pane.cursorTarget, targets: pane.targetEntries,
-                                          hasMarks: pane.isTree ? pane.tree?.marks.isEmpty == false : !pane.state.selection.isEmpty,
-                                          folder: pane.state.folder, activeIsArchive: pane.zip != nil, activeIsRemote: pane.remote != nil,
-                                          otherFolder: other.state.folder, otherIsLocal: other.zip == nil && other.remote == nil)
     }
 
     /// The folder check stays off the main thread (a dead network volume would block the UI).

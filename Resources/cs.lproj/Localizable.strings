@@ -637,9 +637,6 @@
 "diff.notDownloaded" = "Soubor není stažený z iCloudu; nejdřív ho stáhni";
 "error.noTarget" = "Pro %@ není co dosadit";
 "error.invalidPlaceholder" = "Neznámý zástupný znak %@";
-"error.placeholderQuoted" = "Zástupné znaky musí stát mimo uvozovky a ne hned za $ nebo \\ (%@); pro doslovné %% napiš %%%%";
-"error.unsafeName" = "Název souboru „%@“ obsahuje $, `, =, ++ nebo --; přejmenuj ho nebo spusť příkaz v Terminálu";
-"error.tooManyTargets" = "Příliš mnoho položek pro jeden příkaz (%@); vyber méně souborů";
 "network.error.ftpUnsupported" = "FTP a FTPS nejsou podporované (posílají data nešifrovaně). Použij sftp://.";
 "error.unsafeSocketDir" = "Složka pro spojení %@ není soukromá (cizí vlastník, oprávnění nebo odkaz), proto ji nepoužívám";
 "error.invalidRemotePath" = "Cestu na serveru nelze použít: %@";
@@ -869,5 +866,5 @@
 "error.commandLineNotLocal" = "Příkazový řádek funguje jen v místních složkách";
 "cmdline.multiline" = "Příkazový řádek přijímá jen jeden řádek";
 "cmdline.cdUnsupported" = "cd: jen jedna obyčejná cesta ke složce";
-"cmdline.placeholder" = "Příkaz pro zsh · %s %d %o";
+"cmdline.placeholder" = "Příkaz pro zsh";
 "cmdline.notFolder" = "Není složka: %@";
