@@ -6,8 +6,9 @@ import KryCommanderCore
 @MainActor final class CommandLineBar: NSView, NSTextFieldDelegate {
     static let height: CGFloat = 26
     let field = NSTextField()
-    private let prompt = themedLabel(color: Theme.muted)
+    private let prompt = themedLabel(color: Theme.accent)
     private let box = BoxView()
+    private let inset = BoxView()   // the field's own border and background, so the bar does not read as a status line
     private var heightConstraint: NSLayoutConstraint?
     var onSubmit: ((String) -> Void)?
     var onEscape: (() -> Void)?
@@ -21,12 +22,13 @@ import KryCommanderCore
         box.fill = Theme.appBg; box.edges = [.top]; box.translatesAutoresizingMaskIntoConstraints = false
         prompt.lineBreakMode = .byTruncatingMiddle
         prompt.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        field.translatesAutoresizingMaskIntoConstraints = false
+        field.translatesAutoresizingMaskIntoConstraints = false; inset.translatesAutoresizingMaskIntoConstraints = false
+        inset.fill = Theme.paneBg; inset.line = Theme.controlBorder; inset.edges = [.top, .bottom, .left, .right]
         field.font = Theme.mono; field.isBordered = false; field.drawsBackground = false; field.focusRingType = .none
         field.textColor = Theme.text; field.delegate = self
         field.cell?.usesSingleLineMode = true; field.cell?.isScrollable = true; field.lineBreakMode = .byClipping
         field.placeholderString = L("cmdline.placeholder"); field.setAccessibilityLabel(L("menu.commandLine"))
-        addSubview(box); box.addSubview(prompt); box.addSubview(field)
+        addSubview(box); box.addSubview(prompt); box.addSubview(inset); inset.addSubview(field)
         let h = heightAnchor.constraint(equalToConstant: Self.height)
         heightConstraint = h
         NSLayoutConstraint.activate([h,
@@ -34,8 +36,10 @@ import KryCommanderCore
             box.leadingAnchor.constraint(equalTo: leadingAnchor), box.trailingAnchor.constraint(equalTo: trailingAnchor),
             prompt.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 10), prompt.centerYAnchor.constraint(equalTo: box.centerYAnchor),
             prompt.widthAnchor.constraint(lessThanOrEqualTo: box.widthAnchor, multiplier: 0.4),
-            field.leadingAnchor.constraint(equalTo: prompt.trailingAnchor, constant: 6), field.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -10),
-            field.centerYAnchor.constraint(equalTo: box.centerYAnchor)])
+            inset.leadingAnchor.constraint(equalTo: prompt.trailingAnchor, constant: 6), inset.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -10),
+            inset.topAnchor.constraint(equalTo: box.topAnchor, constant: 3), inset.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -3),
+            field.leadingAnchor.constraint(equalTo: inset.leadingAnchor, constant: 6), field.trailingAnchor.constraint(equalTo: inset.trailingAnchor, constant: -6),
+            field.centerYAnchor.constraint(equalTo: inset.centerYAnchor)])
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -44,6 +48,8 @@ import KryCommanderCore
     var isEditing: Bool { (window?.firstResponder as? NSTextView)?.delegate === field }
 
     func controlTextDidChange(_ n: Notification) { onEdit?() }
+    func controlTextDidBeginEditing(_ n: Notification) { inset.line = Theme.accent; inset.needsDisplay = true }   // focus ring replacement
+    func controlTextDidEndEditing(_ n: Notification) { inset.line = Theme.controlBorder; inset.needsDisplay = true }
 
     func control(_ c: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
         switch sel {
