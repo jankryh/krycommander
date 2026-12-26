@@ -17,7 +17,7 @@ import KryCommanderCore
 @MainActor final class MainWindowController: NSWindowController, NSWindowDelegate {
     let left: PaneViewController, right: PaneViewController
     let ops = OperationsController()
-    let ql = QuickLookController()
+    let ql = QuickLookController(), commandBar = CommandLineBar()
     let status = themedLabel("", color: Theme.secondary)
     private let freeSpace = themedLabel(color: Theme.muted)
     let jobsButton = NSButton(title: "", target: nil, action: nil)
@@ -74,7 +74,7 @@ import KryCommanderCore
         let bar = BoxView(); bar.fill = Theme.headerBg; bar.edges = [.top]; bar.translatesAutoresizingMaskIntoConstraints = false
         bar.addSubview(status); bar.addSubview(freeSpace); bar.addSubview(jobsButton); setupJobsButton()
         let titleBand = TitleBarBand(); titleBand.translatesAutoresizingMaskIntoConstraints = false
-        for v in [titleBand, split, actions, bar, railHost] { root.addSubview(v) }
+        for v in [titleBand, split, actions, bar, railHost] { root.addSubview(v) }; installCommandLine(in: root, above: actions)
         NSLayoutConstraint.activate([titleBand.topAnchor.constraint(equalTo: root.topAnchor), titleBand.heightAnchor.constraint(equalToConstant: 28),
                                      titleBand.leadingAnchor.constraint(equalTo: root.leadingAnchor), titleBand.trailingAnchor.constraint(equalTo: root.trailingAnchor)])
         railHost.translatesAutoresizingMaskIntoConstraints = false
@@ -86,7 +86,7 @@ import KryCommanderCore
             railBox.topAnchor.constraint(equalTo: railHost.topAnchor), railBox.bottomAnchor.constraint(equalTo: railHost.bottomAnchor),
             railBox.leadingAnchor.constraint(equalTo: railHost.leadingAnchor), railBox.trailingAnchor.constraint(equalTo: railHost.trailingAnchor),
             split.topAnchor.constraint(equalTo: root.topAnchor, constant: 28), split.leadingAnchor.constraint(equalTo: railHost.trailingAnchor),
-            split.trailingAnchor.constraint(equalTo: root.trailingAnchor), split.bottomAnchor.constraint(equalTo: actions.topAnchor),
+            split.trailingAnchor.constraint(equalTo: root.trailingAnchor), split.bottomAnchor.constraint(equalTo: commandBar.topAnchor),
             actions.leadingAnchor.constraint(equalTo: root.leadingAnchor), actions.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             actions.bottomAnchor.constraint(equalTo: bar.topAnchor),
             bar.leadingAnchor.constraint(equalTo: root.leadingAnchor), bar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
@@ -111,7 +111,7 @@ import KryCommanderCore
                 if p.remote != nil { self?.remoteUpload(urls, to: p) } else { self?.review(kind, urls, into: p.state.folder) }
             }
             p.onError = { [weak self] e in self?.alert(message(for: e)) }
-            p.onNavigate = { [weak self] url in self?.workspace.recent.visitFolder(url) }
+            p.onNavigate = { [weak self] url in self?.workspace.recent.visitFolder(url); self?.updateCommandLinePrompt() }
             p.onTabsChanged = { [weak self] in self?.persist() }
             p.onStatus = { [weak self] in self?.status.stringValue = $0 }
             p.onRename = { [weak self] name, url in self?.renameTo(name, url) }
@@ -132,14 +132,14 @@ import KryCommanderCore
         ql.currentURL = { [weak self] in self?.active.cursorURL.flatMap { $0.isFileURL && !Cloud.isPlaceholder($0) ? $0 : nil } }   // Quick Look would download a placeholder (ADR 0013)
         errorReporter = { [weak self] key in Task { @MainActor in self?.usage.log(.error(key: key)) } }
         KryApplication.onAction = { [weak self] sel, sender in self?.logAction(sel, sender: sender) }
-        KryApplication.veto = { [weak self] sel in self?.sftpVeto(sel) ?? false }
+        KryApplication.veto = { [weak self] sel in (self?.commandLineVeto(sel) ?? false) || (self?.sftpVeto(sel) ?? false) }
         left.reload(); right.reload()
         left.isActive = true; updateFreeSpace()
         DispatchQueue.main.async { self.left.focus() }
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    func activate(_ p: PaneViewController) { active = p; left.isActive = p === left; right.isActive = p === right; updateFreeSpace(); layoutPreview() }
+    func activate(_ p: PaneViewController) { active = p; updateCommandLinePrompt(); left.isActive = p === left; right.isActive = p === right; updateFreeSpace(); layoutPreview() }
     func switchPane() { let n = other; activate(n); n.focus() }
 
     func alert(_ text: String) { showAlert(text) }

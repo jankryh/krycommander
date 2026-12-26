@@ -68,7 +68,7 @@ extension MainWindowController {
         } catch let e as CoreError { alert(message(for: e)) } catch { alert(error.localizedDescription) }
     }
 
-    private func showUserCommandOutput(_ title: String, _ r: UserCommandResult) {
+    func showUserCommandOutput(_ title: String, _ r: UserCommandResult) {
         showSheet { close in UserCommandOutputView(title: title, result: r, close: close) }
     }
 
@@ -132,6 +132,8 @@ extension MainWindowController {
         case "nextTab": nextTab()
         case "prevTab": prevTab()
         case "palette": palette()
+        case "commandLine": focusCommandLine()
+        case "toggleCommandLine": toggleCommandLine()
         default: if id.hasPrefix("user.") { runUserCommand(id: id) }
         }
     }

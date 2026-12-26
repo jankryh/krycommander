@@ -115,6 +115,8 @@ import KryCommanderCore
             item("menu.hidden", #selector(MainWindowController.toggleHidden), ".", [.command, .shift]),
             item("menu.branchView", #selector(MainWindowController.branchView)),
             item("menu.gitColumn", #selector(MainWindowController.toggleGitColumn)),
+            item("menu.toggleCommandLine", #selector(MainWindowController.toggleCommandLine)),
+            item("menu.commandLine", #selector(MainWindowController.focusCommandLine)),
             item("menu.refresh", #selector(MainWindowController.refresh), "r"),
             item("menu.folderSizes", #selector(MainWindowController.folderSizes), "l"),
             .separator(),

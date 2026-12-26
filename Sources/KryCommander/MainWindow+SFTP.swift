@@ -248,6 +248,9 @@ extension MainWindowController {
 /// Menu items of the commands in `notOnSFTP` are disabled (with the tooltip) while the active pane shows a server.
 extension MainWindowController: NSMenuItemValidation {
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(toggleCommandLine) { item.state = workspace.commandLineVisible ? .on : .off }
+        // field focused: item-acting keys are text edits (forwarded by commandLineVeto) or off; ⌘⌫ never trashes files
+        if let a = item.action, commandLineFocused, Self.itemActing.contains(a), !Self.commandLineForwarded.contains(a) { return false }
         guard let a = item.action, Self.notOnSFTP.contains(a) else { return true }
         let remote = active.remote != nil
         item.toolTip = remote ? L("sftp.unavailable") : nil
