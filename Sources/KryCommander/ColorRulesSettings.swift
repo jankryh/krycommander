@@ -10,7 +10,7 @@ extension MainWindowController {
                 guard let self else { return }
                 self.workspace.colorRules = ColorRules(rules)
                 self.persist()
-                for p in [self.left, self.right] { p.table.reloadData(); p.refreshView() }
+                for p in [self.left, self.right] { p.canvas?.stamp = nil; p.table.reloadData(); p.refreshView() }
             }, close: close)
         }
     }

@@ -567,7 +567,7 @@ import KryCommanderCore
     @objc func viewThumbnails() { active.setMode(.thumbnails) }
     func setThumbnailSize(_ v: Int) {
         workspace.thumbnailSize = ThumbnailSize.clamp(v)
-        for p in [left, right] { p.thumbSlider.integerValue = workspace.thumbnailSize; p.renderMode() }
+        for p in [left, right] { p.thumbSlider.integerValue = workspace.thumbnailSize; p.canvas?.stamp = nil; p.renderMode() }
         persist()
     }
     @objc func toggleHidden() { showHidden.toggle(); for p in [left, right] { p.showHidden = showHidden; p.reload() } }

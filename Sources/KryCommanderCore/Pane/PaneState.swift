@@ -5,14 +5,16 @@ public enum CursorMove: Sendable { case up, down, pageUp(Int), pageDown(Int), ho
 /// One pane: entries + filter + sort + cursor + selection. Pure value, no I/O.
 public struct PaneState: Sendable {
     public private(set) var folder: URL
-    public private(set) var visible: [Entry] = []          // filtered + sorted
+    public private(set) var visible: [Entry] = [] { didSet { revision &+= 1 } }         // filtered + sorted
+    /// Changes whenever the rows or the marks change, never on a cursor move: the canvases rebuild their items only then (V16-AC-23).
+    public private(set) var revision = 0
     public var filter: String = "" { didSet { refilter() } }
     public var sort: SortSpec { didSet { if sort != oldValue { resort() } } }
     /// Computed folder sizes by name (M2-AC-23); used by size sorting only.
     public var folderSizes: [String: Int64] = [:] { didSet { if sort.key == .size { resort() } } }
     /// Finder kind text of an entry, injected by the app; read only when sorting by Kind (1.4).
     public var kindName: @Sendable (Entry) -> String = { _ in "" } { didSet { if sort.key == .kind { resort() } } }
-    public private(set) var selection: Set<String> = []     // names
+    public private(set) var selection: Set<String> = [] { didSet { revision &+= 1 } }     // names
     /// Sorted once (by `prepare`); filtering keeps this order. `allFolded` is parallel: the folded names the filter reads.
     var all: [Entry] = []
     var allFolded: [String] = []

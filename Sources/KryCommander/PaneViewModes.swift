@@ -59,10 +59,17 @@ extension PaneViewController {
             c.items = t.rows.map { CanvasItem(name: $0.name, url: $0.url, isFolder: true, marked: t.marks.contains($0.url.path), depth: $0.depth, expanded: $0.expanded, tint: tint(for: $0.name, folder: true)) }
             c.cursor = t.cursor
         default:
-            c.items = state.visible.map { e in
-                CanvasItem(name: e.name, url: e.url, isFolder: e.kind == .directory, isPackage: e.isPackage, marked: state.selection.contains(e.id), badge: cloudBadge(e) + gitBadge(e), tint: tint(for: e.name, folder: e.kind == .directory))
-            }
-            c.cursor = state.cursor
+            // items depend on rows, marks, badges and colour rules; `stamp` is cleared where badges or rules change (V16-AC-23)
+            if c.stamp != state.revision || c.items.count != state.visible.count {
+                c.items = state.visible.map { e in
+                    CanvasItem(name: e.name, url: e.url, isFolder: e.kind == .directory, isPackage: e.isPackage, marked: state.selection.contains(e.id), badge: cloudBadge(e) + gitBadge(e), tint: tint(for: e.name, folder: e.kind == .directory))
+                }
+                c.stamp = state.revision
+                c.cursor = state.cursor
+            } else if !(c is ThumbCanvas) || (c as? ThumbCanvas)?.folder == state.folder {
+                if c.cursor != state.cursor { c.moveCursor(to: state.cursor) }   // cursor move only: two cells, no rebuild
+                updateChrome(); return
+            } else { c.cursor = state.cursor }
         }
         if let t = c as? ThumbCanvas {
             t.cell = CGFloat(host?.workspace.thumbnailSize ?? ThumbnailSize.default)

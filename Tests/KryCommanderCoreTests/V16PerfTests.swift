@@ -184,3 +184,31 @@ private func oldSorted(_ entries: [Entry], by spec: SortSpec) -> [Entry] {
         #expect(asked <= 120 && next.cancel.count == 30 && next.start.count == 30)
     }
 }
+
+@Suite struct V16CanvasSourceTests {
+    @Test("V16-AC-22 canvas items are rebuilt only when the model revision changes; a cursor move redraws two cells; every input that changes an item clears the stamp")
+    func canvasStamp() throws {
+        let m = try V15AppSourceTests.text("PaneViewModes.swift")
+        #expect(m.contains("c.stamp != state.revision") && m.contains("c.moveCursor(to: state.cursor)"))
+        #expect(try V15AppSourceTests.text("ModeCanvas.swift").contains("func moveCursor(to new: Int?)"))
+        for (f, what) in [("MainWindow+Cloud.swift", "cloud badges"), ("GitBadges.swift", "git badges"), ("ColorRulesSettings.swift", "colour rules"), ("MainWindowController.swift", "thumbnail size")] {
+            #expect(try V15AppSourceTests.text(f).contains("canvas?.stamp = nil"), "\(f): \(what) must invalidate the items")
+        }
+        #expect(try V15AppSourceTests.text("PaneViewController.swift").components(separatedBy: "\n").count - 1 <= 577)
+        #expect(try V15AppSourceTests.text("MainWindowController.swift").components(separatedBy: "\n").count - 1 <= 630)
+    }
+
+    @Test("V16-AC-22 PaneState.revision changes with rows and marks, not with the cursor")
+    func revision() {
+        var p = PaneState(folder: URL(fileURLWithPath: "/perf/sub"))
+        p.load(Array(PerfFixture.entries(50)))
+        let r0 = p.revision
+        p.move(.down); p.move(.down); p.focus(p.visible[5].id)
+        #expect(p.revision == r0, "a cursor move must not change the revision")
+        p.toggleMark(advance: false)
+        #expect(p.revision != r0)
+        let r1 = p.revision
+        p.filter = "file"
+        #expect(p.revision != r1)
+    }
+}
