@@ -67,29 +67,31 @@ private func oldSorted(_ entries: [Entry], by spec: SortSpec) -> [Entry] {
         #expect(p.visible.dropFirst().map(\.id) == oldSorted(es, by: SortSpec(key: .size)).map(\.id))
     }
 
-    @Test("V16-AC-18 a header click during an in-flight load: the loader sees a stale listing, re-prepares it off the caller, and load never sorts")
-    func loadAfterAdopt() {
-        let es = Array(Self.e100k.prefix(5_000))
-        var p = PaneState(folder: URL(fileURLWithPath: "/perf/sub"))
-        let inFlight = PaneState.prepare(es, sort: p.sort)              // the loader's listing, prepared for the old key
-        let spec = SortSpec(key: .ext, ascending: false)
-        p.adopt(PaneState.prepare(p.unfilteredEntries, sort: spec))      // the click lands meanwhile
-        #expect(!p.isCurrent(inFlight), "the loader must notice the stale key")
-        let again = PaneState.prepare(inFlight.entries, sort: p.sort, folderSizes: p.folderSizes, kind: p.kindName)   // off main
-        #expect(p.isCurrent(again))
-        p.load(again)
-        #expect(p.stats.sorts == 0 && p.stats.folds == 0, "load sorted on the caller")
-        #expect(p.visible.dropFirst().map(\.id) == oldSorted(es, by: spec).map(\.id))
-    }
-
-    @Test("V16-AC-18 every loader passes its listing through current(_:gen:) before state.load; sort(_:) never assigns state.sort")
-    func loadersCurrent() throws {
+    @Test("V16-AC-30 every loader starts a ticket and lands through settle; no app source loads, adopts or sorts the state itself")
+    func loadersSettle() throws {
         for f in ["PaneViewController.swift", "PaneViewController+Branch.swift", "SFTPPane.swift", "ZipPane.swift"] {
             let t = try V15AppSourceTests.text(f)
-            #expect(t.contains("self.current(listed, gen: gen)") && t.contains("self.state.load(prepared)"), "\(f)")
+            #expect(t.contains("sync.loadStarted()") && t.contains("self.settle(listed, t)"), "\(f)")
         }
-        let p = try V15AppSourceTests.text("PaneViewController+Prepare.swift")
-        #expect(p.contains("state.isCurrent(p)") && !p.contains("state.sort ="), "sort(_:) assigns state.sort on main")
+        for f in try FileManager.default.contentsOfDirectory(atPath: V15AppSourceTests.dir.path) where f.hasSuffix(".swift") {
+            let t = try V15AppSourceTests.text(f)
+            for banned in ["state.load(", "state.adopt(", "state.sort =", "loadGeneration", "sortGeneration", "pendingSort"] {
+                #expect(!t.contains(banned), "\(f) contains \(banned)")
+            }
+        }
+    }
+
+    @Test("V16-AC-30 loadTab resets the pane's ListingSync instead of replacing it; the only ListingSync( is the stored property")
+    func loadTabResets() throws {
+        let lines = try V15AppSourceTests.text("PaneViewController.swift").components(separatedBy: "\n")
+        let i = try #require(lines.firstIndex { $0.contains("func loadTab()") })
+        let body = lines[i..<min(i + 9, lines.count)].joined(separator: "\n")
+        #expect(body.contains("sync.reset(") && !body.contains("ListingSync("))
+        var n = 0
+        for f in try FileManager.default.contentsOfDirectory(atPath: V15AppSourceTests.dir.path) where f.hasSuffix(".swift") {
+            n += try V15AppSourceTests.text(f).components(separatedBy: "ListingSync(").count - 1
+        }
+        #expect(n == 1)
     }
 
     @Test("V16-AC-23 loadTab replaces the state, so it must drop the canvas stamp (revision restarts at the same value for any folder)")
@@ -118,9 +120,9 @@ private func oldSorted(_ entries: [Entry], by spec: SortSpec) -> [Entry] {
     func sortOffMain() throws {
         let t = try V15AppSourceTests.text("PaneViewController+Prepare.swift")
         let lines = t.components(separatedBy: "\n")
-        let i = try #require(lines.firstIndex { $0.contains("prep.prepare(entries)") }, "sort does not prepare")
-        #expect(lines[max(0, i - 3)...i].contains { $0.contains("Task.detached") })
-        #expect(t.contains("gen == self.sortGeneration") && t.contains("self.state.adopt(prepared)"))
+        let i = try #require(lines.firstIndex { $0.contains("Task.detached") && $0.contains("prep.prepare(rows)") }, "sort does not prepare off main")
+        #expect(lines[i].contains("prep.prepare(rows)"))
+        #expect(t.contains("prepareInput: PrepareInput { sync.input(state) }") && !t.contains("state.sort"), "prepareInput must read sync.want")
         let c = try V15AppSourceTests.text("PaneViewController.swift")
         #expect(!c.contains("state.sort = state.sort.toggled"), "the controller sorts on main again")
         for f in try FileManager.default.contentsOfDirectory(atPath: V15AppSourceTests.dir.path) where f.hasSuffix(".swift") {
