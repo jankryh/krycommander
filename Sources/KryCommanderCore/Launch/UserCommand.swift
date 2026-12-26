@@ -36,8 +36,9 @@ extension ExpandContext {
     /// The context for the active pane. `cursor` and `targets` come from the pane's own mode (Tree: its folder rows).
     /// An archive pane (virtual URLs) is no target for a shell command; an archive or remote other pane gives no `%o`.
     public static func forPanes(cursor: Entry?, targets: [Entry], hasMarks: Bool, folder: URL, activeIsArchive: Bool,
-                                otherFolder: URL?, otherIsLocal: Bool) throws(CoreError) -> ExpandContext {
+                                activeIsRemote: Bool = false, otherFolder: URL?, otherIsLocal: Bool) throws(CoreError) -> ExpandContext {
         guard !activeIsArchive else { throw .noTarget("archive") }
+        guard !activeIsRemote else { throw .noTarget("sftp") }
         return ExpandContext(cursor: cursor?.url, marked: hasMarks ? targets.map(\.url) : [], folder: folder,
                              otherFolder: otherIsLocal ? otherFolder : nil)
     }
@@ -46,7 +47,11 @@ extension ExpandContext {
 extension UserCommand {
     /// One left-to-right pass over the template: `%f` `%F` `%s` `%d` `%o` `%%`. Every substituted value is a single
     /// POSIX single-quoted word and is never scanned again, so a `%` inside a file name stays literal.
-    public static func expand(_ template: String, context c: ExpandContext) throws(CoreError) -> String {
+    /// `unknown`: user commands reject an unknown `%x`; the command line keeps it literally (`date +%Y`).
+    public enum UnknownPlaceholder: Sendable { case error, literal }
+
+    public static func expand(_ template: String, context c: ExpandContext,
+                              unknown: UnknownPlaceholder = .error) throws(CoreError) -> String {
         func cursorURL(_ token: String) throws(CoreError) -> URL {
             guard let u = c.cursor, u.lastPathComponent != PaneState.parentRowName, !u.lastPathComponent.isEmpty else {
                 throw .noTarget(token)
@@ -58,7 +63,10 @@ extension UserCommand {
             let ch = template[i]
             guard ch == "%" else { out.append(ch); i = template.index(after: i); pos += 1; continue }
             let next = template.index(after: i)
-            guard next < template.endIndex else { throw .invalidPlaceholder("%@\(pos + 1)") }
+            guard next < template.endIndex else {
+                if unknown == .literal { out.append(ch); break }   // a trailing `%` (`50%`)
+                throw .invalidPlaceholder("%@\(pos + 1)")
+            }
             let tok = template[next]
             switch tok {
             case "%": out += "%"
@@ -71,7 +79,9 @@ extension UserCommand {
             case "o":
                 guard let o = c.otherFolder else { throw .noTarget("%o") }
                 out += LaunchCommand.shellQuote(o.path)
-            default: throw .invalidPlaceholder("%\(tok)@\(pos + 1)")
+            default:
+                guard unknown == .literal else { throw .invalidPlaceholder("%\(tok)@\(pos + 1)") }
+                out.append(ch); i = next; pos += 1; continue   // `%` stays, the next character is read normally
             }
             i = template.index(after: next); pos += 2
         }

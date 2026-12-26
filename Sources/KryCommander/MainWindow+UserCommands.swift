@@ -58,8 +58,8 @@ extension MainWindowController {
         do {
             let ctx = try ExpandContext.forPanes(cursor: pane.cursorTarget, targets: pane.targetEntries,
                                                  hasMarks: pane.isTree ? pane.tree?.marks.isEmpty == false : !pane.state.selection.isEmpty,
-                                                 folder: pane.state.folder, activeIsArchive: pane.zip != nil,
-                                                 otherFolder: other.state.folder, otherIsLocal: other.zip == nil)
+                                                 folder: pane.state.folder, activeIsArchive: pane.zip != nil, activeIsRemote: pane.remote != nil,
+                                                 otherFolder: other.state.folder, otherIsLocal: other.zip == nil && other.remote == nil)
             let cmd = try UserCommand.expand(u.template, context: ctx)
             if u.runInTerminal { try openInTerminal(cmd, cwd: ctx.folder); return }
             ops.run(userCommand: UserCommand.argv(cmd), cwd: ctx.folder, title: u.name) { [weak self] r in
