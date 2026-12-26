@@ -27,6 +27,17 @@ import Foundation
         #expect(t.contains("editor.deleteToBeginningOfParagraph"))
     }
 
+    @Test("V16-AC-09 the prompt follows tab changes, ZIP and SFTP navigation of the active pane")
+    func promptFollows() throws {
+        let w = try V15AppSourceTests.text("MainWindowController.swift")
+        #expect(w.contains("p.onTabsChanged = { [weak self] in self?.persist(); self?.updateCommandLinePrompt() }"))
+        // every folder change that skips onNavigate fires onTabsChanged: tab switch, remote go, ZIP enter, mode change
+        #expect(try V15AppSourceTests.text("PaneViewController.swift").contains("updateTabBar(); onTabsChanged?()"))
+        #expect(try V15AppSourceTests.text("ZipPane.swift").contains("reload(focus: name); onTabsChanged?()"))
+        #expect(try V15AppSourceTests.text("SFTPPane.swift").contains("reloadRemote(focus: name); onTabsChanged?()"))
+        #expect(try V15AppSourceTests.text("ZipPane.swift").contains("reloadZip(); onTabsChanged?()"))
+    }
+
     @Test("V16-AC-27 MainWindowController.swift does not grow; new files stay under 600 lines")
     func sizes() throws {
         func lines(_ f: String) throws -> Int { try V15AppSourceTests.text(f).split(separator: "\n", omittingEmptySubsequences: false).count - 1 }

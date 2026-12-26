@@ -59,9 +59,22 @@ extension UserCommand {
             return u
         }
         var out = "", i = template.startIndex, pos = 0
+        // POSIX quote state of the user's own text (`.literal` only): a value is one single-quoted word, so inside the
+        // user's quotes, after a backslash or after `$` it would turn the file name into shell code.
+        var quote: Character?, escaped = false, afterDollar = false
         while i < template.endIndex {
             let ch = template[i]
-            guard ch == "%" else { out.append(ch); i = template.index(after: i); pos += 1; continue }
+            guard ch == "%" else {
+                if escaped { escaped = false }
+                else if quote == "'" { if ch == "'" { quote = nil } }
+                else if ch == "\\" { escaped = true }
+                else if quote == "\"" { if ch == "\"" { quote = nil } }
+                else if ch == "'" || ch == "\"" { quote = ch }
+                afterDollar = quote == nil && !escaped && ch == "$"
+                out.append(ch); i = template.index(after: i); pos += 1; continue
+            }
+            let wasQuoted = quote != nil || escaped || afterDollar
+            escaped = false; afterDollar = false
             let next = template.index(after: i)
             guard next < template.endIndex else {
                 if unknown == .literal { out.append(ch); break }   // a trailing `%` (`50%`)
@@ -70,6 +83,7 @@ extension UserCommand {
             let tok = template[next]
             switch tok {
             case "%": out += "%"
+            case _ where wasQuoted && unknown == .literal && "fFsdo".contains(tok): throw .placeholderQuoted("%\(tok)")
             case "f": out += LaunchCommand.shellQuote(try cursorURL("%f").path)
             case "F": out += LaunchCommand.shellQuote(try cursorURL("%F").lastPathComponent)   // a leading `-` stays: the user writes `--`
             case "s":

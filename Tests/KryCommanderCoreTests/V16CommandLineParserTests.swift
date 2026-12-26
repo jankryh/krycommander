@@ -21,7 +21,7 @@ import Foundation
         for t in ["cd x && ls", "cd x; ls", "cd x | cat", "cd x &", "cd x > out", "cd x 'y;z' ; ls", "cd 'unterminated", "echo 'a"] {
             #expect(CommandLineParser.parse(t) == .run(t), "\(t)")
         }
-        for t in ["cd a b", "cd -P x", "cd $HOME", "cd \"$x\"", "cd `pwd`", "cd *", "cd ~bob", "cd {a,b}", "cd ''", "cd '~'"] {
+        for t in ["cd a b", "cd -P x", "cd -L", "cd $HOME", "cd \"$x\"", "cd `pwd`", "cd *", "cd ~bob", "cd {a,b}", "cd ''", "cd '~'"] {
             #expect(CommandLineParser.parse(t) == .refuse(.cdUnsupported), "\(t)")
         }
         // a `;` inside quotes is part of the name
@@ -56,6 +56,9 @@ import Foundation
         #expect(h.entries == ["a", "b", "a"])
         for i in 0..<150 { h.record("c\(i)") }
         #expect(h.entries.count == 100 && h.entries.last == "c149" && h.entries.first == "c50")
+        let big = try JSONEncoder().encode((0..<1500).map { "h\($0)" })
+        let decoded = try JSONDecoder().decode(CommandHistory.self, from: big).entries
+        #expect(decoded.count == 100 && decoded.first == "h1400" && decoded.last == "h1499")
         var n = CommandHistory(); n.record("one"); n.record("two")
         #expect(n.newer() == nil)
         #expect(n.older(draft: "typed") == "two" && n.older(draft: "x") == "one" && n.older(draft: "x") == nil)

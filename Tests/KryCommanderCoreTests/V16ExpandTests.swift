@@ -53,6 +53,43 @@ import Foundation
         #expect(!FileManager.default.fileExists(atPath: "x"))
     }
 
+    static let hostile = ["$(touch CANARY5)", "a\\'$(touch CANARY6)'", "`touch CANARY7`"]
+
+    @Test("V16-AC-05 a value placeholder inside the user's quotes or right after $ or a backslash is refused; %% is always fine")
+    func quoted() throws {
+        let c = ExpandContext(cursor: URL(fileURLWithPath: "/f/a b"), folder: URL(fileURLWithPath: "/f"), otherFolder: URL(fileURLWithPath: "/o"))
+        let bad = ["printf '%s\\n' x", "echo \"%s\"", "git log --format='%s'", "date '+%d'", "echo $%s", "ls \\%s", "echo \"x%dy\"", "echo '%f'",
+                   "echo \"%F\"", "echo 'a' '%o'", "echo \"it's\" \"%s\""]
+        for t in bad { #expect(throws: CoreError.self, "\(t)") { try UserCommand.expand(t, context: c, unknown: .literal) } }
+        #expect(throws: CoreError.placeholderQuoted("%s")) { try UserCommand.expand("echo '%s'", context: c, unknown: .literal) }
+        #expect(try UserCommand.expand("date +%Y-%m-%d", context: c, unknown: .literal) == "date +%Y-%m-'/f'")
+        #expect(try UserCommand.expand("ls %s", context: c, unknown: .literal) == "ls '/f/a b'")
+        #expect(try UserCommand.expand("printf '%%s\\n' %s", context: c, unknown: .literal) == "printf '%s\\n' '/f/a b'")
+        #expect(try UserCommand.expand("echo \"%%d\" 'it'\\''s' %d \\' %o", context: c, unknown: .literal) == "echo \"%d\" 'it'\\''s' '/f' \\' '/o'")
+        #expect(try UserCommand.expand("echo '%Y' \"%Q\" 100%", context: c, unknown: .literal) == "echo '%Y' \"%Q\" 100%")   // unknown stays literal
+        // the user-command path (.error) is unchanged
+        #expect(try UserCommand.expand("echo '%s'", context: c) == "echo ''\\''/f/a b'\\'''")
+    }
+
+    @Test("V16-AC-05 accepted templates with hostile names: real sh, bash and zsh (-c and -lc) create 0 canaries")
+    func acceptedCanaries() throws {
+        let t = try TempDir.make()
+        for n in Self.hostile { try t.add(n, .file("x")) }
+        var ran = 0
+        for shell in ["/bin/sh", "/bin/bash", "/usr/bin/bash", "/bin/zsh", "/usr/bin/zsh"] where FileManager.default.isExecutableFile(atPath: shell) {
+            for tmpl in ["ls %s", "printf '%%s\\n' %s", "echo +%Y-%m-%d %s", "echo %s%d"] {
+                let expanded = try UserCommand.expand(tmpl, context: ctx(t, marked: Self.hostile), unknown: .literal)
+                for flag in ["-c", "-lc"] {
+                    let p = Process(); p.executableURL = URL(fileURLWithPath: shell); p.arguments = [flag, expanded]; p.currentDirectoryURL = t.url
+                    p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
+                    try p.run(); p.waitUntilExit(); ran += 1
+                }
+            }
+        }
+        #expect(ran > 0)
+        for i in 5...7 { #expect(!t.exists("CANARY\(i)"), "canary \(i) was executed") }
+    }
+
     @Test("V16-AC-06 forPanes: remote or archive active pane refused; remote or archive other pane gives no %o but %s works")
     func panes() throws {
         func e(_ p: String) -> Entry {

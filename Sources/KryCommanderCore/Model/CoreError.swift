@@ -43,6 +43,7 @@ public enum CoreError: Error, Sendable, Codable, Equatable {
     // 1.4: user commands (payloads: the placeholder with nothing to stand for / the bad placeholder and its position)
     case noTarget(String)
     case invalidPlaceholder(String)
+    case placeholderQuoted(String)   // 1.6: a value placeholder inside the command line's own quotes
     // 1.5: SFTP (payloads: the path or name concerned; ftpUnsupported has none)
     case ftpUnsupported
     case unsafeSocketDir(String)
@@ -95,6 +96,7 @@ public enum CoreError: Error, Sendable, Codable, Equatable {
         case .compareTargets: "error.compareTargets"
         case .noTarget: "error.noTarget"
         case .invalidPlaceholder: "error.invalidPlaceholder"
+        case .placeholderQuoted: "error.placeholderQuoted"
         case .ftpUnsupported: "network.error.ftpUnsupported"
         case .unsafeSocketDir: "error.unsafeSocketDir"
         case .invalidRemotePath: "error.invalidRemotePath"
@@ -118,7 +120,7 @@ public enum CoreError: Error, Sendable, Codable, Equatable {
         "error.changedSince", "error.originalOccupied", "error.missingInTrash", "error.alreadyUndone", "error.notUndoable",
         "error.unsupportedArchive", "error.corruptArchive", "error.encryptedArchive", "error.unsafeArchive", "error.invalidMask", "error.invalidServer",
         "error.notEditable", "error.changedOnDisk", "error.invalidContent", "error.selfTarget",
-        "error.invalidPattern", "error.compareTargets", "error.noTarget", "error.invalidPlaceholder",
+        "error.invalidPattern", "error.compareTargets", "error.noTarget", "error.invalidPlaceholder", "error.placeholderQuoted",
         "network.error.ftpUnsupported", "error.unsafeSocketDir", "error.invalidRemotePath", "error.unaddressableName", "error.corruptListing",
         "error.corruptStatus", "error.wouldDeleteAllCopies", "error.invalidAutomationURL", "error.automationNotAllowed",  "error.invalidSplit", "error.invalidJoin",
         "error.publishUnsupported",
@@ -134,7 +136,7 @@ public enum CoreError: Error, Sendable, Codable, Equatable {
              .changedSince(let p), .originalOccupied(let p), .missingInTrash(let p), .alreadyUndone(let p),
              .notUndoable(let p), .unsupportedArchive(let p), .corruptArchive(let p), .encryptedArchive(let p), .unsafeArchive(let p), .invalidMask(let p), .invalidServer(let p),
              .notEditable(let p), .changedOnDisk(let p), .invalidContent(let p), .selfTarget(let p),
-             .invalidPattern(let p), .compareTargets(let p), .noTarget(let p), .invalidPlaceholder(let p),
+             .invalidPattern(let p), .compareTargets(let p), .noTarget(let p), .invalidPlaceholder(let p), .placeholderQuoted(let p),
              .unsafeSocketDir(let p), .invalidRemotePath(let p), .unaddressableName(let p), .corruptListing(let p),
              .corruptStatus(let p), .wouldDeleteAllCopies(let p), .invalidAutomationURL(let p), .automationNotAllowed(let p), .invalidSplit(let p), .invalidJoin(let p), .publishUnsupported(let p): p
         case .io(let p, _): p

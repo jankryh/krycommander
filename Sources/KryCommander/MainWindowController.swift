@@ -112,7 +112,7 @@ import KryCommanderCore
             }
             p.onError = { [weak self] e in self?.alert(message(for: e)) }
             p.onNavigate = { [weak self] url in self?.workspace.recent.visitFolder(url); self?.updateCommandLinePrompt() }
-            p.onTabsChanged = { [weak self] in self?.persist() }
+            p.onTabsChanged = { [weak self] in self?.persist(); self?.updateCommandLinePrompt() }
             p.onStatus = { [weak self] in self?.status.stringValue = $0 }
             p.onRename = { [weak self] name, url in self?.renameTo(name, url) }
             p.onZipOpen = { [weak self] a, m in self?.openZipMember(a, m) }

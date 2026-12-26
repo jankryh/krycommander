@@ -46,7 +46,7 @@ extension PaneViewController {
         state.enter(state.folder); table.reloadData(); reloadZip(); onTabsChanged?()
     }
 
-    func leaveZip(focus name: String?) { zip?.listing?.cancel(); zip = nil; state.enter(state.folder); table.reloadData(); reload(focus: name) }
+    func leaveZip(focus name: String?) { zip?.listing?.cancel(); zip = nil; state.enter(state.folder); table.reloadData(); reload(focus: name); onTabsChanged?() }
 
     func reloadZip() {
         guard let z = zip else { return }

@@ -66,7 +66,7 @@ extension PaneViewController {
         guard let server = remote?.server else { return }
         remote?.path = path; remote?.listing = nil
         state.enter(server.url(path)); table.reloadData()
-        reloadRemote(focus: name)
+        reloadRemote(focus: name); onTabsChanged?()
     }
 
     func reloadRemote(focus name: String? = nil) {
