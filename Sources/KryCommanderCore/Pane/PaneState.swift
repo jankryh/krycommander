@@ -52,9 +52,12 @@ public struct PaneState: Sendable {
         load(Self.prepare(entries, sort: sort, folderSizes: folderSizes, kind: kindName))
     }
 
+    /// True when `load(p)` would not have to sort (same key, and the same folder sizes for a size sort).
+    public func isCurrent(_ p: PreparedListing) -> Bool { p.sort == sort && (sort.key != .size || p.folderSizes == folderSizes) }
+
     /// O(n), no sort and no fold when `p` was prepared for the current sort (otherwise the sort changed while it was being built: re-sort once).
     public mutating func load(_ p: PreparedListing) {
-        if p.sort == sort && (sort.key != .size || p.folderSizes == folderSizes) {
+        if isCurrent(p) {
             all = p.entries; allFolded = p.folded
         } else {
             let q = Self.prepare(p.entries, sort: sort, folderSizes: folderSizes, kind: kindName)

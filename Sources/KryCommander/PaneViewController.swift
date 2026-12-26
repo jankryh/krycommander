@@ -108,6 +108,7 @@ final class PaneTableView: NSTableView {
         leaveRemote()      // a tab never keeps a server view: SFTP tabs are not restored (ADR 0009)
         state = PaneState(folder: tabs.current.folder, sort: tabs.current.sort)
         state.filter = tabs.current.filter
+        canvas?.stamp = nil      // a new state restarts `revision` at the same value for any folder: never reuse the old tab's items
         tree = nil; applyColumns(); applyMode(); reload(); updateTabBar(); onTabsChanged?()
     }
     func newTab() { syncTab(); tabs.open(); loadTab() }
@@ -271,7 +272,8 @@ final class PaneTableView: NSTableView {
             }.value
             guard let self, gen == self.loadGeneration else { return }
             switch result {
-            case .success(let prepared):
+            case .success(let listed):
+                guard let prepared = await self.current(listed, gen: gen) else { return }
                 self.state.load(prepared)
                 if let name = name ?? self.pendingFocus { self.state.focus(name) }
                 if self.pendingFocus.map({ n in prepared.entries.contains { $0.name == n } }) == true { self.pendingFocus = nil }

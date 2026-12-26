@@ -86,8 +86,8 @@ extension PaneViewController {
             }
             guard let self, gen == self.loadGeneration, !Task.isCancelled else { return }
             self.remote?.listing = listing; self.remote?.settled = dir
-            let prepared = await Task.detached { prep.prepare(SFTPBrowser.entries(listing, at: dir, server: server, showHidden: hidden)) }.value
-            guard gen == self.loadGeneration, !Task.isCancelled else { return }
+            let listed = await Task.detached { prep.prepare(SFTPBrowser.entries(listing, at: dir, server: server, showHidden: hidden)) }.value
+            guard gen == self.loadGeneration, !Task.isCancelled, let prepared = await self.current(listed, gen: gen), !Task.isCancelled else { return }
             self.state.load(prepared)
             if let n = name ?? self.pendingFocus { self.state.focus(n) }
             if self.pendingFocus.map({ n in prepared.entries.contains { $0.name == n } }) == true { self.pendingFocus = nil }

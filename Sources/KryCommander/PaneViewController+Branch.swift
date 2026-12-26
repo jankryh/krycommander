@@ -48,7 +48,8 @@ extension PaneViewController {
             guard let self, gen == self.loadGeneration, self.branchRoot == root else { return }
             self.branchTask = nil
             switch result {
-            case .success(let (r, prepared)):
+            case .success(let (r, listed)):
+                guard let prepared = await self.current(listed, gen: gen), self.branchRoot == root else { return }
                 var note = " · " + L("branch.title")
                 if let t = r.truncated { note += " · " + L(t == .items ? "branch.truncated.items" : "branch.truncated.depth") }
                 if r.unreadable > 0 { note += " · " + L(Plural.key("branch.unreadable", r.unreadable, locale: uiLocale), r.unreadable) }

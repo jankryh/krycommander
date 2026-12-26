@@ -12,6 +12,18 @@ extension PaneViewController {
 }
 
 extension PaneViewController {
+    /// Every loader passes its listing through here before `state.load`: one prepared for an older sort (a header click
+    /// landed meanwhile) is re-prepared in `Task.detached`, so `load` never sorts on main. nil = a newer load superseded it.
+    func current(_ p: PreparedListing, gen: Int) async -> PreparedListing? {
+        var p = p
+        while !state.isCurrent(p) {
+            let prep = prepareInput, rows = p.entries
+            p = await Task.detached { prep.prepare(rows) }.value
+            guard gen == loadGeneration else { return nil }
+        }
+        return p
+    }
+
     /// A sort-key change re-prepares the rows in `Task.detached` and loads them on main (V16-AC-18); the new key shows once they are ready.
     func sort(_ k: SortKey) {
         let spec = (pendingSort ?? state.sort).toggled(k)

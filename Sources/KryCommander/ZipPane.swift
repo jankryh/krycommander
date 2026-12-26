@@ -68,8 +68,8 @@ extension PaneViewController {
             guard let self, gen == self.loadGeneration, !Task.isCancelled else { return }
             switch result {
             case .success(let (all, modified)):
-                let prepared = await Task.detached { prep.prepare(ZipBrowser.entries(all, in: z.prefix, archive: z.archive, modified: modified)) }.value
-                guard gen == self.loadGeneration, !Task.isCancelled else { return }
+                let listed = await Task.detached { prep.prepare(ZipBrowser.entries(all, in: z.prefix, archive: z.archive, modified: modified)) }.value
+                guard gen == self.loadGeneration, !Task.isCancelled, let prepared = await self.current(listed, gen: gen), !Task.isCancelled else { return }
                 self.state.load(prepared)
                 self.table.reloadData(); self.syncTableCursorPublic(); self.updateChrome()
             case .failure(let e):                 // ZIP64 / corrupt / encrypted: say so, go back to the real folder
