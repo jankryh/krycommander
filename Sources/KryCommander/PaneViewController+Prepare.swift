@@ -33,7 +33,8 @@ extension PaneViewController {
 
     private func applySort(_ spec: SortSpec) {
         let gen = sortGeneration, loads = loadGeneration, entries = state.unfilteredEntries
-        var prep = prepareInput; prep.sort = spec
+        var p = prepareInput; p.sort = spec
+        let prep = p   // a let: a captured var cannot cross into Task.detached
         Task { [weak self] in
             let prepared = await Task.detached { prep.prepare(entries) }.value
             guard let self, gen == self.sortGeneration else { return }

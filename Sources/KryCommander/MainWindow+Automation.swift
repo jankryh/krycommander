@@ -15,15 +15,15 @@ extension MainWindowController {
         let path: String? = switch request { case .open(let p, _), .reveal(let p, _): p; case .command: nil }
         Task { @MainActor in
             let kind: AutomationPathKind? = if let path { await Task.detached { Self.pathKind(path) }.value } else { nil }
-            do {
-                let action = try AutomationResolver.resolve(request, facts: { _ in kind })
-                logAutomation(text, .accepted(action))
-                switch action {
-                case .command(let id): run(command: id, argument: "")
-                case .navigate(let folder, let pane): target(pane).go(to: URL(fileURLWithPath: folder))
-                case .reveal(let folder, let name, let pane): target(pane).go(to: URL(fileURLWithPath: folder), focus: name)
-                }
-            } catch { logAutomation(text, .refused(error)); say(message(for: error)) }   // resolve throws(CoreError)
+            let action: AutomationAction
+            do throws(CoreError) { action = try AutomationResolver.resolve(request, facts: { _ in kind }) }
+            catch { logAutomation(text, .refused(error)); say(message(for: error)); return }
+            logAutomation(text, .accepted(action))
+            switch action {
+            case .command(let id): run(command: id, argument: "")
+            case .navigate(let folder, let pane): target(pane).go(to: URL(fileURLWithPath: folder))
+            case .reveal(let folder, let name, let pane): target(pane).go(to: URL(fileURLWithPath: folder), focus: name)
+            }
         }
     }
 
