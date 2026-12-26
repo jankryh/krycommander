@@ -132,6 +132,8 @@ extension MainWindowController {
         case "nextTab": nextTab()
         case "prevTab": prevTab()
         case "palette": palette()
+        case "commandLine": focusCommandLine()
+        case "toggleCommandLine": toggleCommandLine()
         default: if id.hasPrefix("user.") { runUserCommand(id: id) }
         }
     }

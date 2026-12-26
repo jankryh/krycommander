@@ -867,4 +867,3 @@
 "cmdline.multiline" = "Příkazový řádek přijímá jen jeden řádek";
 "cmdline.cdUnsupported" = "cd: jen jedna obyčejná cesta ke složce";
 "cmdline.placeholder" = "Příkaz pro zsh";
-"cmdline.notFolder" = "Není složka: %@";

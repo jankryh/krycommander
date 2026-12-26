@@ -15,7 +15,7 @@ import Foundation
         #expect(!AutomationWhitelist.commands.contains("commandLine") && !AutomationWhitelist.commands.contains("toggleCommandLine"))
         let en = try LocalizationTests.keys("en"), cs = try LocalizationTests.keys("cs")
         for k in ["cmd.commandLine", "cmd.toggleCommandLine", "menu.commandLine", "menu.toggleCommandLine", "error.commandLineNotLocal",
-                  "cmdline.multiline", "cmdline.cdUnsupported", "cmdline.placeholder", "cmdline.notFolder"] {
+                  "cmdline.multiline", "cmdline.cdUnsupported", "cmdline.placeholder"] {
             #expect(en.contains(k) && cs.contains(k), "\(k)")
         }
         for r in [CommandLineRefusal.multiline, .cdUnsupported] { #expect(en.contains(r.messageKey) && cs.contains(r.messageKey)) }

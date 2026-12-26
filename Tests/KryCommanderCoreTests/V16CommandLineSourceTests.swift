@@ -4,7 +4,7 @@ import Foundation
 
 /// The AppKit glue cannot be built here, so these read the sources (pattern of V15AppSourceTests).
 @Suite struct V16CommandLineSourceTests {
-    @Test("V16-AC-08 the command line reuses the user-command runner and expander: no own spawn, shell or quoting")
+    @Test("V16-AC-08 the command line runs through the user-command runner without expansion: no own spawn, shell or quoting")
     func reuse() throws {
         let t = try V15AppSourceTests.text("MainWindow+CommandLine.swift")
         #expect(t.contains("CommandLineParser.argv(") && t.contains("ops.run(userCommand:"))
@@ -13,6 +13,13 @@ import Foundation
         for banned in ["posix_spawn", "Process(", "/bin/sh", "shellQuote", "NSTask"] { #expect(!t.contains(banned), "\(banned)") }
         let bar = try V15AppSourceTests.text("CommandLineBar.swift")
         for banned in ["posix_spawn", "Process(", "CommandLineParser", "UserCommand"] { #expect(!bar.contains(banned), "bar: \(banned)") }
+    }
+
+    @Test("V16-AC-27 palette dispatch reaches focusCommandLine and toggleCommandLine")
+    func paletteDispatch() throws {
+        let t = try V15AppSourceTests.text("MainWindow+UserCommands.swift")
+        #expect(t.contains("case \"commandLine\": focusCommandLine()"))
+        #expect(t.contains("case \"toggleCommandLine\": toggleCommandLine()"))
     }
 
     @Test("V16-AC-08 validateMenuItem consults the command-line focus for the item-acting selectors; ⌘⌫ is forwarded as a text edit")

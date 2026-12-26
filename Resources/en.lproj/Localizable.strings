@@ -867,4 +867,3 @@
 "cmdline.multiline" = "The command line takes a single line";
 "cmdline.cdUnsupported" = "cd: only one plain folder path";
 "cmdline.placeholder" = "Command for zsh";
-"cmdline.notFolder" = "Not a folder: %@";
