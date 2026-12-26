@@ -9,7 +9,7 @@ public struct PaneState: Sendable {
     /// Changes whenever the rows or the marks change, never on a cursor move: the canvases rebuild their items only then (V16-AC-23).
     public private(set) var revision = 0
     public var filter: String = "" { didSet { refilter() } }
-    public var sort: SortSpec { didSet { if sort != oldValue { resort() } } }
+    public var sort: SortSpec { didSet { if sort != oldValue && !adopting { resort() } } }
     /// Computed folder sizes by name (M2-AC-23); used by size sorting only.
     public var folderSizes: [String: Int64] = [:] { didSet { if sort.key == .size { resort() } } }
     /// Finder kind text of an entry, injected by the app; read only when sorting by Kind (1.4).
@@ -24,6 +24,7 @@ public struct PaneState: Sendable {
     struct Stats: Sendable, Equatable { var sorts = 0, folds = 0 }
     var stats = Stats()
     private var cursorName: String?
+    private var adopting = false
     private var anchor: String?
 
     public init(folder: URL, sort: SortSpec = SortSpec(key: .name)) {
@@ -62,6 +63,16 @@ public struct PaneState: Sendable {
         }
         selection.formIntersection(Set(all.map(\.id)))
         refilter()
+    }
+
+    /// The rows before filtering (what a sort-key change re-prepares off the main thread).
+    public var unfilteredEntries: [Entry] { all }
+
+    /// A sort change prepared off the main thread: takes its key and loads it without sorting here.
+    /// A listing that no longer matches (folder sizes changed meanwhile) is re-sorted once by `load`, so a stale one stays correct.
+    public mutating func adopt(_ p: PreparedListing) {
+        adopting = true; sort = p.sort; adopting = false
+        load(p)
     }
 
     private mutating func resort() {

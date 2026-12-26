@@ -96,7 +96,7 @@ final class PaneTableView: NSTableView {
     var onZipDrop: (([URL], URL) -> Void)?               // files dropped onto a browsed ZIP -> insert review
     var onOpenFile: ((URL) -> Void)?                     // Recent files
     weak var host: MainWindowController?                 // context menus act through the window controller (ContextMenus.swift)
-    var loadGeneration = 0
+    var loadGeneration = 0, sortGeneration = 0; var pendingSort: SortSpec?
     func syncTableCursorPublic() { syncTableCursor() }
     private let tabBar = BoxView(), tabStack = NSStackView()
     private var tabBarHeight: NSLayoutConstraint?
@@ -415,8 +415,6 @@ final class PaneTableView: NSTableView {
     func tableView(_ tableView: NSTableView, didClick tableColumn: NSTableColumn) {
         if let k = SortKey(rawValue: tableColumn.identifier.rawValue) { sort(k) }
     }
-
-    func sort(_ k: SortKey) { state.sort = state.sort.toggled(k); refreshView() }
 
     // MARK: keys
 

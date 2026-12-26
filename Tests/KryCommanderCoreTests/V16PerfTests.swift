@@ -80,6 +80,45 @@ private func oldSorted(_ entries: [Entry], by spec: SortSpec) -> [Entry] {
         }
     }
 
+    @Test("V16-AC-18 a sort-key change prepares in Task.detached under a generation guard and loads on main; the controller keeps its line budget")
+    func sortOffMain() throws {
+        let t = try V15AppSourceTests.text("PaneViewController+Prepare.swift")
+        let lines = t.components(separatedBy: "\n")
+        let i = try #require(lines.firstIndex { $0.contains("prep.prepare(entries)") }, "sort does not prepare")
+        #expect(lines[max(0, i - 3)...i].contains { $0.contains("Task.detached") })
+        #expect(t.contains("gen == self.sortGeneration") && t.contains("self.state.adopt(prepared)"))
+        let c = try V15AppSourceTests.text("PaneViewController.swift")
+        #expect(!c.contains("state.sort = state.sort.toggled"), "the controller sorts on main again")
+        for f in try FileManager.default.contentsOfDirectory(atPath: V15AppSourceTests.dir.path) where f.hasSuffix(".swift") {
+            #expect(!(try V15AppSourceTests.text(f).contains("state.sort = state.sort.toggled")), "\(f) sorts on main")
+        }
+    }
+
+    @Test("V16-AC-18 adopt(prepared): no sort on the caller's thread, the key is taken, the cursor stays; a stale listing (sizes changed meanwhile) is re-sorted once and is right")
+    func adopt() {
+        let es = Array(Self.e100k.prefix(5_000))
+        var p = PaneState(folder: URL(fileURLWithPath: "/perf/sub"))
+        p.load(es)
+        p.focus(p.visible[100].id)
+        let id = p.visible[100].id
+        let spec = SortSpec(key: .ext, ascending: false)
+        p.adopt(PaneState.prepare(p.unfilteredEntries, sort: spec))
+        #expect(p.sort == spec && p.stats.sorts == 0 && p.stats.folds == 0)
+        #expect(p.visible.dropFirst().map(\.id) == oldSorted(es, by: spec).map(\.id))
+        #expect(p.visible[p.cursor!].id == id)
+        // stale: prepared for size with no folder sizes, while the sizes arrived on main in between
+        var q = PaneState(folder: URL(fileURLWithPath: "/perf/sub"))
+        q.load(es)
+        let sizeSpec = SortSpec(key: .size)
+        let stale = PaneState.prepare(q.unfilteredEntries, sort: sizeSpec)
+        let sizes = Dictionary(uniqueKeysWithValues: es.filter { $0.kind == .directory }.enumerated().map { ($1.name, Int64(1_000 - $0)) })
+        q.folderSizes = sizes
+        q.adopt(stale)
+        #expect(q.sort == sizeSpec && q.stats.sorts == 1, "a stale listing must be re-sorted exactly once")
+        let want = PaneState.prepare(es, sort: sizeSpec, folderSizes: sizes).entries.map(\.id)
+        #expect(q.visible.dropFirst().map(\.id) == want)
+    }
+
     @Test("V16-AC-19 name order of the new sort equals the 1.5 naturalCompare order, element by element")
     func nameOrder() {
         let names = ["file 2", "File 10", "čaj", "Čaj", "caj", "a-b", "a b", "file 1", "File 1", "Ž", "z", "ž 2", "ž 10", "e\u{301}", "é", "10", "9", "09", "a", "A", "", " "]
@@ -123,9 +162,24 @@ private func oldSorted(_ entries: [Entry], by spec: SortSpec) -> [Entry] {
 
     @Test("V16-AC-21 20,000 cursor moves and 1,000 focus calls on 100k entries do no linear scan; the cursor stays right after filter, sort and load")
     func cursor() {
+        // Ratio guard: with an O(1) cursor the cost per move/focus does not depend on the row count; a scan makes the 100k run ~100x the 1k run.
+        // The bound (20x, with a 2 ms floor for timer noise) is far from both.
+        func moves(_ n: Int) -> Double {
+            var q = PaneState(folder: URL(fileURLWithPath: "/perf/sub")); q.load(Array(Self.e100k.prefix(n)))
+            q.focus(q.visible.last!.id)
+            return PerfFixture.best(2) { for _ in 0..<10_000 { q.move(.up); q.move(.down) } }
+        }
+        func focuses(_ n: Int) -> Double {
+            var q = PaneState(folder: URL(fileURLWithPath: "/perf/sub")); q.load(Array(Self.e100k.prefix(n)))
+            let ids = Array(q.visible.suffix(1_000).map(\.id))
+            return PerfFixture.best(2) { for id in ids { q.focus(id) } }
+        }
+        let (m1, m100) = (moves(1_000), moves(100_000))
+        #expect(m100 < max(m1, 2) * 20, "20,000 moves: \(m1) ms at 1k, \(m100) ms at 100k")
+        let (f1, f100) = (focuses(1_000), focuses(100_000))
+        #expect(f100 < max(f1, 2) * 20, "1,000 focus calls: \(f1) ms at 1k, \(f100) ms at 100k")
         var p = PaneState(folder: URL(fileURLWithPath: "/perf/sub"))
         p.load(Self.e100k)
-        let start = ContinuousClock.now
         for _ in 0..<10_000 { p.move(.down) }
         #expect(p.cursor == 10_000)
         for _ in 0..<10_000 { p.move(.up) }
@@ -133,8 +187,6 @@ private func oldSorted(_ entries: [Entry], by spec: SortSpec) -> [Entry] {
         let ids = Array(p.visible.dropFirst(50_000).prefix(1_000).map(\.id))
         for id in ids { p.focus(id) }
         #expect(p.cursorEntry?.id == ids.last)
-        // hang guard only: with an O(n) cursor 20,000 moves over 100k entries take minutes; a loaded runner stays far below 30 s
-        #expect(ContinuousClock.now - start < .seconds(30))
         // the cursor follows its entry through filter, sort and load changes
         let name = p.cursorEntry!.name
         p.filter = name
