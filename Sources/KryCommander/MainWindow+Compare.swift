@@ -19,7 +19,7 @@ extension MainWindowController {
 
     func showDiff(left l: URL, right r: URL) {
         let model = DiffModel(left: l, right: r)
-        let w = NSWindow(contentViewController: NSHostingController(rootView: DiffView(model: model)))
+        let w = NSWindow(contentViewController: NSHostingController(rootView: DiffView(model: model).appTint()))
         w.title = L("diff.title", l.lastPathComponent, r.lastPathComponent)
         w.setContentSize(NSSize(width: 1000, height: 640)); w.styleMask.insert([.resizable, .closable])
         w.isReleasedWhenClosed = false
