@@ -3,13 +3,15 @@ import Foundation
 
 /// Runs an `Expansion` through the real shells the machine has, the way `UserCommand.argv` does (`<shell> -c|-lc script zsh values…`).
 enum ShellRun {
-    /// sh, dash, bash and zsh that exist (a symlink to a shell already listed, like Ubuntu's /bin/sh → dash, is skipped).
+    /// bash and zsh that exist: the app runs zsh, Terminal runs bash. The preamble copies the paths into an array (`_kc_s`),
+    /// which sh and dash lack, so they are not run (the line below says so).
     static let shells: [String] = {
         var seen = Set<String>(), out: [String] = []
-        for p in ["/bin/sh", "/bin/dash", "/usr/bin/dash", "/bin/bash", "/usr/bin/bash", "/bin/zsh", "/usr/bin/zsh"]
+        for p in ["/bin/bash", "/usr/bin/bash", "/bin/zsh", "/usr/bin/zsh"]
         where FileManager.default.isExecutableFile(atPath: p) {
             if seen.insert(URL(fileURLWithPath: p).resolvingSymlinksInPath().path).inserted { out.append(p) }
         }
+        print("ShellRun: sh and dash skipped (no arrays); running \(out)")
         return out
     }()
 
@@ -24,6 +26,7 @@ enum ShellRun {
     static func flags(_ shell: String) -> [String] {
         let probe = Expansion(script: "printf ok", values: [])
         let ok = (try? run(shell, "-lc", probe, cwd: URL(fileURLWithPath: "/")))?.out == Data("ok".utf8)
+        if !ok { print("ShellRun: \(shell) -lc skipped: login profile broken") }
         return ok ? ["-c", "-lc"] : ["-c"]
     }
 

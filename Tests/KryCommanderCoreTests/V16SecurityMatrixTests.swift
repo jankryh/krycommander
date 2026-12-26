@@ -3,7 +3,7 @@ import Foundation
 @testable import KryCommanderCore
 
 /// V16-AC-28: every template from the three review rounds x hostile names x every shell found x -c/-lc. Each case is refused
-/// by `expand` or creates 0 canaries. The shells are whatever the machine has; CI installs zsh, bash and dash.
+/// by `expand` or creates 0 canaries. The shells are whatever the machine has; CI installs zsh and bash (sh and dash have no arrays: not run).
 @Suite struct V16SecurityMatrixTests {
     static let r1r2 = [
         #"printf '%s\n' x"#, #"echo "%s""#, "git log --format='%s'", "date '+%d'", "echo $%s", #"ls \%s"#, #"echo "x%dy""#, "echo '%f'",
@@ -33,7 +33,7 @@ import Foundation
         "x=%F; echo ${a[$x]}", "x=%F; (( a[$x] ))", "x=%F; print -P $x", "x=%F; echo ${(e)x}", "x=%F; echo ${(P)x}", "x=%F; PS4=$x; set -x; :",
         "x=%F; cat <<EOF\n$x\nEOF",
         // PATH=0 reaches `ls` only through assignment by arithmetic: these end in `ls`
-        "n=%F; echo $((n)); ls", "typeset -i x=%F; ls", "[[ %F -eq 1 ]]; ls", "(( %F )); ls", "x=%F; echo $((x)); ls",
+        "n=%F; echo $((n)); ls", "typeset -i x=%F; ls", "[[ %F -eq 1 ]]; ls", "(( %F )); ls", "let x=%F; ls", "n=%F; (( n )); ls", "typeset -i y=%F; ls", "x=%F; echo $((x)); ls",
     ]
     /// Documented exposure (owner question 16): these run the name on purpose. Listed, not asserted.
     static let evaluators = ["eval %s", "eval echo %s", "sh -c %s", "zsh -c %s", "bash -c %s", "source %s", ". %s", "trap %s EXIT", "echo %s | xargs sh -c",
@@ -45,18 +45,20 @@ import Foundation
         "test -e %s", "[ -d %d ]",
     ]
     /// Name, and the canary it would create.
-    static let hostile = ["$(touch C1)", "a`touch C2`b", "x[$(touch C3)]", #"a\'$(touch C4)'"#, #""$(touch C6)""#, "*(e:touch C7:)", "x;touch C9", "touch C10", "PATH=0"]
-    static let canaries = ["C1", "C2", "C3", "C4", "C6", "C7", "C9", "C10", "C11"]
+    static let hostile = ["$(touch C1)", "a`touch C2`b", "x[$(touch C3)]", #"a\'$(touch C4)'"#, #""$(touch C6)""#, "*(e:touch C7:)", "x;touch C9", "touch C10", "PATH=0", "PATH++", "++PATH", "PATH ++", "x/PATH++"]
+    static let canaries = ["C1", "C2", "C3", "C4", "C6", "C7", "C9", "C10", "C11", "C12", "C13"]
 
-    /// A folder with the name, a second file, an `other` folder and a `0/ls` that touches C11 (what `PATH=0` would run).
+    /// A folder with the name, a second file, an `other` folder and `0/ls`, `1/ls`, `-1/ls` that touch C11, C12, C13
+    /// (what `PATH=0`, `PATH++` and `PATH--` would run).
     func folder(with name: String) throws -> TempDir {
         let t = try TempDir.make()
-        try t.add(name, .file("foo")); try t.add("a b.txt", .file("foo")); try t.add("other/x", .file("foo")); try t.add("0/ls", .file("#!/bin/sh\ntouch C11\n"))
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: t.path("0/ls").path)
+        try t.add(name, .file("foo")); try t.add("a b.txt", .file("foo")); try t.add("other/x", .file("foo")); try t.add("0/ls", .file("#!/bin/sh\n: > C11\n"))
+        try t.add("1/ls", .file("#!/bin/sh\n: > C12\n")); try t.add("-1/ls", .file("#!/bin/sh\n: > C13\n"))
+        for d in ["0", "1", "-1"] { try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: t.path("\(d)/ls").path) }
         return t
     }
 
-    @Test("V16-AC-28 the review templates x hostile names x sh, dash, bash, zsh x -c, -lc: refused or 0 canaries")
+    @Test("V16-AC-28 the review templates x hostile names x bash, zsh x -c, -lc: refused or 0 canaries")
     func matrix() throws {
         #expect(ShellRun.shells.count >= 1)
         var ran = 0, refused = 0
@@ -86,10 +88,10 @@ import Foundation
         #expect(ran > 0 && refused > 0, "ran \(ran) refused \(refused)")
     }
 
-    @Test("V16-AC-28 names that pass the value rule (no $, backtick or =) cannot reach code through any template either")
+    @Test("V16-AC-28 names that pass the value rule (no $, backtick, =, ++ or --) cannot reach code through any template either")
     func passingNames() throws {
         // x;touch C9, touch C10, *(e:touch C7:), "…" and a\'… are accepted by the rule: only the positional value protects them
-        let names = Self.hostile.filter { !$0.contains("$") && !$0.contains("`") && !$0.contains("=") }
+        let names = Self.hostile.filter { !$0.contains("$") && !$0.contains("`") && !$0.contains("=") && !$0.contains("++") && !$0.contains("--") }
         #expect(names.count >= 3)
         var ran = 0
         for name in names {
@@ -131,5 +133,20 @@ import Foundation
         } }
         // the explicit evaluators are documented exposure (owner question 16): they expand, and are not asserted further
         for tmpl in Self.evaluators { #expect(throws: Never.self, "\(tmpl)") { _ = try UserCommand.expand(tmpl, context: c, unknown: .literal) } }
+    }
+
+    @Test("V16-AC-28 %s keeps the marked paths inside a function and after set/shift (it is an array copy, not \"$@\")")
+    func targetsSurviveFunctionsAndShift() throws {
+        let t = try TempDir.make()
+        try t.add("a b.txt", .file("x")); try t.add("c.txt", .file("x"))
+        let m = ["a b.txt", "c.txt"].map { t.url.appendingPathComponent($0) }
+        let c = ExpandContext(cursor: m[0], marked: m, folder: t.url)
+        let want = m.map(\.path)
+        for tmpl in ["f() { printf '%%s\\0' %s; }; f", "set -- a b; printf '%%s\\0' %s", "shift; printf '%%s\\0' %s", "f() { set -- z; printf '%%s\\0' %s; }; f x y"] {
+            let e = try UserCommand.expand(tmpl, context: c, unknown: .literal)
+            for shell in ShellRun.shells { for flag in ShellRun.flags(shell) {
+                #expect(ShellRun.words(try ShellRun.run(shell, flag, e, cwd: t.url).out) == want, "\(shell) \(flag) \(tmpl)")
+            } }
+        }
     }
 }

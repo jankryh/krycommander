@@ -31,13 +31,13 @@ import Foundation
     @Test("V16-AC-05 the reference is quoted outside quotes, bare inside double quotes, and a name never appears in the script")
     func references() throws {
         let c = ctx()
-        #expect(try script("x%sy", c) == #"x"${@}"y"#)
-        #expect(try script(#"echo "x%sy" "%F" $"a%d""#, c) == #"echo "x${@}y" "${_kc_F}" $"a${_kc_d}""#)
-        #expect(try script("ls %f %F %d %o %s", c) == #"ls "${_kc_f}" "${_kc_F}" "${_kc_d}" "${_kc_o}" "${@}""#)
+        #expect(try script("x%sy", c) == #"x"${_kc_s[@]}"y"#)
+        #expect(try script(#"echo "x%sy" "%F" $"a%d""#, c) == #"echo "x${_kc_s[@]}y" "${_kc_F}" $"a${_kc_d}""#)
+        #expect(try script("ls %f %F %d %o %s", c) == #"ls "${_kc_f}" "${_kc_F}" "${_kc_d}" "${_kc_o}" "${_kc_s[@]}""#)
         let e = try UserCommand.expand("ls %f %F %d %o %s", context: ctx(marked: ["/f/a b", "/f/c"]))
         #expect(e.values == ["/f", "/o", "/f/a b", "a b", "/f/a b", "/f/c"])
         for v in e.values where v.count > 2 { #expect(!e.script.contains(v), "\(v)") }
-        #expect(e.script.hasPrefix("_kc_d=$1 _kc_o=$2 _kc_f=$3 _kc_F=$4; shift 4\n"))
+                #expect(e.script.hasPrefix(#"_kc_d=$1 _kc_o=$2 _kc_f=$3 _kc_F=$4; shift 4; _kc_s=("$@")"# + "\n"))
     }
 
     @Test("V16-AC-05 a slot holds its value only when the template uses it; %s defaults to the cursor item")
@@ -51,9 +51,9 @@ import Foundation
         #expect(try UserCommand.expand("echo %F", context: c).values[3] == "ok")
     }
 
-    @Test("V16-AC-05 a used value with $, a backtick or = is refused in both modes; other shell characters are fine")
+    @Test("V16-AC-05 a used value with $, a backtick, =, ++ or -- is refused in both modes; other shell characters are fine")
     func unsafeNames() throws {
-        for bad in ["$(touch C1)", "a`touch C2`b", "x[$(touch C3)]", "PATH=0", "$RECYCLE.BIN", "a=b.txt"] {
+        for bad in ["$(touch C1)", "a`touch C2`b", "x[$(touch C3)]", "PATH=0", "$RECYCLE.BIN", "a=b.txt", "PATH++", "++PATH", "PATH ++", "path--", "c++", "Notepad++", "a--b.txt"] {
             for m in [UserCommand.UnknownPlaceholder.literal, .error] {
                 let c = ctx("/f/\(bad)", marked: ["/f/ok", "/f/\(bad)"])
                 for t in ["ls %F", "ls %f", "ls %s"] {
@@ -78,9 +78,9 @@ import Foundation
         _ = try UserCommand.expand("echo hi", context: ctx(marked: marked(2000)))   // marks do not count unless %s is used
     }
 
-    @Test("V16-AC-05 values reach real shells byte for byte through argv, in -c and -lc (sh, dash, bash, zsh)")
+    @Test("V16-AC-05 values reach real shells byte for byte through argv, in -c and -lc (bash, zsh)")
     func valuesIntact() throws {
-        let names = ["a b", "it's", "-rf", "%s%d", "žluť 😀", "line1\nline2", ";touch CANARY4", "--help", "*?[x]", "Report (1).pdf", "x&y|z", "a\\b", "\"q\""]
+        let names = ["a b", "it's", "-rf", "%s%d", "žluť 😀", "line1\nline2", ";touch CANARY4", "-help", "*?[x]", "Report (1).pdf", "x&y|z", "a\\b", "\"q\""]
         let t = try TempDir.make()
         let c = ExpandContext(cursor: t.url.appendingPathComponent(names[0]), marked: names.map { t.url.appendingPathComponent($0) },
                               folder: t.url, otherFolder: t.url.appendingPathComponent("other dir"))
@@ -106,7 +106,7 @@ import Foundation
             #expect(throws: CoreError.self, "\(t)") { try UserCommand.expand(t, context: c, unknown: .error) }
         }
         #expect(throws: CoreError.placeholderQuoted("%s")) { try UserCommand.expand("echo '%s'", context: c, unknown: .error) }
-        #expect(try script("printf '%%s\\n' %s", c) == #"printf '%s\n' "${@}""#)
+        #expect(try script("printf '%%s\\n' %s", c) == #"printf '%s\n' "${_kc_s[@]}""#)
         #expect(try script("echo \"%%d\" 'it'\\''s' %d \\' %o", c) == #"echo "%d" 'it'\''s' "${_kc_d}" \' "${_kc_o}""#)
         #expect(try script("echo '%Y' \"%Q\" 100%", c) == "echo '%Y' \"%Q\" 100%")
         // an unterminated quote is the shell's business: the text stays as written
@@ -123,10 +123,10 @@ import Foundation
             }
         }
         // the escape and the brace state are spent after they end
-        #expect(try script("\\%%%s", c) == #"\%"${@}""#)
-        #expect(try script("echo ${x} %s", c) == #"echo ${x} "${@}""#)
-        #expect(try script("echo $'don\\'t' %s", c) == #"echo $'don\'t' "${@}""#)
-        #expect(try script("echo $(( 1+2 )) %s $(echo %F)", c) == #"echo $(( 1+2 )) "${@}" $(echo "${_kc_F}")"#)
+        #expect(try script("\\%%%s", c) == #"\%"${_kc_s[@]}""#)
+        #expect(try script("echo ${x} %s", c) == #"echo ${x} "${_kc_s[@]}""#)
+        #expect(try script("echo $'don\\'t' %s", c) == #"echo $'don\'t' "${_kc_s[@]}""#)
+        #expect(try script("echo $(( 1+2 )) %s $(echo %F)", c) == #"echo $(( 1+2 )) "${_kc_s[@]}" $(echo "${_kc_F}")"#)
     }
 
     @Test("V16-AC-06 forPanes: remote or archive active pane refused; remote or archive other pane gives no %o but %s works")

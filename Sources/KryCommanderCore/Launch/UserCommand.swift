@@ -58,6 +58,8 @@ extension UserCommand {
     /// Owner questions 17 and 18, one constant each: names with these characters are refused (they reach arithmetic,
     /// `[[ -eq ]]`, `typeset -i`); all values together stay under this many UTF-8 bytes (macOS ARG_MAX is 1 MiB with the environment).
     static let unsafeScalars: Set<Unicode.Scalar> = ["$", "`", "="]
+    /// zsh arithmetic assigns without `=` through `++`/`--` (`(( PATH++ ))`): names containing these are refused too.
+    static let unsafeSubstrings = ["++", "--"]
     static let maxValueBytes = 262_144
 
     /// One left-to-right pass: `%f` `%F` `%s` `%d` `%o` `%%`. The user's own quote state decides how a reference is written
@@ -110,7 +112,7 @@ extension UserCommand {
                 switch tok {
                 case "f": f = try cursorURL("%f").path; ref = "${_kc_f}"
                 case "F": F = try cursorURL("%F").lastPathComponent; ref = "${_kc_F}"   // a leading `-` stays: the user writes `--`
-                case "s": s = (c.marked.isEmpty ? [try cursorURL("%s")] : c.marked).map(\.path); ref = "${@}"
+                case "s": s = (c.marked.isEmpty ? [try cursorURL("%s")] : c.marked).map(\.path); ref = "${_kc_s[@]}"
                 case "d": d = c.folder.path; ref = "${_kc_d}"
                 default:
                     guard let u = c.otherFolder else { throw .noTarget("%o") }
@@ -124,11 +126,11 @@ extension UserCommand {
             i = template.index(after: next); pos += 2
         }
         let values = [d, o, f, F] + s
-        if let bad = values.first(where: { $0.unicodeScalars.contains(where: unsafeScalars.contains) }) {
+        if let bad = values.first(where: { $0.unicodeScalars.contains(where: unsafeScalars.contains) || unsafeSubstrings.contains(where: $0.contains) }) {
             throw .unsafeName((bad as NSString).lastPathComponent)
         }
         guard values.reduce(0, { $0 + $1.utf8.count }) <= maxValueBytes else { throw .tooManyTargets(s.count) }
-        return Expansion(script: "_kc_d=$1 _kc_o=$2 _kc_f=$3 _kc_F=$4; shift 4\n" + out, values: values)
+        return Expansion(script: "_kc_d=$1 _kc_o=$2 _kc_f=$3 _kc_F=$4; shift 4; _kc_s=(\"$@\")\n" + out, values: values)
     }
 
     /// `$0` is "zsh" so that `$1…` are the values.

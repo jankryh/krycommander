@@ -11,8 +11,8 @@ Total Commander users expect a command line under the panes: type a command and 
 - **Local only.** An SFTP or archive pane refuses the command line, and `%o` is refused when the other pane is not local.
 - **History** lives in `workspace.json` (max 100, no consecutive duplicates, a leading space keeps a line out).
 - **Placeholder values never enter the shell text** (both the command line and Settings user commands):
-  1. `expand` returns `Expansion(script, values)`. `script` = the preamble `_kc_d=$1 _kc_o=$2 _kc_f=$3 _kc_F=$4; shift 4` + the template with references `"${_kc_d}"`, `"${_kc_o}"`, `"${_kc_f}"`, `"${_kc_F}"`, `"${@}"`. Inside the user's double quotes the reference is emitted without the extra quotes. argv = `/bin/zsh -lc script zsh d o f F s…`, and unused slots are `""`.
-  2. A value behind a used placeholder that contains `$`, `` ` `` or `=` refuses the run (`unsafeName`).
+  1. `expand` returns `Expansion(script, values)`. `script` = the preamble `_kc_d=$1 _kc_o=$2 _kc_f=$3 _kc_F=$4; shift 4; _kc_s=("$@")` + the template with references `"${_kc_d}"`, `"${_kc_o}"`, `"${_kc_f}"`, `"${_kc_F}"`, `"${_kc_s[@]}"`. Inside the user's double quotes the reference is emitted without the extra quotes. argv = `/bin/zsh -lc script zsh d o f F s…`, and unused slots are `""`.
+  2. A value behind a used placeholder that contains `$`, `` ` ``, `=`, `++` or `--` refuses the run (`unsafeName`). `++`/`--` because zsh arithmetic assigns without `=`: the name `PATH++` in `(( %F ))` sets `PATH=1`. `%s` is copied once into the array `_kc_s` (not `"$@"`, which changes inside functions and after `set`/`shift`). sh and dash have no arrays and are not supported; the app runs zsh and Terminal runs bash.
   3. Inside the user's single quotes a placeholder is kept literally (command line) or is an error (user commands). After an unquoted `$`, after a backslash or inside `${…}` it is an error in both modes.
   4. The blocklist of evaluating contexts (arithmetic, subscripts, `let`) is removed.
 
@@ -28,12 +28,12 @@ Probe (scratch harness: real `sh`, `dash`, `bash` 5, `zsh` 5.9, each with `-c` a
 | Positional params + `$`/`` ` `` rule | 0 canaries | 12 of 16 run (documented) | yes | expand |
 | + `=` rule | `PATH=0` next to `0/ls`: assignment blocked (without the rule, `ls` ran `./0/ls` in bash and zsh) | — | — | — |
 
-Further measurements: in the harness, `dash -lc` printed nothing for any name, because the container's `/etc/profile.d/lang.sh` is not POSIX (`Syntax error: redirection unexpected`). That is a container artifact: `dash -c` and the other shells printed every value back byte for byte. `+%Y-%m-"${_kc_d}"` → one word `+%Y-%m-/a b`. `x"${@}"y` with `s1`, `s 2` → `xs1`, `s 2y`. On Linux (2 MiB `ARG_MAX`), 1.5 MB of argv runs and 3 MB fails with `E2BIG` (exit 126 from the spawning shell). macOS `ARG_MAX` is 1 MiB, so `%s` is capped at 256 KiB of paths in total (`tooManyTargets`) instead of a spawn failure.
+Further measurements: in the harness, `dash -lc` printed nothing for any name, because the container's `/etc/profile.d/lang.sh` is not POSIX (`Syntax error: redirection unexpected`). That is a container artifact: `dash -c` and the other shells printed every value back byte for byte. `+%Y-%m-"${_kc_d}"` → one word `+%Y-%m-/a b`. `x"${_kc_s[@]}"y` with `s1`, `s 2` → `xs1`, `s 2y`. On Linux (2 MiB `ARG_MAX`), 1.5 MB of argv runs and 3 MB fails with `E2BIG` (exit 126 from the spawning shell). macOS `ARG_MAX` is 1 MiB, so `%s` is capped at 256 KiB of paths in total (`tooManyTargets`) instead of a spawn failure.
 
 ## Consequences
 - The ADR 0012 exception (not reviewed, not journaled, not undoable) now also covers typed commands; the field's placeholder text says so.
 - A template that evaluates the name on purpose (`eval %s`, `sh -c %s`, `xargs sh -c`, `| sh`) still runs the name's text. This is documented, not detected (owner question 16 in the plan).
-- Names containing `$`, `` ` `` or `=` can't be used in a placeholder (e.g. `$RECYCLE.BIN`). The message points to Terminal.
+- Names containing `$`, `` ` ``, `=`, `++` or `--` (`c++`, `Notepad++`, `a--b.txt`) can't be used in a placeholder (e.g. `$RECYCLE.BIN`). The message points to Terminal.
 - A saved user command with `'%s'` now fails loudly instead of changing meaning. `printf '%s\n' %s` in the command line works without `%%`.
 - In an unquoted heredoc body the emitted quotes are literal text (`"a b"` instead of `'a b'`).
 - Interactive programs get no terminal; long or interactive work belongs in Terminal.

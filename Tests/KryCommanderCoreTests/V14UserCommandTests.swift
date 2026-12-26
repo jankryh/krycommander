@@ -15,7 +15,7 @@ import Foundation
 
     @Test("V14-AC-22 every placeholder reaches real shells as a positional value that prints back unchanged; no file name is ever executed")
     func quoting() throws {
-        let safe = Self.nasty.filter { !$0.contains("$") && !$0.contains("`") && !$0.contains("=") }
+        let safe = Self.nasty.filter { !$0.contains("$") && !$0.contains("`") && !$0.contains("=") && !$0.contains("--") && !$0.contains("++") }
         let t = try TempDir.make()   // Swift String equality is canonical: NFC and NFD names need a loop, not a dictionary
         for n in Self.nasty { try t.add(n, .file("x")) }
         #expect(!ShellRun.shells.isEmpty)
@@ -73,9 +73,9 @@ import Foundation
 
     @Test("V14-AC-23 argv, Terminal script, output buffer, runner job states")
     func running() async throws {
-        let e = Expansion(script: "ls \"${@}\"", values: ["a b", "it's"])
-        #expect(UserCommand.argv(e) == ["/bin/zsh", "-lc", "ls \"${@}\"", "zsh", "a b", "it's"])
-        #expect(try UserCommand.terminalScript(e, cwd: URL(fileURLWithPath: "/tmp/it's")) == "#!/bin/bash\ncd '/tmp/it'\\''s' || exit 1\nset -- 'a b' 'it'\\''s'\nls \"${@}\"\n")
+        let e = Expansion(script: "ls \"${_kc_s[@]}\"", values: ["a b", "it's"])
+        #expect(UserCommand.argv(e) == ["/bin/zsh", "-lc", "ls \"${_kc_s[@]}\"", "zsh", "a b", "it's"])
+        #expect(try UserCommand.terminalScript(e, cwd: URL(fileURLWithPath: "/tmp/it's")) == "#!/bin/bash\ncd '/tmp/it'\\''s' || exit 1\nset -- 'a b' 'it'\\''s'\nls \"${_kc_s[@]}\"\n")
         #expect(throws: CoreError.self) { try UserCommand.terminalScript(e, cwd: URL(fileURLWithPath: "/tmp/a\nb")) }
         let b = OutputBuffer(limit: 10)
         b.append(Data("12345".utf8)); b.append(Data("6789012345".utf8)); b.append(Data("x".utf8))
