@@ -4,7 +4,7 @@
 
 Polish: command line, large folders, one look.
 
-- **Command line.** A one-line shell above the action bar (View → Command Line, Option+Cmd+K). `cd` moves the active pane; any other text runs through your shell from the active folder as a background job with Cancel. File names reach the shell as positional parameters, never spliced into the text. Cmd+Return inserts the name under the cursor, quoted. Local folders only; Up and Down walk the history.
+- **Command line.** A one-line shell above the action bar (View → Command Line, Option+Cmd+K). `cd` moves the active pane; any other text runs through your shell from the active folder as a background job with Cancel. No placeholders: the command line sends the text to zsh exactly as typed; ⌘↩ inserts the name under the cursor, quoted. Local folders only; Up and Down walk the history.
 - **Large folders.** Listing, sorting and the first filter pass run off the main thread; the cursor and focus moves are constant time; one load/sort model keeps the newest listing on screen whatever order loads and header clicks arrive in. 100,000 files stay responsive. Known limits (1.7): a header click is lost when the reload it waited for fails; a size sort re-sorts on the main thread while folder sizes arrive; one update under heavy CPU load can take about 0.4 s; the filter costs about 50 ms per key at 100,000 files.
 - **Join** re-checks the parts after reading and refuses a part that is a symlink or changed while it was read.
 - **Automation log.** `krycommander://` requests leave one redacted line in the unified log (category `automation`): no folder path, no query value.

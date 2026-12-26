@@ -266,7 +266,7 @@ import KryCommanderCore
         case .dark: NSApp.appearance = NSAppearance(named: .darkAqua)
         }
         Theme.applyAccent(workspace.accent)
-        for p in [left, right] { p.table.reloadData(); p.updateChrome() }
+        for p in [left, right] { p.table.reloadData(); p.updateChrome() }; updateCommandLinePrompt()
     }
 
     @objc func showSettings() {

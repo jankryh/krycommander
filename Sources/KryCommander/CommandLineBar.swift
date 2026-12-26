@@ -44,7 +44,7 @@ import KryCommanderCore
     required init?(coder: NSCoder) { fatalError() }
 
     func setVisible(_ on: Bool) { isHidden = !on; heightConstraint?.constant = on ? Self.height : 0 }
-    func setPrompt(folder: URL) { prompt.stringValue = (folder.path as NSString).abbreviatingWithTildeInPath + " ›" }
+    func setPrompt(folder: URL) { prompt.stringValue = (folder.path as NSString).abbreviatingWithTildeInPath + " ›"; prompt.textColor = Theme.accent }
     var isEditing: Bool { (window?.firstResponder as? NSTextView)?.delegate === field }
 
     func controlTextDidChange(_ n: Notification) { onEdit?() }

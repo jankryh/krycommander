@@ -836,7 +836,7 @@
 "split.parts.few" = "%d parts";
 "split.parts.many" = "%d parts";
 "split.conflict" = "Already exists, pick another folder: %@";
-"split.badSize" = "Enter a size such as 500 MB.";
+"split.badSize" = "Enter a size such as 500 MiB.";
 "split.job" = "Split %@";
 "split.preset.mb100" = "100 MiB";
 "split.preset.mb650" = "650 MiB (CD)";

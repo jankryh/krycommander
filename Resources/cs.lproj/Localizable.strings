@@ -836,7 +836,7 @@
 "split.parts.few" = "%d díly";
 "split.parts.many" = "%d dílů";
 "split.conflict" = "Už existuje, vyber jinou složku: %@";
-"split.badSize" = "Zadej velikost, třeba 500 MB.";
+"split.badSize" = "Zadej velikost, třeba 500 MiB.";
 "split.job" = "Rozdělení %@";
 "split.preset.mb100" = "100 MiB";
 "split.preset.mb650" = "650 MiB (CD)";
