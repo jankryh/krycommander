@@ -51,7 +51,7 @@ extension PaneViewController {
     func reloadZip() {
         guard let z = zip else { return }
         loadGeneration += 1
-        let gen = loadGeneration
+        let gen = loadGeneration, prep = prepareInput
         z.listing?.cancel()
         let task = Task { [weak self] in
             let result: Result<([ZipEntry], Date), CoreError>
@@ -68,7 +68,9 @@ extension PaneViewController {
             guard let self, gen == self.loadGeneration, !Task.isCancelled else { return }
             switch result {
             case .success(let (all, modified)):
-                self.state.load(ZipBrowser.entries(all, in: z.prefix, archive: z.archive, modified: modified))
+                let prepared = await Task.detached { prep.prepare(ZipBrowser.entries(all, in: z.prefix, archive: z.archive, modified: modified)) }.value
+                guard gen == self.loadGeneration, !Task.isCancelled else { return }
+                self.state.load(prepared)
                 self.table.reloadData(); self.syncTableCursorPublic(); self.updateChrome()
             case .failure(let e):                 // ZIP64 / corrupt / encrypted: say so, go back to the real folder
                 self.onError?(e); self.leaveZip(focus: z.archive.lastPathComponent)

@@ -7,13 +7,20 @@ public struct PaneState: Sendable {
     public private(set) var folder: URL
     public private(set) var visible: [Entry] = []          // filtered + sorted
     public var filter: String = "" { didSet { refilter() } }
-    public var sort: SortSpec { didSet { refilter() } }
+    public var sort: SortSpec { didSet { if sort != oldValue { resort() } } }
     /// Computed folder sizes by name (M2-AC-23); used by size sorting only.
-    public var folderSizes: [String: Int64] = [:] { didSet { refilter() } }
+    public var folderSizes: [String: Int64] = [:] { didSet { if sort.key == .size { resort() } } }
     /// Finder kind text of an entry, injected by the app; read only when sorting by Kind (1.4).
-    public var kindName: @Sendable (Entry) -> String = { _ in "" } { didSet { if sort.key == .kind { refilter() } } }
+    public var kindName: @Sendable (Entry) -> String = { _ in "" } { didSet { if sort.key == .kind { resort() } } }
     public private(set) var selection: Set<String> = []     // names
-    private var all: [Entry] = []
+    /// Sorted once (by `prepare`); filtering keeps this order. `allFolded` is parallel: the folded names the filter reads.
+    var all: [Entry] = []
+    var allFolded: [String] = []
+    /// Row of every visible id: the cursor and `focus` are O(1) (V16-AC-21).
+    private var visibleIndex: [String: Int] = [:]
+    /// Operation counters for the complexity tests (V16-AC-18, 20); never read by the app.
+    struct Stats: Sendable, Equatable { var sorts = 0, folds = 0 }
+    var stats = Stats()
     private var cursorName: String?
     private var anchor: String?
 
@@ -21,7 +28,7 @@ public struct PaneState: Sendable {
         self.folder = folder; self.sort = sort
     }
 
-    public var cursor: Int? { cursorName.flatMap { n in visible.firstIndex { $0.id == n } } }
+    public var cursor: Int? { cursorName.flatMap { visibleIndex[$0] } }
 
     /// Name of the synthetic first row that goes one level up (Total Commander style).
     public static let parentRowName = ".."
@@ -37,23 +44,49 @@ public struct PaneState: Sendable {
         return cursorEntry.map { [$0] } ?? []
     }
 
+    /// Convenience for tests and small lists: prepares on the calling thread. The app prepares off the main thread.
     public mutating func load(_ entries: [Entry]) {
-        all = entries
-        selection.formIntersection(Set(entries.map(\.id)))
+        load(Self.prepare(entries, sort: sort, folderSizes: folderSizes, kind: kindName))
+    }
+
+    /// O(n), no sort and no fold when `p` was prepared for the current sort (otherwise the sort changed while it was being built: re-sort once).
+    public mutating func load(_ p: PreparedListing) {
+        if p.sort == sort && (sort.key != .size || p.folderSizes == folderSizes) {
+            all = p.entries; allFolded = p.folded
+        } else {
+            let q = Self.prepare(p.entries, sort: sort, folderSizes: folderSizes, kind: kindName)
+            stats.sorts += 1; stats.folds += q.folded.count
+            all = q.entries; allFolded = q.folded
+        }
+        selection.formIntersection(Set(all.map(\.id)))
         refilter()
     }
 
+    private mutating func resort() {
+        let q = Self.prepare(all, sort: sort, folderSizes: folderSizes, kind: kindName)
+        stats.sorts += 1; stats.folds += q.folded.count
+        all = q.entries; allFolded = q.folded
+        refilter()
+    }
+
+    /// Filters the already sorted `all` by the pre-folded names: order preserved, no sort, no fold (V16-AC-20).
     private mutating func refilter() {
         let q = FilterQuery(filter)
-        visible = sorted(all.filter { q.matches($0.name) }, by: sort, folderSizes: folderSizes, kind: kindName)
+        if q.isEmpty { visible = all } else {
+            var out: [Entry] = []
+            for i in all.indices where q.matches(folded: allFolded[i]) { out.append(all[i]) }
+            visible = out
+        }
         // `..` is always first, but hidden while filtering so the list shows only matches.
         if filter.isEmpty, let up = parent() {
             visible.insert(Entry(url: up.folder, name: Self.parentRowName, kind: .directory, size: nil,
                                  modified: Date(timeIntervalSince1970: 0), isHidden: false, isPackage: false,
                                  mark: .none), at: 0)
         }
+        visibleIndex = Dictionary(minimumCapacity: visible.count)
+        for (i, e) in visible.enumerated() { visibleIndex[e.id] = i }
         if cursor == nil { cursorName = visible.first?.id }
-        if let a = anchor, !visible.contains(where: { $0.id == a }) { anchor = nil }
+        if let a = anchor, visibleIndex[a] == nil { anchor = nil }
     }
 
     public mutating func move(_ m: CursorMove) {
@@ -87,7 +120,7 @@ public struct PaneState: Sendable {
         guard let c = cursor else { return }
         if anchor == nil, visible[c].id != Self.parentRowName { anchor = visible[c].id }
         move(m)
-        guard let a = visible.firstIndex(where: { $0.id == anchor }), let n = cursor else { return }
+        guard let a = anchor.flatMap({ visibleIndex[$0] }), let n = cursor else { return }
         for e in visible[min(a, n)...max(a, n)] where e.id != Self.parentRowName { selection.insert(e.id) }
     }
 
@@ -114,7 +147,7 @@ public struct PaneState: Sendable {
     /// Shift+click: marks anchor…row (the cursor when there is no anchor); the anchor stays as the pivot.
     public mutating func markRange(toRow row: Int) {
         guard let n = name(atRow: row) else { return }
-        let from = anchor.flatMap { a in visible.firstIndex { $0.id == a } } ?? cursor ?? row
+        let from = anchor.flatMap { visibleIndex[$0] } ?? cursor ?? row
         for e in visible[min(from, row)...max(from, row)] where e.id != Self.parentRowName { selection.insert(e.id) }
         cursorName = n
     }
@@ -160,7 +193,7 @@ public struct PaneState: Sendable {
     /// Entering a folder resets filter, selection and entries (caller then `load`s).
     public mutating func enter(_ folder: URL) {
         self.folder = folder
-        all = []; visible = []; cursorName = nil; anchor = nil; selection = []; filter = ""; folderSizes = [:]
+        all = []; allFolded = []; visible = []; visibleIndex = [:]; cursorName = nil; anchor = nil; selection = []; filter = ""; folderSizes = [:]
     }
 
     public func parent() -> (folder: URL, focus: String)? {
@@ -171,6 +204,6 @@ public struct PaneState: Sendable {
 
     /// Put the cursor on a named entry if visible (after going to the parent, or a mouse click).
     public mutating func focus(_ name: String) {
-        if visible.contains(where: { $0.id == name }) { cursorName = name }
+        if visibleIndex[name] != nil { cursorName = name }
     }
 }

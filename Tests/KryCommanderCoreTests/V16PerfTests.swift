@@ -1,0 +1,186 @@
+import Testing
+import Foundation
+@testable import KryCommanderCore
+
+/// The 1.5 sort, kept as the reference the new order must equal element by element.
+private func oldNatural(_ a: String, _ b: String) -> ComparisonResult { a.compare(b, options: [.caseInsensitive, .diacriticInsensitive, .numeric]) }
+private func oldSorted(_ entries: [Entry], by spec: SortSpec) -> [Entry] {
+    entries.sorted { a, b in
+        let ad = a.kind == .directory, bd = b.kind == .directory
+        if ad != bd { return ad }
+        func byName() -> Bool? { let r = oldNatural(a.name, b.name); return r == .orderedSame ? nil : r == .orderedAscending }
+        switch spec.key {
+        case .name: if let n = byName() { return spec.ascending ? n : !n }
+        case .date: if a.modified != b.modified { return (a.modified < b.modified) == spec.ascending }
+        case .size:
+            let sa = a.size ?? 0, sb = b.size ?? 0
+            if sa != sb { return (sa < sb) == spec.ascending }
+        case .ext:
+            let r = oldNatural(Display.fileExtension(a), Display.fileExtension(b))
+            if r != .orderedSame { return (r == .orderedAscending) == spec.ascending }
+        case .created:
+            switch (a.created, b.created) {
+            case let (x?, y?): if x != y { return (x < y) == spec.ascending }
+            case (nil, _?): return false
+            case (_?, nil): return true
+            case (nil, nil): break
+            }
+        default: break
+        }
+        return byName() ?? (a.id < b.id)
+    }
+}
+
+@Suite struct V16PerfTests {
+    static let e100k = PerfFixture.entries(100_000)
+    static func withCreated(_ es: [Entry]) -> [Entry] {
+        es.enumerated().map { i, e in
+            Entry(url: e.url, name: e.name, kind: e.kind, size: e.size, modified: e.modified, isHidden: false, isPackage: false, mark: e.mark,
+                  created: i % 5 == 0 ? nil : Date(timeIntervalSince1970: Double((i * 7) % 5_000)))
+        }
+    }
+
+    @Test("V16-AC-18 load(prepared) neither sorts nor folds; visible equals the 1.5 order for every key and direction, `..` first")
+    func loadPrepared() {
+        let es = Self.withCreated(Self.e100k)
+        for key in [SortKey.name, .date, .size, .ext, .created] {
+            for asc in [true, false] {
+                let spec = SortSpec(key: key, ascending: asc)
+                let prepared = PaneState.prepare(es, sort: spec)
+                var p = PaneState(folder: URL(fileURLWithPath: "/perf/sub"), sort: spec)
+                p.load(prepared)
+                #expect(p.stats == PaneState.Stats(), "\(key) \(asc): load(prepared) sorted or folded")
+                let want = oldSorted(es, by: spec)
+                #expect(p.visible.first?.name == "..")
+                #expect(p.visible.dropFirst().map(\.id) == want.map(\.id), "\(key) \(asc)")
+            }
+        }
+    }
+
+    @Test("V16-AC-18 a listing prepared for another sort is re-sorted once on load, and the result is right")
+    func staleSort() {
+        let es = Array(Self.e100k.prefix(2_000))
+        let prepared = PaneState.prepare(es, sort: SortSpec(key: .name))
+        var p = PaneState(folder: URL(fileURLWithPath: "/perf/sub"), sort: SortSpec(key: .size))
+        p.load(prepared)
+        #expect(p.stats.sorts == 1)
+        #expect(p.visible.dropFirst().map(\.id) == oldSorted(es, by: SortSpec(key: .size)).map(\.id))
+    }
+
+    @Test("V16-AC-18 the pane controllers prepare in Task.detached and never load raw entries")
+    func sources() throws {
+        for f in ["PaneViewController.swift", "PaneViewController+Branch.swift", "SFTPPane.swift", "ZipPane.swift"] {
+            let t = try V15AppSourceTests.text(f)
+            #expect(t.contains("prepareInput") && t.contains("prep.prepare("), "\(f)")
+            #expect(!t.contains("state.load(entries)") && !t.contains("state.load(r.entries)") && !t.contains("state.load(ZipBrowser") && !t.contains("state.load(SFTP"), "\(f) loads raw entries on main")
+            let lines = t.components(separatedBy: "\n")
+            for (i, l) in lines.enumerated() where l.contains("prep.prepare(") {
+                #expect(lines[max(0, i - 8)...i].contains { $0.contains("Task.detached") }, "\(f):\(i + 1) prepare outside Task.detached")
+            }
+        }
+    }
+
+    @Test("V16-AC-19 name order of the new sort equals the 1.5 naturalCompare order, element by element")
+    func nameOrder() {
+        let names = ["file 2", "File 10", "čaj", "Čaj", "caj", "a-b", "a b", "file 1", "File 1", "Ž", "z", "ž 2", "ž 10", "e\u{301}", "é", "10", "9", "09", "a", "A", "", " "]
+        var es: [Entry] = []
+        for (i, n) in (names + Self.e100k.prefix(30_000).map(\.name)).enumerated() {
+            es.append(Entry(url: URL(fileURLWithPath: "/perf/\(i)/\(n)"), name: n, kind: i % 10 == 0 ? .directory : .file, size: 1, modified: Date(timeIntervalSince1970: 0), isHidden: false, isPackage: false, mark: .none, relativeDir: "\(i)"))
+        }
+        for asc in [true, false] {
+            let spec = SortSpec(key: .name, ascending: asc)
+            #expect(PaneState.prepare(es, sort: spec).entries.map(\.id) == oldSorted(es, by: spec).map(\.id))
+        }
+    }
+
+    @Test("V16-AC-19 sort time scales near-linearly: 100k/10k ratio (best of 5) is far from quadratic")
+    func sortRatio() {
+        let small = Array(Self.e100k.prefix(10_000))
+        // The bound is generous (linear = 10, n log n ≈ 12.5, quadratic = 100) so that runner noise cannot trip it.
+        let t10 = PerfFixture.best(5) { _ = PaneState.prepare(small, sort: SortSpec(key: .name)) }
+        let t100 = PerfFixture.best(5) { _ = PaneState.prepare(Self.e100k, sort: SortSpec(key: .name)) }
+        #expect(t100 / max(t10, 0.01) < 40, "ratio \(t100 / max(t10, 0.01))")
+    }
+
+    @Test("V16-AC-20 typing a filter on 100k entries neither sorts nor folds; each result equals the 1.5 filter + sort")
+    func filter() {
+        var p = PaneState(folder: URL(fileURLWithPath: "/perf/sub"))
+        let es = Self.e100k
+        p.load(es)
+        let before = p.stats
+        let sortedAll = oldSorted(es, by: SortSpec(key: .name))
+        for text in ["f", "fi", "fil", "file 1", "*.txt", "file ?1", "ČAJ", "čaj", "žába", "", "xyz-none"] {
+            p.filter = text
+            let q = FilterQuery(text)
+            let want = sortedAll.filter { q.matches($0.name) }.map(\.id)
+            #expect(p.visible.filter { $0.name != ".." }.map(\.id) == want, "filter \(text)")
+            #expect(text.isEmpty ? p.visible.first?.name == ".." : p.visible.first?.name != "..")
+        }
+        for text in ["f", "fi", "fil", "file 1", "fil", "fi", "f", ""] { p.filter = text }
+        #expect(p.stats == before, "filtering sorted or folded: \(p.stats)")
+        #expect(FilterQuery("ČAJ").matches("čaj") && FilterQuery("ČAJ").matches(folded: FileInfo.fold("Čaj")))
+    }
+
+    @Test("V16-AC-21 20,000 cursor moves and 1,000 focus calls on 100k entries do no linear scan; the cursor stays right after filter, sort and load")
+    func cursor() {
+        var p = PaneState(folder: URL(fileURLWithPath: "/perf/sub"))
+        p.load(Self.e100k)
+        let start = ContinuousClock.now
+        for _ in 0..<10_000 { p.move(.down) }
+        #expect(p.cursor == 10_000)
+        for _ in 0..<10_000 { p.move(.up) }
+        #expect(p.cursor == 0)
+        let ids = Array(p.visible.dropFirst(50_000).prefix(1_000).map(\.id))
+        for id in ids { p.focus(id) }
+        #expect(p.cursorEntry?.id == ids.last)
+        // hang guard only: with an O(n) cursor 20,000 moves over 100k entries take minutes; a loaded runner stays far below 30 s
+        #expect(ContinuousClock.now - start < .seconds(30))
+        // the cursor follows its entry through filter, sort and load changes
+        let name = p.cursorEntry!.name
+        p.filter = name
+        #expect(p.cursorEntry?.name == name && p.visible[p.cursor!].name == name)
+        p.filter = ""
+        p.sort = SortSpec(key: .date)
+        #expect(p.visible[p.cursor!].id == ids.last)
+        p.load(Self.e100k.filter { $0.id != ids.last })
+        #expect(p.cursor == 0 || p.visible[p.cursor!].id != ids.last, "the removed entry no longer holds the cursor")
+        #expect(p.cursor != nil)
+    }
+
+    @Test("V16-AC-22 branch walk over 10,000 files in 1,000 folders (depth 8): all entries with their relativeDir, cancel, limit")
+    func branch() throws {
+        let t = try TempDir.make()
+        var want = Set<String>()
+        for d in 0..<1_000 {
+            var rel = ""
+            for lvl in 0..<(d % 8) { rel += (rel.isEmpty ? "" : "/") + "l\(lvl)_\(d % 13)" }
+            rel += (rel.isEmpty ? "" : "/") + "d\(d)"
+            try FileManager.default.createDirectory(at: t.url.appendingPathComponent(rel), withIntermediateDirectories: true)
+            for f in 0..<10 { FileManager.default.createFile(atPath: t.url.appendingPathComponent(rel + "/f\(f).txt").path, contents: nil); want.insert(rel + "/f\(f).txt") }
+        }
+        let r = try BranchListing.list(root: t.url, showHidden: true)
+        #expect(r.entries.count == 10_000 && r.truncated == nil)
+        #expect(Set(r.entries.map(\.id)) == want)
+        for e in r.entries.prefix(50) { #expect(e.relativeDir == String(e.id.dropLast(e.name.count + 1))) }
+        var polls = 0
+        #expect(throws: CancellationError.self) { _ = try BranchListing.list(root: t.url, showHidden: true, shouldStop: { polls += 1; return polls > 1 }) }
+        #expect(try BranchListing.list(root: t.url, showHidden: true, limits: BranchLimits(items: 2_000)).truncated == .items)
+        var p = PaneState(folder: t.url)
+        p.load(PaneState.prepare(r.entries, sort: SortSpec(key: .name)))
+        #expect(p.visible.count == 10_001 && p.stats == PaneState.Stats())
+    }
+
+    @Test("V16-AC-22 thumbnails: 100k items with a 60-item window ask `eligible` at most 60 times; the last row of the grid is right")
+    func thumbnails() {
+        let g = GridLayout(width: 1000, cell: 100, spacing: 0, count: 100_000)   // 10 columns, 10,000 rows
+        let last = g.visibleRange(offset: 10_000 * 100 - 300, viewportHeight: 300)
+        #expect(last.upperBound == 100_000 && last.lowerBound >= 99_000 - 10 * 2)
+        var r = ThumbnailRequests()
+        var asked = 0
+        let window = 50_000..<50_060
+        let out = r.update(visible: window, eligible: { _ in asked += 1; return true })
+        #expect(asked <= 60 && out.start.count == 60 && out.cancel.isEmpty)
+        let next = r.update(visible: 50_030..<50_090, eligible: { _ in asked += 1; return true })
+        #expect(asked <= 120 && next.cancel.count == 30 && next.start.count == 30)
+    }
+}

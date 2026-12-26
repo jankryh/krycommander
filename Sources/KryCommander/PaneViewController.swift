@@ -264,17 +264,17 @@ final class PaneTableView: NSTableView {
         if zip != nil { reloadZip(); return }
         if inBranch { reloadBranch(); return }
         loadGeneration += 1
-        let gen = loadGeneration, folder = state.folder, hidden = showHidden, lister = lister
+        let gen = loadGeneration, folder = state.folder, hidden = showHidden, lister = lister, prep = prepareInput
         Task { [weak self] in
-            let result = await Task.detached { () -> Result<[Entry], CoreError> in
-                do throws(CoreError) { return .success(try lister.list(folder, showHidden: hidden)) } catch { return .failure(error) }
+            let result = await Task.detached { () -> Result<PreparedListing, CoreError> in   // list and sort off the main thread (V16-AC-18)
+                do throws(CoreError) { return .success(prep.prepare(try lister.list(folder, showHidden: hidden))) } catch { return .failure(error) }
             }.value
             guard let self, gen == self.loadGeneration else { return }
             switch result {
-            case .success(let entries):
-                self.state.load(entries)
+            case .success(let prepared):
+                self.state.load(prepared)
                 if let name = name ?? self.pendingFocus { self.state.focus(name) }
-                if self.pendingFocus.map({ n in entries.contains { $0.name == n } }) == true { self.pendingFocus = nil }
+                if self.pendingFocus.map({ n in prepared.entries.contains { $0.name == n } }) == true { self.pendingFocus = nil }
                 self.treeGen += 1; self.treePending = []; self.tree?.refresh()
                 self.refreshCloud()
                 self.refreshGit()

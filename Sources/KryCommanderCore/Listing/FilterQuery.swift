@@ -9,9 +9,11 @@ public struct FilterQuery: Sendable, Equatable {
     }
     public var isEmpty: Bool { folded.isEmpty }
 
-    public func matches(_ name: String) -> Bool {
+    public func matches(_ name: String) -> Bool { folded.isEmpty || matches(folded: FileInfo.fold(name)) }
+
+    /// `n` is already `FileInfo.fold(name)` (the pane folds each name once, when the listing is prepared).
+    public func matches(folded n: String) -> Bool {
         if folded.isEmpty { return true }
-        let n = FileInfo.fold(name)
         return isGlob ? Self.glob(Array(folded), Array(n)) : n.contains(folded)
     }
 

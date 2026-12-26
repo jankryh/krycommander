@@ -37,23 +37,23 @@ extension PaneViewController {
         branchCancel?.cancel()
         let cancel = BranchCancel(); branchCancel = cancel
         loadGeneration += 1
-        let gen = loadGeneration, hidden = showHidden
+        let gen = loadGeneration, hidden = showHidden, prep = prepareInput
         branchNote = " · " + L("branch.title") + " …"
         updateChrome()
         branchTask = Task { [weak self] in
-            let result = await Task.detached { () -> Result<BranchResult, any Error> in
-                do { return .success(try BranchListing.list(root: root, showHidden: hidden, shouldStop: { cancel.value })) }
+            let result = await Task.detached { () -> Result<(BranchResult, PreparedListing), any Error> in
+                do { let r = try BranchListing.list(root: root, showHidden: hidden, shouldStop: { cancel.value }); return .success((r, prep.prepare(r.entries))) }
                 catch { return .failure(error) }
             }.value
             guard let self, gen == self.loadGeneration, self.branchRoot == root else { return }
             self.branchTask = nil
             switch result {
-            case .success(let r):
+            case .success(let (r, prepared)):
                 var note = " · " + L("branch.title")
                 if let t = r.truncated { note += " · " + L(t == .items ? "branch.truncated.items" : "branch.truncated.depth") }
                 if r.unreadable > 0 { note += " · " + L(Plural.key("branch.unreadable", r.unreadable, locale: uiLocale), r.unreadable) }
                 self.branchNote = note
-                self.state.load(r.entries)
+                self.state.load(prepared)
                 self.refreshView()
             case .failure(let e):
                 self.endBranch(); self.refreshView()
