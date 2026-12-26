@@ -85,9 +85,9 @@ extension PaneViewController {
         let existing = table.tableColumn(withIdentifier: .init("git"))
         if !show { if let c = existing { table.removeTableColumn(c) }; return }
         guard existing == nil else { return }
-        let c = NSTableColumn(identifier: .init("git")); c.width = 34; c.minWidth = 28; c.maxWidth = 60
+        let c = NSTableColumn(identifier: .init("git")); c.width = 34; c.minWidth = 28; c.maxWidth = 400
         let h = ThemedHeaderCell(); h.set(title: L("col.git"), right: false); c.headerCell = h
-        c.resizingMask = []
+        c.resizingMask = [.userResizingMask]   // drag like the other extra columns
         table.addTableColumn(c)
         if let from = table.tableColumns.firstIndex(where: { $0 === c }), from != 2 { table.moveColumn(from, toColumn: 2) }   // right after Name
     }
