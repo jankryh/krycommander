@@ -9,6 +9,7 @@ extension MainWindowController {
         func pane(_ p: PaneViewController) -> CompareTargets.Pane {
             CompareTargets.Pane(marked: p.state.visible.filter { p.state.selection.contains($0.id) }, cursor: p.state.cursorEntry)
         }
+        guard left.remote == nil, right.remote == nil else { return sftpUnavailable() }
         guard active.zip == nil, other.zip == nil, !active.isTree, !other.isTree else { return alert(message(for: CoreError.compareTargets("pane"))) }
         do {
             let t = try CompareTargets.resolve(active: pane(active), other: pane(other), activeIsLeft: active === left)

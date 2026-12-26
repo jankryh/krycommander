@@ -120,7 +120,7 @@ final class Box<T>: @unchecked Sendable {   // one writer, read after the semaph
         let t = try TempDir.make(["l.txt": .file(l.joined(separator: "\n")), "r.txt": .file(l.reversed().joined(separator: "\n"))])
         let task = Task { () async throws -> PreparedCompare in
             while !Task.isCancelled { await Task.yield() }
-            return try await FileCompare.prepare(left: t.url.appendingPathComponent("l.txt"), right: t.url.appendingPathComponent("r.txt"))
+            return try await FileCompare.prepare(left: t.url.appendingPathComponent("l.txt"), right: t.url.appendingPathComponent("r.txt"), isPlaceholder: { _ in false })
         }
         task.cancel()
         await #expect(throws: CancellationError.self) { _ = try await task.value }
@@ -140,7 +140,7 @@ final class CountingChunkReader: ChunkReader, @unchecked Sendable {   // lock-gu
 
 @Suite struct FileCompareTests {
     static func prepare(_ t: TempDir, reader: any ChunkReader = FileChunkReader(), limits: CompareLimits = CompareLimits()) async throws -> PreparedCompare {
-        try await FileCompare.prepare(left: t.path("a"), right: t.path("b"), reader: reader, limits: limits)
+        try await FileCompare.prepare(left: t.path("a"), right: t.path("b"), reader: reader, limits: limits, isPlaceholder: { _ in false })
     }
 
     @Test("V14-AC-14 text within limits is diffed; over the byte or the line limit is tooLarge; placeholder is notDownloaded")

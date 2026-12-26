@@ -48,7 +48,7 @@ public enum TarListing {
         return out
     }
 
-    private static func date(month: String, day: String, timeOrYear: String, ref: Int, today: Date?, cal: Calendar) -> Date? {
+    static func date(month: String, day: String, timeOrYear: String, ref: Int, today: Date?, cal: Calendar) -> Date? {
         guard let mo = months.firstIndex(of: month).map({ $0 + 1 }), let d = Int(day) else { return nil }
         var c = DateComponents(); c.month = mo; c.day = d
         if timeOrYear.contains(":") {

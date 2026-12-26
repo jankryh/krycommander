@@ -57,20 +57,20 @@ func sha256(_ data: Data, chunks: [Int]? = nil) -> String {
     func compute() throws {
         let t = try TempDir.make(["f.txt": .file("abc"), "big.bin": .bytes(Checksum.chunkSize * 2 + 5)])
         let c = Counter()
-        #expect(try Checksum.compute(t.path("f.txt"), reader: CountingReader(c: c)) == .hex("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"))
+        #expect(try Checksum.compute(t.path("f.txt"), reader: CountingReader(c: c), isPlaceholder: { _ in false }) == .hex("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"))
         var chunks: [Int64] = []
-        _ = try Checksum.compute(t.path("big.bin"), progress: { chunks.append($0) })
+        _ = try Checksum.compute(t.path("big.bin"), isPlaceholder: { _ in false }, progress: { chunks.append($0) })
         #expect(chunks == [Int64(Checksum.chunkSize), Int64(Checksum.chunkSize), 5])
         var polls = 0
-        #expect(throws: CancellationError.self) { try Checksum.compute(t.path("big.bin"), shouldStop: { polls += 1; return polls > 1 }) }
+        #expect(throws: CancellationError.self) { try Checksum.compute(t.path("big.bin"), isPlaceholder: { _ in false }, shouldStop: { polls += 1; return polls > 1 }) }
         let c2 = Counter()
         #expect(try Checksum.compute(t.path("f.txt"), reader: CountingReader(c: c2), isPlaceholder: { _ in true }) == .notDownloaded && c2.reads == 0)
-        #expect(throws: CoreError.unsupported("sha1")) { try Checksum.compute(t.path("f.txt"), algorithm: .sha1) }
-        #expect(throws: CoreError.unsupported("md5")) { try Checksum.compute(t.path("f.txt"), algorithm: .md5) }
-        #expect(try Checksum.compute(t.path("f.txt"), algorithm: .md5, provider: FakeProvider()) == .hex(String(repeating: "03", count: 16)))
-        #expect(try Checksum.compute(t.path("f.txt"), algorithm: .sha1, provider: FakeProvider()) == .hex(String(repeating: "03", count: 20)))
+        #expect(throws: CoreError.unsupported("sha1")) { try Checksum.compute(t.path("f.txt"), algorithm: .sha1, isPlaceholder: { _ in false }) }
+        #expect(throws: CoreError.unsupported("md5")) { try Checksum.compute(t.path("f.txt"), algorithm: .md5, isPlaceholder: { _ in false }) }
+        #expect(try Checksum.compute(t.path("f.txt"), algorithm: .md5, provider: FakeProvider(), isPlaceholder: { _ in false }) == .hex(String(repeating: "03", count: 16)))
+        #expect(try Checksum.compute(t.path("f.txt"), algorithm: .sha1, provider: FakeProvider(), isPlaceholder: { _ in false }) == .hex(String(repeating: "03", count: 20)))
         let empty = try TempDir.make(["e": .file("")])
-        #expect(try Checksum.compute(empty.path("e")) == .hex("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"))
+        #expect(try Checksum.compute(empty.path("e"), isPlaceholder: { _ in false }) == .hex("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"))
     }
 
     @Test("V14-AC-43 render order and format, GNU escapes, names for one file / several / taken; saving goes through the planner and undoes")
@@ -147,7 +147,7 @@ func sha256(_ data: Data, chunks: [Int]? = nil) -> String {
         #expect(en == ["checksum.sum.pass.many", "checksum.sum.fail.one", "checksum.sum.missing.many", "checksum.sum.notDownloaded.one", "checksum.sum.unsafe.many"])
         #expect(cs.first == "checksum.sum.pass.few")
         try "\(abc)  ok.txt\n".write(to: t.path("d/ok.sha256"), atomically: true, encoding: .utf8)
-        #expect(try ChecksumVerify.run(t.path("d/ok.sha256")).allPassed)
+        #expect(try ChecksumVerify.run(t.path("d/ok.sha256"), isPlaceholder: { _ in false }).allPassed)
         // a placeholder sums file is refused before it is read (reading would download it)
         let c2 = Counter()
         #expect(throws: CoreError.unsupported("ok.sha256")) {
@@ -155,8 +155,8 @@ func sha256(_ data: Data, chunks: [Int]? = nil) -> String {
         }
         #expect(c2.opened.isEmpty)
         try "".write(to: t.path("d/empty.sha256"), atomically: true, encoding: .utf8)
-        #expect(try !ChecksumVerify.run(t.path("d/empty.sha256")).allPassed)
-        #expect(throws: CoreError.self) { try ChecksumVerify.run(t.path("d/nope.sha256")) }
+        #expect(try !ChecksumVerify.run(t.path("d/empty.sha256"), isPlaceholder: { _ in false }).allPassed)
+        #expect(throws: CoreError.self) { try ChecksumVerify.run(t.path("d/nope.sha256"), isPlaceholder: { _ in false }) }
     }
 
     @Test("V14-AC-45 collect walks folders iteratively without following symlinks; compute(files:) reports progress and rows")
@@ -166,9 +166,9 @@ func sha256(_ data: Data, chunks: [Int]? = nil) -> String {
         let files = try Checksum.collect([t.path("d")], base: t.path("d"))
         #expect(files.map(\.path) == ["a.txt", "s/b.txt"])
         var last: (Int64, Int64) = (0, 0)
-        let rows = try Checksum.compute(files: files, algorithm: .sha256, provider: PortableDigestProvider(), progress: { last = ($0, $1) })
+        let rows = try Checksum.compute(files: files, algorithm: .sha256, provider: PortableDigestProvider(), isPlaceholder: { _ in false }, progress: { last = ($0, $1) })
         #expect(rows.count == 2 && last == (6, 6))
         #expect(rows.allSatisfy { if case .digest(let h) = $0.status { h.hasPrefix("ba7816") } else { false } })
-        #expect(throws: CoreError.unsupported("md5")) { try Checksum.compute(files: files, algorithm: .md5, provider: PortableDigestProvider()) }
+        #expect(throws: CoreError.unsupported("md5")) { try Checksum.compute(files: files, algorithm: .md5, provider: PortableDigestProvider(), isPlaceholder: { _ in false }) }
     }
 }

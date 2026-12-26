@@ -7,5 +7,5 @@
     # AI provider tests: an obviously fake API key
     '''sk-test-SECRET-KEY-123''',
     # Network tests (older commits): fake URL passwords used to check that URLs with embedded credentials are rejected
-    '''://(user|u|jan):(pw|x|hunter2|s3cret)?@(nas\.local|NAS\.local|h\.local|host|api\.example\.com)''',
+    '''://(user|u|jan):(pw|x|hunter2|s3cret)?@(nas\.local|NAS\.local|h\.local|h/x|host|api\.example\.com)''',
   ]

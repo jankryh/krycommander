@@ -18,7 +18,7 @@ extension MainWindowController {
 
     func syncPreview() {
         guard previewOn else { return }
-        let e = active.state.cursorEntry
+        let e = active.remote == nil ? active.state.cursorEntry : nil      // a server file is never read for the preview
         preview.show(active.isTree ? nil : e.flatMap { $0.kind == .directory ? nil : $0.url })
     }
 
@@ -55,7 +55,7 @@ extension MainWindowController {
     static let commandIDs: [String: String] = [
         "copyToOther": "copy", "moveToOther": "move", "rename": "rename", "newFolder": "newFolder", "clone": "clone",
         "trashTargets": "trash", "refresh": "refresh", "toggleHidden": "hidden", "newTab": "newTab", "closeTab": "closeTab", "reopenTab": "reopenTab",
-        "goBack": "back", "goForward": "forward", "goToFolder": "goTo", "search": "search", "findInFiles": "findInFiles", "compareFiles": "compareFiles", "undoLast": "undo",
+        "goBack": "back", "goForward": "forward", "goToFolder": "goTo", "search": "search", "findInFiles": "findInFiles", "findDuplicates": "findDuplicates", "splitFile": "splitFile", "joinFiles": "joinFiles", "toggleGitColumn": "gitColumn", "compareFiles": "compareFiles", "undoLast": "undo",
         "showOperations": "operations", "showJobs": "jobs", "folderSizes": "sizes", "zoomIn": "zoomIn", "zoomOut": "zoomOut", "zoomReset": "zoomReset",
         "toggleRail": "toggleRail", "addPlace": "addPlace", "zipAction": "zip", "goHome": "home", "quickLook": "quickLook",
         "togglePreview": "togglePreview", "editFile": "edit", "openVSCode": "openVSCode", "openTerminal": "openTerminal",

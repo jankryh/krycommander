@@ -161,3 +161,9 @@ public enum VolumeList {
         all.first { $0.isNetwork && s.matches(remount: $0.remoteURL) }
     }
 }
+
+extension SavedServer {
+    public enum Action: Sendable, Equatable { case mount, openSFTP }
+    /// A click in the rail: `sftp` opens a remote pane, everything else goes to the system mounter.
+    public var action: Action { server.isMountable ? .mount : .openSFTP }
+}

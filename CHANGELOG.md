@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.5.0 (2026-12-26)
+
+Remote and automation.
+
+- **SFTP panes.** Connect to a server over SFTP (Cmd+K, `sftp://user@host/path`), browse it like a folder, copy to and from it, rename, create folders and delete (permanent, with a clear warning). Uses the system OpenSSH with your keys and `~/.ssh/config`; unknown host keys are shown with their fingerprint before you trust them.
+- **Git column** (`/git`). A status column and branch label for folders inside a git repository. It never runs a program named by the repository, and stays off on git older than 2.31.
+- **Find duplicates** (`/dupes`). Identical files by size, a short prefix hash and SHA-256; mark all but the newest or oldest and move the rest to the Trash. A group always keeps one file.
+- **Open from outside**: `krycommander://open?path=…&pane=left|right`, `krycommander://reveal?path=…` and `krycommander://command?id=…` for scripts, Shortcuts ("Open URLs") and other apps. Only absolute local paths and a short list of commands that change no files are accepted (no copy, move, Trash, user commands or Terminal); at most 5 requests per 2 seconds, ignored while a sheet is open.
+- **Split and join** (`/split`, `/join`). Cut a file into `.001`, `.002`, … parts (100 MB, 650 MB, 700 MB, 4 GB − 1 B for FAT32 or a custom size, at most 999 parts) with a `.sha256` file next to them; join from the `.001` file, verified against that file before the result appears. Reviewed, run in the background queue, cancellable, undoable with Cmd+Z.
+- **Colour rules** (`/colors`, Settings → Colours). Ordered rules such as `*.pdf` → red or `node_modules` (folders) → grey; the first match colours the name in every view mode.
+- Child processes of SFTP and git now end together with their parent on timeout or cancel; the duplicate finder re-checks that a kept copy still exists before it plans the Trash.
+
 ## 1.4.0 (2026-12-25)
 
 Compare and find.

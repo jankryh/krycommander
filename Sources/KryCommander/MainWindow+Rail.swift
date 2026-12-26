@@ -27,6 +27,8 @@ extension MainWindowController {
             network: workspace.network, volumes: volumeFacts, discovered: discoveredServers,
             openServer: { [weak self] in self?.openServer($0) },
             removeServer: { [weak self] id in self?.workspace.network.remove(id); self?.refreshRail(); self?.persist() },
+            connectedServers: Set(sftpSessions.keys.map(\.base)),
+            disconnectServer: { [weak self] in self?.sftpDisconnect(RemoteServer($0)) },
             eject: { [weak self] in self?.eject($0) }))
         v.translatesAutoresizingMaskIntoConstraints = false
         v.sizingOptions = []   // do not let the List's ideal height override the box: it must scroll, not clip

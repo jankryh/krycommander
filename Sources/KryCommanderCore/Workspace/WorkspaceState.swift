@@ -139,6 +139,10 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
     public var shortcuts: [String: String] = [:]
     /// The user's shell commands (1.4).
     public var userCommands: [UserCommand] = []
+    /// Git column on or off (1.5, `/git`); on by default.
+    public var gitColumn = true
+    /// Name colour rules (1.5, Settings → Colours): ordered, first match wins.
+    public var colorRules = ColorRules()
     /// False only in files saved before seeding existed: places are then seeded once on restore.
     /// A seeded list the user emptied stays empty.
     public private(set) var placesSeeded = true
@@ -151,7 +155,7 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
         places = .defaults(home: home)
     }
 
-    private enum CodingKeys: String, CodingKey { case left, right, places, recent, mode, accent, zoom, renameInline, railVisible, railWidth, railCollapsed, placesSeeded, favoritesMigrated, updates, multiRename, network, thumbnailSize, shortcuts, userCommands }
+    private enum CodingKeys: String, CodingKey { case left, right, places, recent, mode, accent, zoom, renameInline, railVisible, railWidth, railCollapsed, placesSeeded, favoritesMigrated, updates, multiRename, network, thumbnailSize, shortcuts, userCommands, gitColumn, colorRules }
     public init(from d: any Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         left = try c.decode(PaneTabs.self, forKey: .left); right = try c.decode(PaneTabs.self, forKey: .right)
@@ -167,6 +171,8 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
         multiRename = try c.decodeIfPresent(MultiRenameSpec.self, forKey: .multiRename) ?? MultiRenameSpec()
         network = try c.decodeIfPresent(NetworkState.self, forKey: .network) ?? NetworkState()
         thumbnailSize = ThumbnailSize.clamp((try? c.decodeIfPresent(Int.self, forKey: .thumbnailSize)) ?? ThumbnailSize.default)
+        gitColumn = (try? c.decodeIfPresent(Bool.self, forKey: .gitColumn)) ?? true
+        colorRules = (try? c.decodeIfPresent(ColorRules.self, forKey: .colorRules)) ?? ColorRules()
         // tolerant: a bad entry is dropped, the rest of the workspace survives
         userCommands = (try? c.decodeIfPresent([Lossy<UserCommand>].self, forKey: .userCommands))?.compactMap(\.value) ?? []
         let raw = (try? c.decodeIfPresent([String: String].self, forKey: .shortcuts)) ?? [:]

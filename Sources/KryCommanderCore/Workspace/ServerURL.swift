@@ -2,12 +2,14 @@ import Foundation
 
 /// A server address the user may connect to. Only schemes the system can mount; never a password.
 public struct ServerURL: Sendable, Equatable, Hashable, Codable {
-    public enum Scheme: String, Sendable, Codable, CaseIterable { case smb, nfs, afp, https }
+    public enum Scheme: String, Sendable, Codable, CaseIterable { case smb, nfs, afp, https, sftp }
     public let scheme: Scheme
     public let user: String?
     public let host: String          // IPv6 literal without brackets
     public let port: Int?
     public let path: String          // "" or starts with "/", no trailing "/"
+    /// Everything but `sftp` goes to the system mounter; `sftp` is opened by the app as a remote pane (ADR 0009).
+    public var isMountable: Bool { scheme != .sftp }
 
     private var hostText: String { host.contains(":") ? "[\(host)]" : host }
     /// Normalized text: this is what is saved, compared and handed to the mounter.
@@ -25,6 +27,7 @@ public struct ServerURL: Sendable, Equatable, Hashable, Codable {
         guard !s.isEmpty, !s.unicodeScalars.contains(where: { $0.value < 0x21 || $0.value == 0x7F || $0.properties.isWhitespace }) else { throw bad }
         if !s.contains("://") { s = "smb://" + s }
         let parts = s.components(separatedBy: "://")
+        if parts.count == 2, ["ftp", "ftps"].contains(parts[0].lowercased()) { throw CoreError.ftpUnsupported }   // ADR 0009: no FTP, plain text
         guard parts.count == 2, let scheme = Scheme(rawValue: parts[0].lowercased()) else { throw bad }
         var rest = parts[1]
         if let q = rest.firstIndex(where: { $0 == "?" || $0 == "#" }) { rest = String(rest[..<q]) }   // query and fragment mean nothing to a mount
@@ -51,6 +54,7 @@ public struct ServerURL: Sendable, Equatable, Hashable, Codable {
             guard !host.contains(":") else { throw bad }       // bare IPv6 needs brackets
         }
         guard !host.isEmpty, !host.contains("[") else { throw bad }
+        if scheme == .sftp, host.hasPrefix("-") || (user?.hasPrefix("-") ?? false) { throw bad }   // would be read as an ssh option
         let r = ServerURL(scheme: scheme, user: user, host: host.lowercased(), port: port, path: path)
         guard URL(string: r.string) != nil else { throw bad }
         return r

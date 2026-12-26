@@ -5,6 +5,7 @@ import KryCommanderCore
 // Compare & Sync glue (V13 item 4). Decisions are in Core: FolderCompare, SyncPlanner, ExternalDiff, the queue.
 extension MainWindowController {
     @objc func compareFolders() {
+        guard left.remote == nil, right.remote == nil else { return sftpUnavailable() }
         let model = SyncModel(left: left.state.folder, right: right.state.folder)
         let view = SyncView(model: model, apply: { [weak self] res in self?.reviewSync(res) }, openDiff: { [weak self] row in
             guard let l = row.left?.url, let r = row.right?.url, row.status == .different else { return }

@@ -70,6 +70,11 @@ public actor Journal: JournalSink {
         start(id: plan.id, kind: plan.kind, undoOf: nil, batch: batch, items: plan.topLevel.map(\.source.path))
     }
     public func record(_ planID: UUID, _ effect: Effect) { appendEffect(planID, effect) }
+    /// A remote operation has no `OperationPlan`: its id and the display names of its items are enough for the history.
+    public func beginRemote(id: UUID, kind: RemoteKind, items: [String]) {
+        let k: OperationKind = switch kind { case .download: .remoteDownload; case .upload: .remoteUpload; case .rename: .remoteRename; case .mkdir: .remoteNewFolder; case .delete: .remoteDelete }
+        start(id: id, kind: k, undoOf: nil, batch: nil, items: items)
+    }
     public func end(_ outcome: Outcome) { finish(outcome.planID, outcome.status) }
 
     // MARK: undo operations (no OperationPlan)

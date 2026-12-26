@@ -27,6 +27,9 @@ import KryCommanderCore
     // Network locations (item 5)
     let mounter = NetworkMounter()
     var connectModel: ConnectModel?
+    // SFTP panes (V15 item 1, MainWindow+SFTP.swift)
+    var sftpSessions: [RemoteServer: SFTPSession] = [:]
+    var sftpAttempt: (session: SFTPSession, task: Task<Void, Never>)?
     var volumeFacts: [VolumeFacts] = []
     var discoveredServers: [ServerURL] = []
     let bonjour = BonjourBrowser()
@@ -42,6 +45,7 @@ import KryCommanderCore
     let usage: Usage
     let ai = AIController()
     var showHidden = false
+    var automationThrottle = AutomationThrottle()   // krycommander:// requests (MainWindow+Automation.swift)
     let store = WorkspaceStore()
     let journal: Journal?
     var workspace: WorkspaceState
@@ -102,7 +106,10 @@ import KryCommanderCore
             p.onVolumes = { [weak self] pane, anchor in self?.showVolumePopup(for: pane, from: anchor) }
             p.onCursorChange = { [weak self] in self?.ql.refresh(); self?.syncPreview() }
             p.onUnhandledKey = { [weak self] k in self?.usage.log(.unhandledKey(k)) }
-            p.onDrop = { [weak self, weak p] urls, kind in if let p { self?.review(kind, urls, into: p.state.folder) } }
+            p.onDrop = { [weak self, weak p] urls, kind in
+                guard let p else { return }
+                if p.remote != nil { self?.remoteUpload(urls, to: p) } else { self?.review(kind, urls, into: p.state.folder) }
+            }
             p.onError = { [weak self] e in self?.alert(message(for: e)) }
             p.onNavigate = { [weak self] url in self?.workspace.recent.visitFolder(url) }
             p.onTabsChanged = { [weak self] in self?.persist() }
@@ -122,9 +129,10 @@ import KryCommanderCore
         ops.onJobs = { [weak self] in self?.jobsChanged($0) }
         ops.onFinished = { [weak self] in self?.left.reload(); self?.right.reload(); self?.updateFreeSpace() }
         ops.onError = { [weak self] in self?.alert($0) }
-        ql.currentURL = { [weak self] in self?.active.cursorURL.flatMap { Cloud.isPlaceholder($0) ? nil : $0 } }   // Quick Look would download a placeholder (ADR 0013)
+        ql.currentURL = { [weak self] in self?.active.cursorURL.flatMap { $0.isFileURL && !Cloud.isPlaceholder($0) ? $0 : nil } }   // Quick Look would download a placeholder (ADR 0013)
         errorReporter = { [weak self] key in Task { @MainActor in self?.usage.log(.error(key: key)) } }
         KryApplication.onAction = { [weak self] sel, sender in self?.logAction(sel, sender: sender) }
+        KryApplication.veto = { [weak self] sel in self?.sftpVeto(sel) ?? false }
         left.reload(); right.reload()
         left.isActive = true; updateFreeSpace()
         DispatchQueue.main.async { self.left.focus() }
@@ -140,6 +148,7 @@ import KryCommanderCore
     // MARK: reviewed operations
 
     func review(_ kind: OperationKind, _ sources: [URL], into folder: URL) {
+        guard folder.isFileURL else { sftpUnavailable(); return }      // a server folder is never a local destination
         // M1-AC-34: one source copied into its own folder asks (Core probe under stopOnConflict) instead of silently duplicating.
         if kind == .copy, sources.count == 1, FileIdentity.isSelfCopy(source: sources[0], into: folder) {
             do throws(CoreError) { _ = try planner.copy(sources, into: folder, policy: .stopOnConflict) }
@@ -179,16 +188,24 @@ import KryCommanderCore
     @objc func moveToOther() { transfer(.move) }
     /// Cmd+Shift+C/M: into a browsed ZIP = insert review (M2-AC-28); out of one = extract review; else the normal copy/move review.
     func transfer(_ kind: OperationKind, _ urls: [URL]? = nil) {
+        if active.remote != nil || other.remote != nil { remoteTransfer(kind, urls); return }      // download / upload review (MainWindow+SFTP.swift)
         if urls == nil, active.inBranch, active.zip == nil, other.zip == nil { reviewBranch(kind, active.targetEntries, into: other.state.folder); return }
         let urls = urls ?? active.targetEntries.map(\.url)
         if let z = other.zip { reviewInsert(urls, into: z.archive); return }
         if let z = active.zip { reviewExtract(z.archive, members: active.zipMemberTargets(), into: other.state.folder); return }
         review(kind, urls, into: other.state.folder)
     }
-    @objc func paste() { review(.copy, active.pasteboardURLs(), into: active.state.folder) }
-    @objc func pasteMove() { review(.move, active.pasteboardURLs(), into: active.state.folder) }
-    @objc func trashTargets() { trash(active.targetEntries.map(\.url)) }
+    @objc func paste() {
+        if active.remote != nil { remoteUpload(active.pasteboardURLs(), to: active); return }
+        review(.copy, active.pasteboardURLs(), into: active.state.folder)
+    }
+    @objc func pasteMove() { if sftpBlocked() { return }; review(.move, active.pasteboardURLs(), into: active.state.folder) }
+    @objc func trashTargets() {
+        if active.remote != nil { remoteDelete(); return }       // no Trash on a server: permanent-delete sheet
+        trash(active.targetEntries.map(\.url))
+    }
     func trash(_ urls: [URL]) {
+        if sftpBlocked() { return }
         do { present(try planner.trash(urls)) } catch { alert(message(for: error)) }
     }
 
@@ -205,6 +222,7 @@ import KryCommanderCore
         prompt(L("prompt.newFolder")) { [self] n in makeFolder(named: n) }
     }
     func makeFolder(named n: String) {
+        if active.remote != nil { remoteMkdir(n); return }
         let folder = active.state.folder
         runDirect { () throws(CoreError) in try planner.newFolder(in: folder, name: n) }
     }
@@ -214,12 +232,14 @@ import KryCommanderCore
         prompt(L("prompt.rename"), initial: e.name) { [self] n in renameTo(n, e.url) }
     }
     func renameTo(_ n: String, _ url: URL? = nil) {
+        if active.remote != nil { remoteRename(to: n); return }
         guard let url = url ?? active.cursorURL else { return }
         let pane = [left, right].first { $0.state.folder.standardizedFileURL == url.deletingLastPathComponent().standardizedFileURL } ?? active
         pane.pendingFocus = n   // keep the cursor on the renamed item after the reload
         runDirect { () throws(CoreError) in try planner.rename(url, to: n) }
     }
     @objc func rename() {
+        if active.remote != nil { renameSheet(); return }        // no inline editing of a server name
         if active.state.targets.count >= 2, active.state.selection.count >= 2, active.zip == nil { multiRename(); return }
         if workspace.renameInline, active.cursorTarget != nil { active.beginInlineRename() } else { renameSheet() }
     }
@@ -253,7 +273,8 @@ import KryCommanderCore
         showSheet { close in
             SettingsView(initial: workspace, usage: usage, ai: ai, exportReport: { [weak self] in self?.exportUsage() },
                          openShortcuts: { [weak self] in close(); DispatchQueue.main.async { self?.showShortcutsSettings() } },
-                         openCommands: { [weak self] in close(); DispatchQueue.main.async { self?.showCommandsSettings() } }, change: { [weak self] s in
+                         openCommands: { [weak self] in close(); DispatchQueue.main.async { self?.showCommandsSettings() } },
+                         openColors: { [weak self] in close(); DispatchQueue.main.async { self?.showColorRules() } }, change: { [weak self] s in
                 guard let self else { return }
                 let zoomChanged = s.zoom != self.workspace.zoom
                 self.workspace.mode = s.mode; self.workspace.accent = s.accent; self.workspace.renameInline = s.renameInline
@@ -270,7 +291,7 @@ import KryCommanderCore
         guard let e = active.cursorTarget else { return }
         do { present(try planner.clone(e.url, as: nil)) } catch { alert(message(for: error)) }   // Copy plan: review sheet like every Copy
     }
-    @objc func cancelOperation() { ops.cancel(); ai.cancel() }
+    @objc func cancelOperation() { ops.cancel(); ai.cancel(); cancelSFTPConnect() }
 
     // MARK: sheets and the command palette
 
@@ -301,6 +322,7 @@ import KryCommanderCore
     /// One entry point for the palette and `/slash` commands; every case calls the same action as its menu item.
     func run(command id: String, argument arg: String) {
         usage.log(.command(id: id, via: .palette))
+        if active.remote != nil, Self.notOnSFTPIDs.contains(id) || id.hasPrefix("user.") { sftpBlocked(); return }
         switch id {
         case "copy": copyToOther()
         case "move": moveToOther()
@@ -332,10 +354,16 @@ import KryCommanderCore
         case "jobs": showJobs()
         case "sizes": allFolderSizes()
         case "zip": zipAction()
+        case "sftpDisconnect": sftpDisconnect()
         case "search": search()
         case "findInFiles": findInFiles()
         case "compareFiles": compareFiles()
         case "branchView": branchView()
+        case "gitColumn": toggleGitColumn()
+        case "findDuplicates": findDuplicates()
+        case "splitFile": splitFile()
+        case "joinFiles": joinFiles()
+        case "colorSettings": showColorRules()
         case "checksum": calculateChecksum()
         case "verifyChecksum": verifyChecksum()
         case "cloudDownload": cloudDownload()
@@ -576,6 +604,7 @@ import KryCommanderCore
 
     /// Free space of the active pane's volume (right side of the status bar).
     private func updateFreeSpace() {
+        guard active.remote == nil else { freeSpace.stringValue = ""; return }   // no local volume behind a server folder
         let v = try? active.state.folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
         freeSpace.stringValue = v?.volumeAvailableCapacityForImportantUsage.map { L("status.free", formatBytes($0)) } ?? ""
     }

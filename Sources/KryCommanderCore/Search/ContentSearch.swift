@@ -59,7 +59,7 @@ public enum ContentSearch {
     }
 
     public static func search(root: URL, spec: ContentSearchSpec, reader: any ChunkReader = FileChunkReader(),
-                              isPlaceholder: @escaping @Sendable (URL) -> Bool = { _ in false }) -> AsyncThrowingStream<ContentEvent, any Error> {
+                              isPlaceholder: @escaping @Sendable (URL) -> Bool) -> AsyncThrowingStream<ContentEvent, any Error> {
         AsyncThrowingStream { cont in
             let task = Task.detached {
                 do {

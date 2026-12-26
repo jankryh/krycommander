@@ -45,12 +45,25 @@ import KryCommanderCore
         Task { [queue, journal] in await queue.enqueue(batch: plans, title: title, trash: WorkspaceTrash(), journal: journal, copier: CopyfileCopier()) }
     }
 
+    func run(split plan: SplitPlan, title: String) {
+        queue.enqueueLater(.split(plan, title: title, provider: CryptoKitDigestProvider(), trash: WorkspaceTrash(), journal: journal))
+    }
+
+    func run(join plan: JoinPlan, title: String, report: @escaping @Sendable (JoinVerdict?) -> Void) {
+        queue.enqueueLater(.join(plan, title: title, provider: CryptoKitDigestProvider(), trash: WorkspaceTrash(), journal: journal, report: report))
+    }
+
     func run(zip plan: ZipPlan) {
         queue.enqueueLater(.zip(plan, title: title(plan.operation), run: ArchiveTool.run, trash: WorkspaceTrash(), journal: journal))
     }
 
     /// A read-only job (checksums): the queue gives it progress, pause and cancel; no plan, no journal.
     func run(job: Job) { queue.enqueueLater(job) }
+
+    /// A reviewed SFTP plan (download, upload, rename, New Folder, delete): the same queue, progress and Cancel as a local job.
+    func run(remote plan: RemotePlan, title: String, transport: any RemoteTransport) {
+        queue.enqueueLater(.remote(plan, title: title, transport: transport, trash: WorkspaceTrash(), journal: journal))
+    }
 
     func run(undo plan: UndoPlan) { run(undoBatch: [plan]) }
 

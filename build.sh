@@ -34,6 +34,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>CFBundleLocalizations</key><array><string>en</string><string>cs</string></array>
 <key>NSPrincipalClass</key><string>NSApplication</string>
+<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>dev.kryhut.KryCommander.automation</string><key>CFBundleURLSchemes</key><array><string>krycommander</string></array></dict></array>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSLocalNetworkUsageDescription</key><string>KryCommander looks for file servers (SMB) on your network so you can connect to them. / KryCommander hledá ve tvé síti souborové servery (SMB), ke kterým se můžeš připojit.</string>
 <key>NSBonjourServices</key><array><string>_smb._tcp</string></array>

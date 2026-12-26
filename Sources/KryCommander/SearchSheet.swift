@@ -12,6 +12,7 @@ struct SearchSheet: View {
     let focusText: Bool
     let reveal: (URL) -> Void
     let openEditor: (URL, Int) -> Void
+    let duplicates: () -> Void
     let close: () -> Void
     @State private var query = ""
     @State private var text = ""
@@ -43,6 +44,7 @@ struct SearchSheet: View {
             HStack {
                 Toggle(L("search.regex"), isOn: $regex); Toggle(L("search.case"), isOn: $caseSensitive)
                 Toggle(L("search.word"), isOn: $wholeWord); Toggle(L("search.subfolders"), isOn: $recursive)
+                Spacer(); Button(L("search.duplicates"), action: duplicates).buttonStyle(.link)
             }.toggleStyle(.checkbox).font(.system(size: 11)).onChange(of: [regex, caseSensitive, wholeWord, recursive]) { restart() }
             List(0..<count, id: \.self) { i in rowView(i).contentShape(Rectangle()).onTapGesture { selected = i; open(i) } }
                 .listStyle(.plain)

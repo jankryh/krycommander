@@ -5,6 +5,7 @@ import KryCommanderCore
 @MainActor final class ConnectModel: ObservableObject {
     @Published var busy = false
     @Published var message: String?
+    @Published var hosts: [String] = []     // `Host` aliases of ~/.ssh/config
 }
 
 /// Connect to Server (V13-AC-57). Validation is Core's `ServerURL.parse`; mounting, timeout and Cancel are the window's
@@ -22,6 +23,23 @@ struct ConnectServerSheet: View {
         do throws(CoreError) { return (try ServerURL.parse(text), nil) } catch { return (nil, message(for: error)) }
     }
 
+    /// `sftp://` + the start of a `Host` alias (an optional `user@` is kept): the matching aliases, to click.
+    private var suggestions: [String] {
+        guard let r = text.range(of: "sftp://", options: [.anchored, .caseInsensitive]) else { return [] }
+        let rest = String(text[r.upperBound...])
+        let typed = rest.split(separator: "@", maxSplits: 1, omittingEmptySubsequences: false).last.map(String.init) ?? ""
+        guard !typed.contains("/"), !typed.contains(":") else { return [] }
+        let t = typed.lowercased()
+        return Array(model.hosts.filter { $0.lowercased().hasPrefix(t) && $0.lowercased() != t }.prefix(6))
+    }
+
+    private func complete(_ host: String) {
+        guard let r = text.range(of: "sftp://", options: [.anchored, .caseInsensitive]) else { return }
+        let rest = text[r.upperBound...]
+        let user = rest.lastIndex(of: "@").map { String(rest[...$0]) } ?? ""
+        text = "sftp://" + user + host
+    }
+
     var body: some View {
         let p = parsed
         VStack(alignment: .leading, spacing: 10) {
@@ -31,6 +49,10 @@ struct ConnectServerSheet: View {
                 .onSubmit { if let s = p.server, !model.busy { connect(s, save) } }
             if let e = p.error { Text(e).font(.caption).foregroundStyle(.red) }
             else if let m = model.message { Text(m).font(.caption).foregroundStyle(.orange) }
+            if !suggestions.isEmpty {
+                Text(L("connect.hosts")).font(.caption).foregroundStyle(.secondary)
+                HStack { ForEach(suggestions, id: \.self) { h in Button(h) { complete(h) }.buttonStyle(.link) } }
+            }
             if !recent.isEmpty {
                 Text(L("connect.recent")).font(.caption).foregroundStyle(.secondary)
                 List(recent, id: \.string) { s in

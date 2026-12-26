@@ -52,6 +52,9 @@ public struct CommandRegistry: Sendable {
         .init("viewBrief", slash: "brief", shortcut: "⌥⌘1"), .init("viewFull", slash: "full", shortcut: "⌥⌘2"),
         .init("viewTree", slash: "tree", shortcut: "⌥⌘3"), .init("viewThumbnails", slash: "thumbs", shortcut: "⌥⌘4"),
         .init("findInFiles", slash: "grep", shortcut: "⌥⌘F"), .init("compareFiles", slash: "diff"),
+        .init("sftpDisconnect", slash: "disconnect"),   // 1.5: closes the SFTP connection of the active pane (no default chord)
+        .init("findDuplicates", slash: "dupes"), .init("gitColumn", slash: "git"),   // 1.5 part B: no default chord
+        .init("splitFile", slash: "split"), .init("joinFiles", slash: "join"), .init("colorSettings", slash: "colors"),   // 1.5 part C: no default chord
         // main-menu key equivalents (1.4): the registry is the one source for menus, Settings and Help
         .init("settings", slash: "settings", shortcut: "⌘,"), .init("shortcutsSettings", slash: "shortcuts"),
         .init("enterPackage", slash: "package", shortcut: "⌥⌘↓"), .init("cancelOp", slash: "cancel", shortcut: "⌘."),

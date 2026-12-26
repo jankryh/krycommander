@@ -17,7 +17,7 @@ public enum PreparedCompare: Sendable, Equatable {
 public enum FileCompare {
     public static func prepare(left: URL, right: URL, options: DiffOptions = DiffOptions(), reader: any ChunkReader = FileChunkReader(),
                                limits: CompareLimits = CompareLimits(),
-                               isPlaceholder: @Sendable (URL) -> Bool = { _ in false }) async throws -> PreparedCompare {
+                               isPlaceholder: @Sendable (URL) -> Bool) async throws -> PreparedCompare {
         if isPlaceholder(left) || isPlaceholder(right) { return .notDownloaded }
         try Task.checkCancellation()
         let ls = try size(left), rs = try size(right)           // sizes first: nothing is read before the limit check

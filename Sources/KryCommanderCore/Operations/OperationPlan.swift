@@ -24,6 +24,9 @@ public struct PlannedNode: Sendable, Codable, Equatable {
 
 public enum OperationKind: String, Sendable, Codable {
     case copy, move, trash, rename, batchRename, newFolder, clone, zipCreate, zipExtract, zipInsert, undo
+    case split, join   // 1.5
+    // 1.5: SFTP (journaled for history, never undoable except the local copy of a download)
+    case remoteDownload, remoteUpload, remoteRename, remoteNewFolder, remoteDelete
 }
 public enum MoveStrategy: String, Sendable, Codable { case rename, copyVerifyTrash }
 public struct Totals: Sendable, Codable, Equatable {
@@ -124,6 +127,8 @@ extension OperationPlan {
 public enum Effect: Sendable, Codable, Equatable {
     case created(URL, FileMark), moved(from: URL, to: URL, FileMark), trashed(original: URL, trashed: URL)
     case replaced(original: URL, trashed: URL), createdFolder(URL), removedEmptyFolder(URL), partial(URL)
+    /// A change on a server (`kind`: upload, overwrite, rename, mkdir, delete). History only: it cannot be undone.
+    case remote(kind: String, server: String, path: String)
 }
 
 public struct Outcome: Sendable, Codable {

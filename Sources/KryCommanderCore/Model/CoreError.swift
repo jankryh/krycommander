@@ -43,6 +43,23 @@ public enum CoreError: Error, Sendable, Codable, Equatable {
     // 1.4: user commands (payloads: the placeholder with nothing to stand for / the bad placeholder and its position)
     case noTarget(String)
     case invalidPlaceholder(String)
+    // 1.5: SFTP (payloads: the path or name concerned; ftpUnsupported has none)
+    case ftpUnsupported
+    case unsafeSocketDir(String)
+    case invalidRemotePath(String)
+    case unaddressableName(String)
+    case corruptListing(String)
+    // 1.5: git status output that does not parse; the duplicate finder refusing to empty a group (payload = group label)
+    case corruptStatus(String)
+    case wouldDeleteAllCopies(String)
+    // 1.5: split / join refused (payload = file name)
+    case invalidSplit(String)
+    case invalidJoin(String)
+    // 1.5: the destination file system can neither hard-link nor rename exclusively (payload = the output path)
+    case publishUnsupported(String)
+    // 1.5: automation URL refused (payload = the reason) / a command id outside the whitelist (payload = the id)
+    case invalidAutomationURL(String)
+    case automationNotAllowed(String)
 
     public var localizationKey: String {
         switch self {
@@ -78,6 +95,18 @@ public enum CoreError: Error, Sendable, Codable, Equatable {
         case .compareTargets: "error.compareTargets"
         case .noTarget: "error.noTarget"
         case .invalidPlaceholder: "error.invalidPlaceholder"
+        case .ftpUnsupported: "network.error.ftpUnsupported"
+        case .unsafeSocketDir: "error.unsafeSocketDir"
+        case .invalidRemotePath: "error.invalidRemotePath"
+        case .unaddressableName: "error.unaddressableName"
+        case .corruptListing: "error.corruptListing"
+        case .corruptStatus: "error.corruptStatus"
+        case .wouldDeleteAllCopies: "error.wouldDeleteAllCopies"
+        case .invalidSplit: "error.invalidSplit"
+        case .invalidJoin: "error.invalidJoin"
+        case .publishUnsupported: "error.publishUnsupported"
+        case .invalidAutomationURL: "error.invalidAutomationURL"
+        case .automationNotAllowed: "error.automationNotAllowed"
         }
     }
 
@@ -90,19 +119,24 @@ public enum CoreError: Error, Sendable, Codable, Equatable {
         "error.unsupportedArchive", "error.corruptArchive", "error.encryptedArchive", "error.unsafeArchive", "error.invalidMask", "error.invalidServer",
         "error.notEditable", "error.changedOnDisk", "error.invalidContent", "error.selfTarget",
         "error.invalidPattern", "error.compareTargets", "error.noTarget", "error.invalidPlaceholder",
+        "network.error.ftpUnsupported", "error.unsafeSocketDir", "error.invalidRemotePath", "error.unaddressableName", "error.corruptListing",
+        "error.corruptStatus", "error.wouldDeleteAllCopies", "error.invalidAutomationURL", "error.automationNotAllowed",  "error.invalidSplit", "error.invalidJoin",
+        "error.publishUnsupported",
     ]
 
     /// Path or name the error is about (nil for `.noOp`).
     public var subject: String? {
         switch self {
-        case .noOp: nil
+        case .noOp, .ftpUnsupported: nil
         case .notFound(let p), .permissionDenied(let p), .alreadyExists(let p), .destinationInsideSource(let p),
              .typeMismatch(let p), .symlinkAtDestination(let p), .conflictExists(let p),
              .changedSinceReview(let p), .invalidName(let p), .verifyFailed(let p), .unsupported(let p),
              .changedSince(let p), .originalOccupied(let p), .missingInTrash(let p), .alreadyUndone(let p),
              .notUndoable(let p), .unsupportedArchive(let p), .corruptArchive(let p), .encryptedArchive(let p), .unsafeArchive(let p), .invalidMask(let p), .invalidServer(let p),
              .notEditable(let p), .changedOnDisk(let p), .invalidContent(let p), .selfTarget(let p),
-             .invalidPattern(let p), .compareTargets(let p), .noTarget(let p), .invalidPlaceholder(let p): p
+             .invalidPattern(let p), .compareTargets(let p), .noTarget(let p), .invalidPlaceholder(let p),
+             .unsafeSocketDir(let p), .invalidRemotePath(let p), .unaddressableName(let p), .corruptListing(let p),
+             .corruptStatus(let p), .wouldDeleteAllCopies(let p), .invalidAutomationURL(let p), .automationNotAllowed(let p), .invalidSplit(let p), .invalidJoin(let p), .publishUnsupported(let p): p
         case .io(let p, _): p
         }
     }

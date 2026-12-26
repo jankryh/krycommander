@@ -8,7 +8,7 @@ public enum Checksum {
     /// Streams the file in 1 MiB chunks through the provider's hasher. A placeholder is never opened. `progress` gets the bytes of
     /// each chunk; `shouldStop` is polled per chunk (default: the task is cancelled) and true throws `CancellationError`.
     public static func compute(_ url: URL, algorithm: ChecksumAlgorithm = .sha256, provider: any DigestProvider = PortableDigestProvider(),
-                               reader: any ChunkReader = FileChunkReader(), isPlaceholder: @Sendable (URL) -> Bool = { _ in false },
+                               reader: any ChunkReader = FileChunkReader(), isPlaceholder: @Sendable (URL) -> Bool,
                                shouldStop: () -> Bool = { Task.isCancelled },
                                progress: (Int64) -> Void = { _ in }) throws -> ChecksumDigest {
         if isPlaceholder(url) { return .notDownloaded }
@@ -53,7 +53,7 @@ public enum Checksum {
 
     /// All files one after the other; `progress(doneBytes, totalBytes)`. An unreadable file is a `.failed` row, not a failure of the job.
     public static func compute(files: [(url: URL, path: String)], algorithm: ChecksumAlgorithm, provider: any DigestProvider,
-                               reader: any ChunkReader = FileChunkReader(), isPlaceholder: @Sendable (URL) -> Bool = { _ in false },
+                               reader: any ChunkReader = FileChunkReader(), isPlaceholder: @Sendable (URL) -> Bool,
                                shouldStop: () -> Bool = { Task.isCancelled },
                                progress: (Int64, Int64) -> Void = { _, _ in }) throws -> [Row] {
         let total = files.reduce(Int64(0)) { $0 + ((try? FileInfo.read($1.url).mark.size) ?? 0) }
@@ -192,7 +192,7 @@ public enum ChecksumVerify {
     /// Reads the sums file and checks every listed file inside the sums file's own folder. Paths that are absolute, contain `..`,
     /// or resolve (through symlinks) outside that folder are `.unsafePath` and never read.
     public static func run(_ sums: URL, provider: any DigestProvider = PortableDigestProvider(), reader: any ChunkReader = FileChunkReader(),
-                           isPlaceholder: @Sendable (URL) -> Bool = { _ in false }, shouldStop: () -> Bool = { Task.isCancelled },
+                           isPlaceholder: @Sendable (URL) -> Bool, shouldStop: () -> Bool = { Task.isCancelled },
                            progress: (Int64, Int64) -> Void = { _, _ in }) throws -> VerifyReport {
         let info = try FileInfo.read(sums)
         guard info.kind == .file, info.mark.size <= maxSumsFileSize else { throw CoreError.unsupported(sums.lastPathComponent) }

@@ -48,11 +48,41 @@ The app is signed with a Developer ID and notarized by Apple, so it opens withou
 - **Compare and sync folders** (`/sync`). Compare the two panes by size and date or by content, choose a direction per file, then Update both (never deletes) or Mirror one side (deletions go to the Trash). Reviewed and undoable.
 - **Network and disks.** Connect to Server (Cmd+K) for SMB, NFS, AFP and WebDAV, with recent servers and SMB servers found on your network. Network and Disks sections in the side rail with eject, and a disk menu above each pane (Ctrl+Cmd+1 / Ctrl+Cmd+2).
 - **View modes.** Brief, Full, Tree and Thumbnails per tab, from the View menu, the pane header or Option+Cmd+1…4.
+- **SFTP, git and duplicates (1.5).** SFTP panes through the system OpenSSH (Cmd+K), a Git status column (`/git`) that never runs repository-defined programs, and a duplicate finder (`/dupes`) that moves extra copies to the Trash and always keeps one.
+- **Automation (1.5).** `krycommander://open?path=…&pane=left|right`, `krycommander://reveal?path=…` and `krycommander://command?id=…` open folders, reveal files and run a short list of commands that change no files. See [Automation and Shortcuts](#automation-and-shortcuts--automatizace-a-zkratky).
+- **Split and join (1.5).** `/split` cuts a file into `.001`, `.002`, … parts with a `.sha256` file; `/join` on the `.001` file verifies the checksum before the result appears. Reviewed, in the background queue, undoable.
+- **Colour rules (1.5).** Settings → Colours: ordered patterns such as `*.pdf` or `node_modules` give names a colour; the first match wins.
 - **Preview and editor.** A preview pane (Option+Cmd+P) for text with syntax highlighting, JSON, images and PDF. A built-in text editor (Cmd+E) for quick fixes.
 - **AI assistant (optional, off by default).** Ask questions about your files and let the AI propose renames or moves. See [AI and privacy](#ai-and-privacy).
 - **Look.** Dark and light mode, an orange accent (blue, green, purple or the system accent in Settings), zoom (Cmd+= / Cmd+-).
 - **English and Czech.** The app follows your macOS language; pick another one in **Settings → Language**.
 - **Signed in-app updates.** Check for Updates… downloads a release only if its Ed25519 signature and Developer ID checks pass. See [Updates](#updates).
+
+## Automation and Shortcuts / Automatizace a zkratky
+
+**English.** KryCommander registers the `krycommander://` scheme.
+
+| URL | What it does |
+|---|---|
+| `krycommander://open?path=%2FUsers%2Fme%2FDocuments&pane=right` | Opens the folder in the left or right pane (a file is revealed instead). `pane` is optional. |
+| `krycommander://reveal?path=%2FUsers%2Fme%2Fa.pdf` | Opens the parent folder with the cursor on the item. |
+| `krycommander://command?id=viewTree` | Runs one of: `newTab`, `refresh`, `hidden`, `back`, `forward`, `home`, `goTo`, `search`, `findInFiles`, `findDuplicates`, `sizes`, `togglePreview`, `toggleRail`, `jobs`, `viewBrief`, `viewFull`, `viewTree`, `viewThumbnails`, `branchView`, `gitColumn`, `zoomIn`, `zoomOut`, `zoomReset`. |
+
+Paths must be absolute (or start with `~/`), percent-encoded, without `.` or `..` parts, at most 4,096 bytes, local only. Everything else (copy, move, Trash, rename, user commands, Terminal, AI) is refused, and never runs without the normal review sheet. At most 5 requests per 2 seconds; a request is ignored while a sheet is open. A web page that opens such a link makes the browser ask you first.
+
+**Shortcuts recipe.** In the Shortcuts app add the action **Open URLs** and give it, for example, `krycommander://open?path=%2FUsers%2Fme%2FDownloads&pane=left`. In Terminal: `open 'krycommander://command?id=viewFull'`. (Native App Intents are not part of 1.5: the Swift package build does not produce the metadata they need.)
+
+**Česky.** KryCommander se hlásí ke schématu `krycommander://`.
+
+- `krycommander://open?path=…&pane=left|right` otevře složku v levém nebo pravém panelu (u souboru ho zobrazí v jeho složce); `pane` je volitelný.
+- `krycommander://reveal?path=…` otevře nadřazenou složku s kurzorem na položce.
+- `krycommander://command?id=…` spustí jen příkaz z krátkého seznamu, který nemění soubory (přehled výše).
+
+Cesta musí být absolutní (nebo začínat `~/`), zakódovaná procenty, bez částí `.` a `..`, nejvýš 4 096 bajtů a jen místní. Všechno ostatní (kopírování, přesun, Koš, přejmenování, vlastní příkazy, Terminál, AI) se odmítne a nikdy neběží bez běžného náhledu. Nejvýš 5 požadavků za 2 sekundy; při otevřeném okně s dotazem se požadavek ignoruje. Když odkaz otevře webová stránka, prohlížeč se nejdřív zeptá tebe.
+
+**Recept pro Zkratky.** V aplikaci Zkratky přidej akci **Otevřít URL** a vlož třeba `krycommander://open?path=%2FUsers%2Fjmeno%2FDownloads&pane=left`. V Terminálu: `open 'krycommander://command?id=viewFull'`. (Nativní App Intents v 1.5 nejsou: build přes Swift Package nevytváří metadata, která potřebují.)
+
+**Rozdělení a spojení souborů / Split and join.** `/split` rozdělí soubor na díly `.001`, `.002`, … (100 MB, 650 MB, 700 MB, 4 GB − 1 B pro FAT32 nebo vlastní velikost, nejvýš 999 dílů) a vedle nich zapíše `.sha256`; `/join` na souboru `.001` díly spojí a před vznikem výsledku ověří kontrolní součet. Díly ani výsledek se nikdy nepřepíšou; ⌘Z je odebere do Koše. Barevná pravidla jsou v **Nastavení → Barvy** (`/colors`): první pravidlo, které sedí, obarví název.
 
 ## Updates
 

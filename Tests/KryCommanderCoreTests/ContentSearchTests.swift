@@ -259,12 +259,12 @@ final class RecordingReader: ChunkReader, @unchecked Sendable {   // lock-guarde
         #expect(order.first == "hit:f00.txt@1" && order.count == 20)      // one read for f00 (file under 8 KiB), none of f19 yet
 
         var all: [ContentEvent] = []
-        for try await e in ContentSearch.search(root: t.url, spec: ContentSearchSpec(text: "needle")) { all.append(e) }
+        for try await e in ContentSearch.search(root: t.url, spec: ContentSearchSpec(text: "needle"), isPlaceholder: { _ in false }) { all.append(e) }
         #expect(all.last == .finished(searched: 20, skipped: 0) && Self.hits(all).count == 20)
 
         var cap = ContentSearchSpec(text: "needle"); cap.maxHits = 3
         var capped: [ContentEvent] = []
-        for try await e in ContentSearch.search(root: t.url, spec: cap) { capped.append(e) }
+        for try await e in ContentSearch.search(root: t.url, spec: cap, isPlaceholder: { _ in false }) { capped.append(e) }
         #expect(Self.hits(capped).count == 3 && capped.last == .truncated)
 
         // cancel the consumer at the first hit: the stream ends and the producer walk is cancelled (onTermination).
@@ -274,7 +274,7 @@ final class RecordingReader: ChunkReader, @unchecked Sendable {   // lock-guarde
         let big = try TempDir.make(many)
         let task = Task { () -> Int in
             var n = 0
-            do { for try await e in ContentSearch.search(root: big.url, spec: ContentSearchSpec(text: "needle")) {
+            do { for try await e in ContentSearch.search(root: big.url, spec: ContentSearchSpec(text: "needle"), isPlaceholder: { _ in false }) {
                 if case .hit = e { n += 1; if n == 1 { withUnsafeCurrentTask { $0?.cancel() } } }
             } } catch {}
             return n

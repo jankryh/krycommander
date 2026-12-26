@@ -20,6 +20,12 @@ import KryCommanderCore
     @objc func checkForUpdates() { Task { await updater?.check(manual: true) } }
     func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
 
+    /// `krycommander://` links (V15-AC-35); the validation is Core, nothing here touches files.
+    func application(_ application: NSApplication, open urls: [URL]) { for u in urls { wc.handleAutomation(u) } }
+
+    /// No `ssh` master is left behind after quitting (V15-AC-20).
+    func applicationWillTerminate(_ n: Notification) { wc.sftpShutdown() }
+
     /// Quit with running or queued jobs: ask, cancel on confirm and wait up to 5 s for the journal end lines (ADR 0007).
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard wc.ops.isRunning else { return .terminateNow }
@@ -108,6 +114,7 @@ import KryCommanderCore
             item("menu.sortSize", #selector(MainWindowController.sortSize), "3"),
             item("menu.hidden", #selector(MainWindowController.toggleHidden), ".", [.command, .shift]),
             item("menu.branchView", #selector(MainWindowController.branchView)),
+            item("menu.gitColumn", #selector(MainWindowController.toggleGitColumn)),
             item("menu.refresh", #selector(MainWindowController.refresh), "r"),
             item("menu.folderSizes", #selector(MainWindowController.folderSizes), "l"),
             .separator(),
@@ -147,6 +154,9 @@ import KryCommanderCore
             item("menu.connect", #selector(MainWindowController.connectToServer), "k"),
             item("menu.search", #selector(MainWindowController.search), "F", [.command, .shift]),
             item("menu.findInFiles", #selector(MainWindowController.findInFiles), "f", [.command, .option]),
+            item("menu.findDuplicates", #selector(MainWindowController.findDuplicates)),
+            item("menu.splitFile", #selector(MainWindowController.splitFile)),
+            item("menu.joinFiles", #selector(MainWindowController.joinFiles)),
             item("menu.compareFiles", #selector(MainWindowController.compareFiles)),
             item("menu.checksum", #selector(MainWindowController.calculateChecksum)),
             item("menu.verifyChecksum", #selector(MainWindowController.verifyChecksum as (MainWindowController) -> () -> Void)),
