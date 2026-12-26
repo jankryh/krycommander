@@ -68,10 +68,9 @@ struct ShortcutsView: View {
             Text(L("sc.fixedKeys")).font(.caption).foregroundStyle(.secondary)
             HStack {
                 Button(L("sc.resetAll")) { map.resetAll(); persist() }
-                Spacer()
-                Button(L("settings.done"), action: close).keyboardShortcut(.defaultAction)
+                SheetButtons(primary: close, primaryTitle: L("settings.done"))
             }
-        }.padding(16).frame(width: 520)
+        }.sheetChrome(.m)
     }
 
     private func record(_ c: KeyChord, for id: String) {
@@ -111,8 +110,8 @@ struct UserCommandsView: View {
                 Toggle(L("uc.terminal"), isOn: Binding(get: { commands[i].runInTerminal }, set: { commands[i].runInTerminal = $0; save(commands) }))
             }
             Text(L("uc.help")).font(.caption).foregroundStyle(.secondary)
-            HStack { Spacer(); Button(L("settings.done"), action: close).keyboardShortcut(.defaultAction) }
-        }.padding(16).frame(width: 520)
+            SheetButtons(primary: close, primaryTitle: L("settings.done"))
+        }.sheetChrome(.m)
     }
 }
 
@@ -126,7 +125,7 @@ struct UserCommandOutputView: View {
             ScrollView { Text(result.output.isEmpty ? L("uc.noOutput") : result.output).font(.system(size: 11, design: .monospaced))
                 .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
                 .frame(height: 260)
-            HStack { Spacer(); Button(L("settings.done"), action: close).keyboardShortcut(.defaultAction) }
-        }.padding(16).frame(width: 560)
+            SheetButtons(primary: close, primaryTitle: L("settings.done"))
+        }.sheetChrome(.m)
     }
 }

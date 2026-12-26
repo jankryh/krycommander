@@ -59,10 +59,8 @@ struct ColorRulesView: View {
                 Button(L("colors.remove")) { if let s = selection, rules.indices.contains(s) { rules.remove(at: s); selection = nil } }.disabled(selection == nil)
                 Button(L("colors.up")) { if let s = selection, s > 0 { rules.swapAt(s, s - 1); selection = s - 1 } }.disabled((selection ?? 0) == 0)
                 Button(L("colors.down")) { if let s = selection, s < rules.count - 1 { rules.swapAt(s, s + 1); selection = s + 1 } }.disabled(selection == nil || selection! >= rules.count - 1)
-                Spacer()
-                Button(L("review.cancel"), action: close).keyboardShortcut(.cancelAction)
-                Button(L("review.confirm")) { save(rules); close() }.keyboardShortcut(.defaultAction)
+                SheetButtons(cancel: close, primary: { save(rules); close() }, primaryTitle: L("review.confirm"))
             }
-        }.padding(20).frame(width: 520)
+        }.sheetChrome(.m)
     }
 }
