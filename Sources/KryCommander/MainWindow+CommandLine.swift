@@ -54,7 +54,7 @@ extension MainWindowController {
                 ops.run(userCommand: UserCommand.argv(cmd), cwd: ctx.folder, title: title) { [weak self] r in
                     DispatchQueue.main.async { self?.showUserCommandOutput(title, r) }
                 }
-            } catch let e as CoreError { alert(message(for: e)) } catch { alert(error.localizedDescription) }
+            } catch { alert(message(for: error)) }      // expandContext and expand throw CoreError
         case .empty, .refuse: break
         }
     }
