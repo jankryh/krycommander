@@ -4,11 +4,6 @@ import KryCommanderCore
 /// NSTableView that forwards keys to the pane (all decisions are in Core's PaneState).
 final class PaneTableView: NSTableView {
     weak var pane: PaneViewController?
-    /// Faint vertical lines where columns start, full height also below the last row (skip glyph column and last edge).
-    override func drawGrid(inClipRect clipRect: NSRect) {
-        Theme.border.withAlphaComponent(0.6).setFill()
-        for i in 1..<max(1, numberOfColumns - 1) { NSRect(x: rect(ofColumn: i).maxX - 1, y: clipRect.minY, width: 1, height: clipRect.height).fill() }
-    }
     override var acceptsFirstResponder: Bool { true }
     override func menu(for event: NSEvent) -> NSMenu? {
         pane?.contextMenu(forRow: row(at: convert(event.locationInWindow, from: nil)))
@@ -39,7 +34,7 @@ final class PaneTableView: NSTableView {
     var onCursorChange: (() -> Void)?
     var onDrop: (([URL], OperationKind) -> Void)?   // sources, kind -> review sheet
     var onError: ((CoreError) -> Void)?
-    var isActive = false { didSet { updateChrome() } }
+    var isActive = false { didSet { updateChrome(); if isActive != oldValue { updateTabBar() } } }
 
     let table = PaneTableView()
     let scroll = NSScrollView()
@@ -119,12 +114,12 @@ final class PaneTableView: NSTableView {
     /// Snapshot for persistence.
     func snapshot() -> PaneTabs { syncTab(); return tabs }
 
-    private func updateTabBar() {
+    func updateTabBar() {
         tabStack.arrangedSubviews.forEach { tabStack.removeArrangedSubview($0); $0.removeFromSuperview() }
         tabBarHeight?.constant = 24          // always visible, also with one tab
         let labels = tabs.labels
         for i in tabs.tabs.indices {
-            let v = TabItemView(label: labels[i], active: i == tabs.active, canClose: tabs.tabs.count > 1)
+            let v = TabItemView(label: labels[i], active: i == tabs.active, canClose: tabs.tabs.count > 1, paneActive: isActive)
             v.onSelect = { [weak self] in self?.selectTab(i) }
             v.onClose = { [weak self] in self?.closeTab(at: i) }
             v.onCloseOthers = { [weak self] in self?.closeOtherTabs(keeping: i) }
@@ -166,7 +161,7 @@ final class PaneTableView: NSTableView {
         table.dataSource = self; table.delegate = self
         table.allowsMultipleSelection = false      // selection lives in PaneState (marks), not in the table
         table.usesAlternatingRowBackgroundColors = false; table.style = .plain   // ThemedRowView draws the stripes, none below the last row
-        table.backgroundColor = Theme.paneBg; table.gridStyleMask = [.solidVerticalGridLineMask]   // turns on drawGrid; our override draws the lines; table.rowHeight = Theme.rowHeight
+        table.backgroundColor = Theme.paneBg; table.gridStyleMask = []   // column lines are drawn per row (ThemedRowView), so they stop at the last row; table.rowHeight = Theme.rowHeight
         table.intercellSpacing = NSSize(width: 0, height: 0); table.focusRingType = .none
         table.headerView?.frame.size.height = Theme.rowHeight
         applyColumns()
@@ -189,7 +184,7 @@ final class PaneTableView: NSTableView {
         header.fill = Theme.headerBg; header.edges = [.bottom]; header.translatesAutoresizingMaskIntoConstraints = false
         footer.fill = Theme.headerBg; footer.edges = [.top]; footer.translatesAutoresizingMaskIntoConstraints = false
         filterBox.fill = Theme.paneBg; filterBox.edges = [.top, .bottom, .left, .right]; filterBox.line = Theme.controlBorder
-        filterBox.translatesAutoresizingMaskIntoConstraints = false; filterBox.addSubview(filterField)
+        filterBox.translatesAutoresizingMaskIntoConstraints = false; filterBox.addSubview(filterField); filterBox.searchStyle()
         volumeButton.image = NSImage(systemSymbolName: "externaldrive", accessibilityDescription: L("volumes.button"))
         volumeButton.isBordered = false; volumeButton.toolTip = L("volumes.button"); volumeButton.setAccessibilityLabel(L("volumes.button"))
         volumeButton.refusesFirstResponder = true; volumeButton.target = self; volumeButton.action = #selector(showVolumes)
@@ -234,7 +229,7 @@ final class PaneTableView: NSTableView {
             filterBox.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -8),
             filterBox.bottomAnchor.constraint(equalTo: header.bottomAnchor, constant: -8),
             filterBox.heightAnchor.constraint(equalToConstant: 24),
-            filterField.leadingAnchor.constraint(equalTo: filterBox.leadingAnchor, constant: 6),
+            filterField.leadingAnchor.constraint(equalTo: filterBox.leadingAnchor, constant: 24),
             filterField.trailingAnchor.constraint(equalTo: filterBox.trailingAnchor, constant: -6),
             filterField.centerYAnchor.constraint(equalTo: filterBox.centerYAnchor),
             scroll.topAnchor.constraint(equalTo: header.bottomAnchor),
@@ -305,9 +300,9 @@ final class PaneTableView: NSTableView {
     func updateChrome() {
         pathLabel.show(remote.map { URL(fileURLWithPath: $0.path.path, isDirectory: true) } ?? state.folder)   // crumbs of the server path; a click maps back to RemotePath
         if filterField.stringValue != state.filter { filterField.stringValue = state.filter }
-        accentBar.isHidden = !isActive
+        accentBar.isHidden = !isActive; accentBar.fill = Theme.accent   // re-read: the accent can change in Settings
         titleLabel.textColor = isActive ? Theme.accent : Theme.muted
-        modeControl.selectedSegmentBezelColor = Theme.accent   // app accent (orange by default), not the system blue
+        modeControl.selectedSegmentBezelColor = isActive ? Theme.accent : Theme.muted   // accent only in the focused pane
         // The volume the folder lives on, named, with a chevron so it reads as a popup.
         volumeButton.title = " " + (remote?.server.display ?? VolumeList.containing(state.folder, in: host?.volumeFacts ?? [])?.name ?? L("volumes.button"))
         volumeButton.imagePosition = .imageLeading
@@ -387,7 +382,8 @@ final class PaneTableView: NSTableView {
             text.stringValue = isUp ? "" : sizeText(e); text.alignment = .right; text.textColor = Theme.secondary
         default:
             let color = marked ? Theme.accent : Theme.ruleColor(host?.workspace.colorRules.match(name: e.name, isDirectory: e.kind == .directory)) ?? Theme.text   // cursor/selection > marked > colour rule
-            let s = NSMutableAttributedString(string: e.name + (isUp ? "" : cloudBadge(e)), attributes: [.font: Theme.paneFont, .foregroundColor: color])
+            let s = NSMutableAttributedString(string: e.name, attributes: [.font: Theme.paneFont, .foregroundColor: color])
+            if !isUp { Cloud.appendSymbol(cloudStates[e.url] ?? .local, to: s) }
             if e.kind == .symlink {
                 let target = remote != nil ? "" : (try? FileManager.default.destinationOfSymbolicLink(atPath: e.url.path)) ?? "?"   // a server link's target is not read
                 s.append(NSAttributedString(string: " → " + target, attributes: [.font: Theme.paneFont, .foregroundColor: Theme.muted]))
@@ -542,6 +538,7 @@ final class PaneTableView: NSTableView {
         let same = (try? vols.volume(of: urls[0])) == (try? vols.volume(of: state.folder))
         let kind = DropRules.operation(from: fromPane ? .otherPane : .finder, sameVolume: same,
                                        command: flags.contains(.command), option: flags.contains(.option))
+        if flags.contains(.shift) { DispatchQueue.main.async { self.askDropKind(urls, default: kind) }; return true }   // Shift: ask Copy or Move
         onDrop?(urls, kind)
         return true
     }

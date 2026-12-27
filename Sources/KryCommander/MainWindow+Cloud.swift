@@ -37,5 +37,4 @@ extension PaneViewController {
         }
     }
 
-    func cloudBadge(_ e: Entry) -> String { Cloud.badge(cloudStates[e.url] ?? .local) }
 }

@@ -22,8 +22,19 @@ enum Cloud {
     /// THE guard every reader gets (search, compare, hex, checksums, preview): true = never open this item.
     nonisolated static let isPlaceholder: @Sendable (URL) -> Bool = CloudPlaceholder.isPlaceholder(facts)
 
-    static func badge(_ s: CloudState) -> String {
-        switch s { case .notDownloaded: " ☁"; case .downloading: " ⇣"; case .uploading: " ⇡"; default: "" }
+    /// Finder-like symbol drawn right after the name in every view.
+    @MainActor static func symbol(_ s: CloudState, pointSize: CGFloat, color: NSColor? = nil) -> NSImage? {   // outlined cloud like the Finder sidebar, in the app accent (Settings → accent)
+        let name: String
+        switch s { case .notDownloaded: name = "icloud"; case .downloading: name = "icloud.and.arrow.down"; case .uploading: name = "icloud.and.arrow.up"; default: return nil }
+        let cfg = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .medium).applying(.init(paletteColors: [color ?? Theme.accent]))
+        return NSImage(systemSymbolName: name, accessibilityDescription: label(s))?.withSymbolConfiguration(cfg)
+    }
+    /// The same symbol inline after a name in the Full view's attributed text.
+    @MainActor static func appendSymbol(_ state: CloudState, to s: NSMutableAttributedString, font: NSFont = Theme.paneFont) {
+        guard let img = symbol(state, pointSize: font.pointSize + 2) else { return }
+        let a = NSTextAttachment(); a.image = img
+        a.bounds = NSRect(x: 0, y: font.descender, width: img.size.width, height: img.size.height)
+        s.append(NSAttributedString(string: "  ", attributes: [.font: font])); s.append(NSAttributedString(attachment: a))
     }
     static func label(_ s: CloudState) -> String? { s == .local ? nil : L("cloud.state." + s.rawValue) }
     static func isTransferring(_ s: CloudState) -> Bool { s == .downloading || s == .uploading }

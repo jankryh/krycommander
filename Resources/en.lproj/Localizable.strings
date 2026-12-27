@@ -540,6 +540,9 @@
 "rail.network" = "NETWORK";
 "rail.volumes" = "VOLUMES";
 "rail.eject" = "Eject";
+"rail.addHere" = "Add the current folder";
+"rail.addServer" = "Connect to Server…";
+"rail.saveServer" = "Save to Network";
 "volumes.button" = "Volumes";
 "volumes.none" = "No volumes";
 "menu.volumesLeft" = "Volumes of Left Pane";
@@ -596,6 +599,8 @@
 "cmd.gitColumn" = "Git column";
 "menu.findDuplicates" = "Find Duplicates…";
 "menu.gitColumn" = "Git Column";
+"git.column.on" = "Git column on: shown in folders inside a git repository";
+"git.column.off" = "Git column off";
 "col.git" = "Git";
 "git.state.conflict" = "Git: conflict";
 "git.state.modified" = "Git: modified";

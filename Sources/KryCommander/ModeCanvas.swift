@@ -6,6 +6,8 @@ import KryCommanderCore
 struct CanvasItem {
     let name: String, url: URL
     var isFolder = false, isPackage = false, marked = false, badge = ""
+    var cloud: CloudState = .local
+    var tags: [NSColor] = []
     var label: String { name + badge }
     var depth = 0, expanded: Bool?
     /// Colour rule for the name (nil = none); marked items keep the accent colour.
@@ -63,12 +65,8 @@ struct CanvasItem {
         Theme.paneBg.setFill(); dirty.fill()
         for i in visible(in: dirty) where items.indices.contains(i) {
             let r = rect(of: i)
-            if i == cursor {
-                let p = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: Theme.radius, yRadius: Theme.radius)
-                let on = pane?.isActive == true
-                (on ? Theme.accent.withAlphaComponent(0.25) : Theme.muted.withAlphaComponent(0.15)).setFill(); p.fill()
-                if on { Theme.accent.setStroke(); p.lineWidth = 1; p.stroke() }
-            } else if items[i].marked { Theme.markedTint.setFill(); r.fill() }
+            if items[i].marked { Theme.markedTint.setFill(); r.fill() }
+            if i == cursor { Theme.drawCursor(in: r, active: pane?.isActive == true) }   // outline over the mark: cursor ≠ selection
             drawItem(i, in: r)
         }
     }
@@ -78,6 +76,20 @@ struct CanvasItem {
         let h = ceil(font.boundingRectForFont.height)
         (s as NSString).draw(in: NSRect(x: r.minX, y: r.midY - h / 2, width: r.width, height: h),
                              withAttributes: [.font: font, .foregroundColor: color, .paragraphStyle: p])
+    }
+    /// The name with the iCloud symbol right after it (Finder style, same in every view); centred names stay centred as a whole.
+    static func label(_ it: CanvasItem, in r: NSRect, color: NSColor, font: NSFont = Theme.paneFont, align: NSTextAlignment = .left) {
+        guard let img = Cloud.symbol(it.cloud, pointSize: font.pointSize + 1) else { return text(it.label, in: r, color: color, font: font, align: align) }
+        let gap: CGFloat = 4, iw = img.size.width
+        let tw = min(ceil((it.label as NSString).size(withAttributes: [.font: font]).width) + 1, max(r.width - iw - gap, 10))
+        let x = align == .center ? r.midX - (tw + gap + iw) / 2 : r.minX
+        text(it.label, in: NSRect(x: x, y: r.minY, width: tw, height: r.height), color: color, font: font)
+        img.draw(in: NSRect(x: x + tw + gap, y: r.midY - img.size.height / 2, width: iw, height: img.size.height),
+                 from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+    }
+    static func upArrow(size: CGFloat) -> NSImage {
+        NSImage(systemSymbolName: "arrow.up", accessibilityDescription: "..")!
+            .withSymbolConfiguration(.init(pointSize: size, weight: .light).applying(.init(paletteColors: [Theme.muted])))!
     }
     func nameColor(_ it: CanvasItem) -> NSColor { it.marked ? Theme.accent : it.tint ?? (it.isFolder ? Theme.accent : Theme.text) }
 
@@ -144,7 +156,7 @@ struct CanvasItem {
     }
     override func drawItem(_ i: Int, in r: NSRect) {
         let it = items[i]
-        Self.text(it.label, in: r.insetBy(dx: 6, dy: 0), color: nameColor(it))
+        Self.label(it, in: r.insetBy(dx: 6, dy: 0), color: nameColor(it))
     }
 }
 
@@ -206,12 +218,20 @@ struct CanvasItem {
         let it = items[i], tile = NSRect(x: r.minX, y: r.minY, width: cell, height: cell), box = tile.insetBy(dx: 4, dy: 4)
         // One rule for every tile: a square tile, the image aspect-fitted inside it (never cropped).
         Theme.muted.withAlphaComponent(0.08).setFill(); NSBezierPath(roundedRect: tile, xRadius: Theme.radius, yRadius: Theme.radius).fill()
-        let img = images[it.url.path] ?? NSWorkspace.shared.icon(forFile: it.url.path)
-        let s = img.size, k = min(box.width / max(s.width, 1), box.height / max(s.height, 1))
+        let up = it.name == PaneState.parentRowName   // ".." is "go up", not a folder named ".."
+        let img = up ? Self.upArrow(size: cell * 0.36) : images[it.url.path] ?? NSWorkspace.shared.icon(forFile: it.url.path)
+        let s = img.size, k = up ? 1 : min(box.width / max(s.width, 1), box.height / max(s.height, 1))
         let d = NSSize(width: s.width * k, height: s.height * k)
         img.draw(in: NSRect(x: box.midX - d.width / 2, y: box.midY - d.height / 2, width: d.width, height: d.height),
                  from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-        Self.text(it.label, in: NSRect(x: r.minX, y: r.minY + cell, width: cell, height: CGFloat(Self.spacing)), color: nameColor(it),
+        if it.marked, let c = NSImage(systemSymbolName: "checkmark.circle.fill", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 16, weight: .semibold).applying(.init(paletteColors: [.white, Theme.accent]))) {
+            c.draw(in: NSRect(x: tile.minX + 6, y: tile.minY + 6, width: c.size.width, height: c.size.height), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        }
+        for (n, color) in it.tags.prefix(3).enumerated() {   // Finder tags as 6 pt dots under the image, like the list view
+            color.setFill(); NSBezierPath(ovalIn: NSRect(x: tile.midX - CGFloat(min(it.tags.count, 3)) * 5 + CGFloat(n) * 10 + 2, y: tile.maxY - 10, width: 6, height: 6)).fill()
+        }
+        Self.label(it, in: NSRect(x: r.minX, y: r.minY + cell, width: cell, height: CGFloat(Self.spacing)), color: nameColor(it),
                   font: NSFont.systemFont(ofSize: 11), align: .center)
     }
 
