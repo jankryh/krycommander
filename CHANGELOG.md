@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.1 (2026-12-27)
+
+- **iCloud symbol.** Cloud-only, downloading and uploading items show an outlined cloud right after the name in every view (Full, Brief, Thumbnails), in the app accent colour, instead of a small text glyph.
+- **Accent changes apply everywhere at once.** The pane's accent line, the active tabs and the Settings controls follow a new accent without a relaunch.
+- **Git column** can be resized like the other extra columns and its header fits.
+
 ## 1.6.0 (2026-12-27)
 
 Polish: command line, large folders, one look.
