@@ -8,7 +8,7 @@ KryCommander shows two folders side by side and lets you copy, move, rename and 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-dark.png">
-  <img src="docs/images/screenshot-light.png" alt="KryCommander: two panes with a Swift project on the left and Documents with Finder tags on the right, favorites and recent folders in the side rail">
+  <img src="docs/images/screenshot-light.png" alt="KryCommander: a Swift project with the Git status column on the left, Documents with Finder tags on the right, the command line and the function-key bar below">
 </picture>
 
 **Requirements:** macOS 26 Tahoe or later, Apple Silicon.
