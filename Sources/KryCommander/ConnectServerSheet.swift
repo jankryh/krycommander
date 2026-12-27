@@ -62,12 +62,10 @@ struct ConnectServerSheet: View {
             Toggle(L("connect.save"), isOn: $save).disabled(model.busy)
             HStack {
                 if model.busy { ProgressView().controlSize(.small); Text(L("connect.connecting")).font(.caption) }
-                Spacer()
-                Button(L("review.cancel"), action: cancel).keyboardShortcut(.cancelAction)
-                Button(L("connect.connect")) { if let s = p.server { connect(s, save) } }
-                    .keyboardShortcut(.defaultAction).disabled(p.server == nil || model.busy)
+                SheetButtons(cancel: cancel, primary: { if let s = p.server { connect(s, save) } }, primaryTitle: L("connect.connect"),
+                             disabled: p.server == nil || model.busy)
             }
         }
-        .padding(16).frame(width: 460)
+        .sheetChrome(.s)
     }
 }

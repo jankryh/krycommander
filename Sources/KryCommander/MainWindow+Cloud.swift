@@ -29,7 +29,7 @@ extension PaneViewController {
                 return (Dictionary(urls.map { ($0, Cloud.state($0)) }, uniquingKeysWith: { a, _ in a }).filter { $0.value != .local }, true)
             }.value
             guard let self, !Task.isCancelled, self.state.folder == folder else { return }
-            if states != self.cloudStates { self.cloudStates = states; self.table.reloadData(); self.renderMode() }
+            if states != self.cloudStates { self.cloudStates = states; self.canvas?.stamp = nil; self.table.reloadData(); self.renderMode() }
             self.updateChrome()
             guard inCloud, states.values.contains(where: Cloud.isTransferring) else { return }
             try? await Task.sleep(for: .seconds(2))

@@ -4,9 +4,9 @@ import AppKit
 final class KryApplication: NSApplication {
     nonisolated(unsafe) static var onAction: (@MainActor (Selector, Any?) -> Void)?   // set once at launch, read on the main thread
     /// Returns true to swallow an action (the window uses it for commands a server pane does not support); set once at launch.
-    nonisolated(unsafe) static var veto: (@MainActor (Selector) -> Bool)?
+    nonisolated(unsafe) static var veto: (@MainActor (Selector, Any?) -> Bool)?
     override func sendAction(_ action: Selector, to target: Any?, from sender: Any?) -> Bool {
-        if MainActor.assumeIsolated({ Self.veto?(action) ?? false }) { return true }
+        if MainActor.assumeIsolated({ Self.veto?(action, sender) ?? false }) { return true }
         let ok = super.sendAction(action, to: target, from: sender)
         if ok { MainActor.assumeIsolated { Self.onAction?(action, sender) } }
         return ok

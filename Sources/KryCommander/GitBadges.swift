@@ -78,7 +78,7 @@ extension PaneViewController {
         }
         if repo == nil { gitWatcher.stop() }
         if case .status = r { syncGitColumn(show: true) } else { syncGitColumn(show: false) }
-        table.reloadData(); updateChrome(); renderMode()
+        canvas?.stamp = nil; table.reloadData(); updateChrome(); renderMode()
     }
 
     private func syncGitColumn(show: Bool) {

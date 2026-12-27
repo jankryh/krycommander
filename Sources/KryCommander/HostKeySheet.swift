@@ -17,12 +17,9 @@ struct HostKeySheet: View {
                 Text(k.fingerprint).font(.system(size: 12, design: .monospaced)).textSelection(.enabled)
             }
             Text(L("sftp.hostKey.note")).font(.caption).foregroundStyle(.secondary)
-            HStack {
-                Spacer()
-                Button(L("review.cancel"), role: .cancel, action: cancel).keyboardShortcut(.cancelAction)
-                Button(L("sftp.hostKey.trust"), action: trust)   // no default button: Return never trusts a key
-            }
+            SheetButtons(cancel: cancel, primary: trust, primaryTitle: L("sftp.hostKey.trust"), destructive: true)   // Return never trusts a key
         }
-        .padding(16).frame(width: 520)
+        .sheetChrome(.m)
+        .onExitCommand(perform: cancel)
     }
 }

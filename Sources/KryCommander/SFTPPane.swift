@@ -66,30 +66,29 @@ extension PaneViewController {
         guard let server = remote?.server else { return }
         remote?.path = path; remote?.listing = nil
         state.enter(server.url(path)); table.reloadData()
-        reloadRemote(focus: name)
+        reloadRemote(focus: name); onTabsChanged?()
     }
 
     func reloadRemote(focus name: String? = nil) {
         guard let r = remote else { return }
-        loadGeneration += 1
-        let gen = loadGeneration, dir = r.path, server = r.server, session = r.session, hidden = showHidden
+        let t = sync.loadStarted(), dir = r.path, server = r.server, session = r.session, hidden = showHidden, prep = prepareInput
         r.task?.cancel(); watcher.stop()      // no change notifications from a server: ⌘R reloads
         let task = Task { [weak self] in
             let listing: SFTPListing.Result
             do { listing = try await session.list(dir) }       // actor + subprocess: never on the main thread
             catch {
-                guard let self, gen == self.loadGeneration, !(error is CancellationError) else { return }
+                guard let self, self.sync.isLatest(t), !(error is CancellationError) else { return }
                 self.host?.alert(sftpMessage(error))
                 if let back = self.remote?.settled { if back != dir { self.remoteGo(back) } }
                 else { self.go(to: self.tabs.current.folder, record: false) }      // the first listing failed: leave
                 return
             }
-            guard let self, gen == self.loadGeneration, !Task.isCancelled else { return }
+            guard let self, self.sync.isLatest(t), !Task.isCancelled else { return }
             self.remote?.listing = listing; self.remote?.settled = dir
-            let entries = SFTPBrowser.entries(listing, at: dir, server: server, showHidden: hidden)
-            self.state.load(entries)
+            let listed = await Task.detached { prep.prepare(SFTPBrowser.entries(listing, at: dir, server: server, showHidden: hidden)) }.value
+            guard self.sync.isLatest(t), !Task.isCancelled, await self.settle(listed, t) else { return }
             if let n = name ?? self.pendingFocus { self.state.focus(n) }
-            if self.pendingFocus.map({ n in entries.contains { $0.name == n } }) == true { self.pendingFocus = nil }
+            if self.pendingFocus.map({ n in self.state.unfilteredEntries.contains { $0.name == n } }) == true { self.pendingFocus = nil }
             self.table.reloadData(); self.syncTableCursorPublic(); self.updateChrome()
             if listing.unsafeDropped > 0 { self.onStatus?(L("sftp.dropped", listing.unsafeDropped)) }
         }

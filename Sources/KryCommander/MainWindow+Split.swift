@@ -80,10 +80,9 @@ struct SplitSheet: View {
             case .failure(let e): Text(message(for: e)).foregroundStyle(.red)
             case nil: Text(L("split.badSize")).foregroundStyle(.red)
             }
-            HStack { Spacer(); Button(L("review.cancel"), action: cancel).keyboardShortcut(.cancelAction)
-                Button(L("review.confirm")) { if case .success(let p)? = result { start(p) } }.keyboardShortcut(.defaultAction)
-                    .disabled({ if case .success(let p)? = result { return !p.conflicts.isEmpty }; return true }()) }
-        }.padding(20).frame(width: 460)
+            SheetButtons(cancel: cancel, primary: { if case .success(let p)? = result { start(p) } }, primaryTitle: L("review.confirm"),
+                         disabled: { if case .success(let p)? = result { return !p.conflicts.isEmpty }; return true }())
+        }.sheetChrome(.s)
     }
 }
 
@@ -95,8 +94,7 @@ struct JoinSheet: View {
             Text(L("join.title", plan.originalName)).font(.headline)
             Text(L("join.summary", L(Plural.key("split.parts", plan.parts.count, locale: uiLocale), plan.parts.count), formatBytes(plan.totalBytes), plan.output.lastPathComponent))
             Text(plan.sums == nil ? L("join.noSums") : L("join.sums", plan.sums!.lastPathComponent)).font(.caption).foregroundStyle(.secondary)
-            HStack { Spacer(); Button(L("review.cancel"), action: cancel).keyboardShortcut(.cancelAction)
-                Button(L("review.confirm"), action: start).keyboardShortcut(.defaultAction) }
-        }.padding(20).frame(width: 460)
+            SheetButtons(cancel: cancel, primary: start, primaryTitle: L("review.confirm"))
+        }.sheetChrome(.s)
     }
 }

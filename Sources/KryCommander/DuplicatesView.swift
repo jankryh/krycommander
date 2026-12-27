@@ -67,7 +67,7 @@ struct DuplicatesView: View {
             }
             Text(error ?? statusLine).font(.system(size: 11)).foregroundStyle(error == nil ? Color.secondary : Color.red).lineLimit(2)
         }
-        .padding(14).frame(width: 720, height: 480)
+        .sheetChrome(.l, height: 480)
         .onKeyPress(.space) { if rows.indices.contains(cursor) { toggle(rows[cursor].id) }; return .handled }
         .onKeyPress(.downArrow) { cursor = min(cursor + 1, max(rows.count - 1, 0)); return .handled }
         .onKeyPress(.upArrow) { cursor = max(cursor - 1, 0); return .handled }

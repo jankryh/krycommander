@@ -69,14 +69,10 @@ struct RemoteReviewSheet: View {
             if let e = model.error { Text(e).foregroundStyle(.red).font(.system(size: 11)) }
             HStack {
                 if model.busy { ProgressView().controlSize(.small) }
-                Spacer()
-                Button(L("review.cancel"), role: .cancel, action: cancel).keyboardShortcut(.cancelAction)
-                if plan.isPermanent {      // overwriting on a server is permanent: Return does not confirm
-                    Button(L("sftp.overwrite")) { confirm(plan) }.disabled(plan.steps.isEmpty || model.busy)
-                } else {
-                    Button(L("review.confirm")) { confirm(plan) }.keyboardShortcut(.defaultAction).disabled(plan.steps.isEmpty || model.busy)
-                }
+                SheetButtons(cancel: cancel, primary: { confirm(plan) }, primaryTitle: plan.isPermanent ? L("sftp.overwrite") : L("review.confirm"),
+                             destructive: plan.isPermanent, disabled: plan.steps.isEmpty || model.busy)   // overwriting on a server is permanent: Return does not confirm
             }
-        }.padding(16).frame(width: 560, height: 420)
+        }.sheetChrome(.m, height: 420)
+        .onExitCommand(perform: cancel)   // Cancel is the default button when the plan is permanent, so Esc is wired here
     }
 }

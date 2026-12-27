@@ -70,6 +70,8 @@ public struct CommandRegistry: Sendable {
         .init("open", slash: "open", shortcut: "↩"), .init("openWith", slash: "openwith", shortcut: "⇧↩"),
         .init("branchView", slash: "branch", shortcut: "⌘B"), .init("checksum", slash: "checksum"), .init("verifyChecksum", slash: "verify"),
         .init("cloudDownload", slash: "download"), .init("cloudEvict", slash: "evict"),
+        .init("commandLine", slash: "cmdline", shortcut: "⌥⌘K"), .init("toggleCommandLine", slash: "cmdbar"),   // 1.6
+        .init("insertName", slash: "insertname", shortcut: "⌘↩"),   // 1.6: Total Commander's Ctrl+Enter
     ]
 
     /// Built-ins followed by the user's commands (ADR 0012).

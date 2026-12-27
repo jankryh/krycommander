@@ -18,6 +18,14 @@ struct CanvasItem {
     weak var pane: PaneViewController?
     var items: [CanvasItem] = []
     var cursor: Int?
+    /// What the items were built from (`PaneState.revision` plus badge and colour inputs); nil = rebuild at the next render.
+    var stamp: Int?
+    /// Cursor-only change: redraws the two affected cells instead of every item.
+    func moveCursor(to new: Int?) {
+        let old = cursor; cursor = new
+        for i in [old, new] { if let i, items.indices.contains(i) { setNeedsDisplay(rect(of: i)) } }
+        scrollToCursor()
+    }
     private var downPoint: NSPoint?
     private var downIndex: Int?
 

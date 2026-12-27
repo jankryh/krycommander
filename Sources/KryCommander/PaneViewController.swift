@@ -69,7 +69,7 @@ final class PaneTableView: NSTableView {
         self.tabs = tabs
         state = PaneState(folder: tabs.current.folder, sort: tabs.current.sort)
         state.filter = tabs.current.filter
-        super.init(nibName: nil, bundle: nil)
+        super.init(nibName: nil, bundle: nil); sync.reset(sort: tabs.current.sort)
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -96,18 +96,19 @@ final class PaneTableView: NSTableView {
     var onZipDrop: (([URL], URL) -> Void)?               // files dropped onto a browsed ZIP -> insert review
     var onOpenFile: ((URL) -> Void)?                     // Recent files
     weak var host: MainWindowController?                 // context menus act through the window controller (ContextMenus.swift)
-    var loadGeneration = 0
+    var sync = ListingSync(sort: SortSpec(key: .name))
     func syncTableCursorPublic() { syncTableCursor() }
     private let tabBar = BoxView(), tabStack = NSStackView()
     private var tabBarHeight: NSLayoutConstraint?
 
     /// Copy the live sort/filter back into the tab before leaving it.
-    func syncTab() { tabs.current.sort = state.sort; tabs.current.filter = state.filter }
+    func syncTab() { tabs.current.sort = sync.want; tabs.current.filter = state.filter }
 
     func loadTab() {
         leaveRemote()      // a tab never keeps a server view: SFTP tabs are not restored (ADR 0009)
-        state = PaneState(folder: tabs.current.folder, sort: tabs.current.sort)
+        state = PaneState(folder: tabs.current.folder, sort: tabs.current.sort); sync.reset(sort: tabs.current.sort)
         state.filter = tabs.current.filter
+        canvas?.stamp = nil      // a new state restarts `revision` at the same value for any folder: never reuse the old tab's items
         tree = nil; applyColumns(); applyMode(); reload(); updateTabBar(); onTabsChanged?()
     }
     func newTab() { syncTab(); tabs.open(); loadTab() }
@@ -263,18 +264,17 @@ final class PaneTableView: NSTableView {
         if remote != nil { reloadRemote(focus: name); return }
         if zip != nil { reloadZip(); return }
         if inBranch { reloadBranch(); return }
-        loadGeneration += 1
-        let gen = loadGeneration, folder = state.folder, hidden = showHidden, lister = lister
+        let t = sync.loadStarted(), folder = state.folder, hidden = showHidden, lister = lister, prep = prepareInput
         Task { [weak self] in
-            let result = await Task.detached { () -> Result<[Entry], CoreError> in
-                do throws(CoreError) { return .success(try lister.list(folder, showHidden: hidden)) } catch { return .failure(error) }
+            let result = await Task.detached { () -> Result<PreparedListing, CoreError> in   // list and sort off the main thread (V16-AC-18)
+                do throws(CoreError) { return .success(prep.prepare(try lister.list(folder, showHidden: hidden))) } catch { return .failure(error) }
             }.value
-            guard let self, gen == self.loadGeneration else { return }
+            guard let self, self.sync.isLatest(t) else { return }
             switch result {
-            case .success(let entries):
-                self.state.load(entries)
+            case .success(let listed):
+                guard await self.settle(listed, t) else { return }
                 if let name = name ?? self.pendingFocus { self.state.focus(name) }
-                if self.pendingFocus.map({ n in entries.contains { $0.name == n } }) == true { self.pendingFocus = nil }
+                if self.pendingFocus.map({ n in self.state.unfilteredEntries.contains { $0.name == n } }) == true { self.pendingFocus = nil }
                 self.treeGen += 1; self.treePending = []; self.tree?.refresh()
                 self.refreshCloud()
                 self.refreshGit()
@@ -415,8 +415,6 @@ final class PaneTableView: NSTableView {
     func tableView(_ tableView: NSTableView, didClick tableColumn: NSTableColumn) {
         if let k = SortKey(rawValue: tableColumn.identifier.rawValue) { sort(k) }
     }
-
-    func sort(_ k: SortKey) { state.sort = state.sort.toggled(k); refreshView() }
 
     // MARK: keys
 

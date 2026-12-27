@@ -54,7 +54,7 @@ struct DiffView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            toolbar.padding(8)
+            toolbar.padding(12)
             Divider()
             content
         }
@@ -99,7 +99,7 @@ struct DiffView: View {
                             Divider()
                             cell(row.right.map { d.rightLines[$0 - 1] }, no: row.right, row: row, side: .right, other: row.left.map { d.leftLines[$0 - 1] })
                         }
-                        .overlay(alignment: .leading) { if let c = model.current, d.blocks[c] == i { Rectangle().fill(Color.accentColor).frame(width: 3) } }
+                        .overlay(alignment: .leading) { if let c = model.current, d.blocks[c] == i { Rectangle().fill(Color(nsColor: Theme.accent)).frame(width: 3) } }
                         .id(i)
                     }
                 }

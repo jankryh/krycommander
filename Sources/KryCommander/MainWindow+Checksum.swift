@@ -88,9 +88,8 @@ struct ChecksumPicker: View {
             Picker(L("checksum.algorithm"), selection: $algorithm) {
                 Text("SHA-256").tag(ChecksumAlgorithm.sha256); Text("SHA-1").tag(ChecksumAlgorithm.sha1); Text("MD5").tag(ChecksumAlgorithm.md5)
             }.pickerStyle(.segmented)
-            HStack { Spacer(); Button(L("review.cancel"), action: cancel).keyboardShortcut(.cancelAction)
-                Button(L("review.confirm")) { start(algorithm) }.keyboardShortcut(.defaultAction) }
-        }.padding(20).frame(width: 360)
+            SheetButtons(cancel: cancel, primary: { start(algorithm) }, primaryTitle: L("review.confirm"))
+        }.sheetChrome(.s)
     }
 }
 
@@ -118,7 +117,7 @@ struct ChecksumResultSheet: View {
                         }
                     }
                 }.frame(height: 260)
-                HStack { Spacer()
+                HStack(spacing: 8) { Spacer()
                     Button(L("checksum.copy")) { copy(text) }.disabled(text.isEmpty)
                     Button(L("checksum.save")) { save(text, alg) }.disabled(text.isEmpty)
                     Button(L("checksum.close"), action: close).keyboardShortcut(.defaultAction) }
@@ -132,10 +131,10 @@ struct ChecksumResultSheet: View {
                     }
                     ForEach(report.malformed, id: \.self) { Text(L("checksum.malformed", $0)).foregroundStyle(.orange) }
                 }.frame(height: 260)
-                HStack { Spacer(); Button(L("checksum.close"), action: close).keyboardShortcut(.defaultAction) }
+                SheetButtons(primary: close, primaryTitle: L("checksum.close"))
             case .failed(let e):
-                Text(message(for: e)); HStack { Spacer(); Button(L("checksum.close"), action: close) }
+                Text(message(for: e)); SheetButtons(primary: close, primaryTitle: L("checksum.close"))
             }
-        }.padding(20).frame(width: 640)
+        }.sheetChrome(.l)
     }
 }

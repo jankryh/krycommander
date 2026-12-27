@@ -158,6 +158,8 @@ public enum FileJoin {
 
     public static func plan(first: URL, destination: URL, existing: Set<String>, exists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }) throws(CoreError) -> JoinPlan {
         let parts = try discover(first, exists: exists)
+        // a symlink part: the mark would describe the link, the bytes come from its target (V16-AC-14)
+        for u in parts { var st = stat(); guard lstat(u.path, &st) == 0, (st.st_mode & S_IFMT) == S_IFREG else { throw .invalidJoin(u.lastPathComponent) } }
         let marks = try parts.map { (u: URL) throws(CoreError) -> FileMark in try FileMark.of(u) }
         let original = String(first.lastPathComponent.dropLast(4))
         let out = destination.appendingPathComponent(Naming.uniqueName(original, existing: existing))
@@ -199,15 +201,18 @@ public enum FileJoin {
             try? out.close(); _ = try? await trash.trash([staging]); return await finish(status, error, partial: [staging])
         }
         do {
-            for u in plan.parts {
+            for (u, mark) in zip(plan.parts, plan.marks) {
                 let input = try FileHandle(forReadingFrom: u); defer { try? input.close() }
+                var read: Int64 = 0
                 while true {
                     if shouldStop() { return await discard(.cancelled, nil) }
                     guard let chunk = try input.read(upToCount: chunkSize), !chunk.isEmpty else { break }
                     chunk.withUnsafeBytes { hasher.update($0) }
                     try out.write(contentsOf: chunk)
-                    prog.doneBytes += Int64(chunk.count); progress(prog)
+                    read += Int64(chunk.count); prog.doneBytes += Int64(chunk.count); progress(prog)
                 }
+                // re-check after the read, with or without a .sha256: a part that changed mid-join publishes nothing (V16-AC-13)
+                if read != mark.size || (try? FileMark.of(u)) != mark { throw CoreError.changedSinceReview(u.path) }
             }
             try out.close()
         } catch { return await discard(.failed, (error as? CoreError) ?? .io(path: plan.output.path, message: error.localizedDescription)) }

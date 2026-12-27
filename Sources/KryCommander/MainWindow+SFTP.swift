@@ -9,9 +9,11 @@ struct SFTPAttempt {
     let pane: PaneViewController
 }
 
-/// Queue title of a remote plan (`job.sftp.<kind>` / `.one`).
+/// Queue title of a remote plan (`job.sftp.<kind>` / `.one`; counted kinds go through `Plural.key`).
 func remoteJobTitle(_ p: RemotePlan) -> String {
-    p.items.count == 1 ? L("job.sftp.\(p.kind.rawValue).one", p.items[0]) : L("job.sftp.\(p.kind.rawValue)", p.items.count)
+    if p.items.count == 1 { return L("job.sftp.\(p.kind.rawValue).one", p.items[0]) }
+    let counted = [RemoteKind.download, .upload, .delete].contains(p.kind)
+    return L(counted ? Plural.key("job.sftp.\(p.kind.rawValue)", p.items.count, locale: uiLocale) : "job.sftp.\(p.kind.rawValue)", p.items.count)
 }
 
 // SFTP panes (V15 item 1). Decisions are Core's (SFTPSession, RemotePlanner, RemoteExecutor via the queue); this file connects them to
@@ -248,6 +250,9 @@ extension MainWindowController {
 /// Menu items of the commands in `notOnSFTP` are disabled (with the tooltip) while the active pane shows a server.
 extension MainWindowController: NSMenuItemValidation {
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(toggleCommandLine) { item.state = workspace.commandLineVisible ? .on : .off }
+        // field focused: item-acting keys are text edits (forwarded by commandLineVeto) or off; ⌘⌫ never trashes files
+        if let a = item.action, commandLineFocused, Self.itemActing.contains(a), !Self.commandLineForwarded.contains(a) { return false }
         guard let a = item.action, Self.notOnSFTP.contains(a) else { return true }
         let remote = active.remote != nil
         item.toolTip = remote ? L("sftp.unavailable") : nil

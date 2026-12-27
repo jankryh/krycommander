@@ -69,14 +69,10 @@ struct MultiRenameSheet: View {
                     if let why = row.reason { Text(message(for: why)).font(.caption).foregroundStyle(.red).lineLimit(1) }
                 }.font(.system(size: 12))
             }.frame(minHeight: 200)
-            HStack {
-                Spacer()
-                Button(L("review.cancel"), role: .cancel, action: cancel).keyboardShortcut(.cancelAction)
-                Button(L("multirename.start")) { start(spec, MultiRename.pairs(r.rows)) }
-                    .keyboardShortcut(.defaultAction).disabled(r.error != nil || !MultiRename.canStart(r.rows))
-            }
+            SheetButtons(cancel: cancel, primary: { start(spec, MultiRename.pairs(r.rows)) }, primaryTitle: L("multirename.start"),
+                         disabled: r.error != nil || !MultiRename.canStart(r.rows))
         }
-        .padding(16).frame(width: 720, height: 560)
+        .sheetChrome(.l, height: 560)
     }
 
     /// Editable integer with a stepper; every edit goes through Core (`MultiRename.sanitized`: digits 1...20, step ≠ 0).
