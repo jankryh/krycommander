@@ -25,14 +25,17 @@ import KryCommanderCore
     static var accent = orange
     /// Light mode gets a darker orange: #FF9F0A is only 2.1:1 on white, #B85400 is 4.9:1.
     static let orange = dyn(dark: 0xFF9F0A, light: 0xB85400)
-    static func applyAccent(_ a: AccentChoice) {
+    static func accentColor(_ a: AccentChoice) -> NSColor {
         switch a {
-        case .system: accent = NSColor.controlAccentColor
-        case .blue: accent = hex(0x3B9EFF)
-        case .green: accent = hex(0x34C759)
-        case .orange: accent = orange
-        case .purple: accent = hex(0xBF5AF2)
+        case .system: NSColor.controlAccentColor
+        case .blue: hex(0x3B9EFF)
+        case .green: hex(0x34C759)
+        case .orange: orange
+        case .purple: hex(0xBF5AF2)
         }
+    }
+    static func applyAccent(_ a: AccentChoice) {
+        accent = accentColor(a)
         markedTint = accent.withAlphaComponent(0.12)
     }
     static var markedTint = accent.withAlphaComponent(0.12)

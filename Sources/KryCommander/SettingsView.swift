@@ -85,5 +85,6 @@ struct SettingsView: View {
             AISettingsSection(ai: ai)
             HStack { Spacer(); Button(L("settings.done"), action: close).keyboardShortcut(.defaultAction) }
         }.padding(16).frame(width: 500)
+        .tint(Color(nsColor: Theme.accentColor(s.accent)))   // follows the picker live; the sheet's appTint was read once at open
     }
 }
