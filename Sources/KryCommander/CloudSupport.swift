@@ -23,10 +23,10 @@ enum Cloud {
     nonisolated static let isPlaceholder: @Sendable (URL) -> Bool = CloudPlaceholder.isPlaceholder(facts)
 
     /// Finder-like symbol drawn right after the name in every view.
-    static func symbol(_ s: CloudState, pointSize: CGFloat, color: NSColor = .systemBlue) -> NSImage? {   // outlined cloud like the Finder sidebar, blue on request
+    @MainActor static func symbol(_ s: CloudState, pointSize: CGFloat, color: NSColor? = nil) -> NSImage? {   // outlined cloud like the Finder sidebar, in the app accent (Settings → accent)
         let name: String
         switch s { case .notDownloaded: name = "icloud"; case .downloading: name = "icloud.and.arrow.down"; case .uploading: name = "icloud.and.arrow.up"; default: return nil }
-        let cfg = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .medium).applying(.init(paletteColors: [color]))
+        let cfg = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .medium).applying(.init(paletteColors: [color ?? Theme.accent]))
         return NSImage(systemSymbolName: name, accessibilityDescription: label(s))?.withSymbolConfiguration(cfg)
     }
     static func label(_ s: CloudState) -> String? { s == .local ? nil : L("cloud.state." + s.rawValue) }
