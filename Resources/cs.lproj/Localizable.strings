@@ -540,6 +540,9 @@
 "rail.network" = "SÍŤ";
 "rail.volumes" = "DISKY";
 "rail.eject" = "Vysunout";
+"rail.addHere" = "Přidat aktuální složku";
+"rail.addServer" = "Připojit k serveru…";
+"rail.saveServer" = "Uložit do Sítě";
 "volumes.button" = "Disky";
 "volumes.none" = "Žádné disky";
 "menu.volumesLeft" = "Disky levého panelu";

@@ -189,3 +189,18 @@ extension PaneViewController {
     /// The colour rule's text colour for a name in Brief, Tree and Thumbnails (Full reads the same rules in its cell).
     func tint(for name: String, folder: Bool) -> NSColor? { Theme.ruleColor(host?.workspace.colorRules.match(name: name, isDirectory: folder)) }
 }
+
+extension PaneViewController {
+    /// Shift-drop: a menu at the pointer offers Copy or Move (the usual choice is preselected), Esc cancels.
+    func askDropKind(_ urls: [URL], default kind: OperationKind) {
+        let m = NSMenu(), host: NSView = mode == .full ? table : (canvas ?? table)
+        for k in [OperationKind.copy, .move] {
+            let i = NSMenuItem(title: L(k == .copy ? "act.copy" : "act.move"), action: nil, keyEquivalent: "")
+            i.target = DropChoice.shared; i.action = #selector(DropChoice.pick(_:)); i.representedObject = { [weak self] in self?.onDrop?(urls, k) } as () -> Void
+            m.addItem(i)
+        }
+        m.addItem(.separator()); m.addItem(withTitle: L("review.cancel"), action: nil, keyEquivalent: "")
+        let at = host.convert(host.window?.mouseLocationOutsideOfEventStream ?? .zero, from: nil)
+        m.popUp(positioning: m.items[kind == .move ? 1 : 0], at: at, in: host)
+    }
+}

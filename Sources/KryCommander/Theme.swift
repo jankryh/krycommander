@@ -221,3 +221,9 @@ extension View {
     /// SwiftUI controls (segmented pickers, default buttons, toggles) in the app accent instead of the system blue.
     @MainActor func appTint() -> some View { tint(Color(nsColor: Theme.accent)) }
 }
+
+/// Menu target for the Shift-drop choice (menu items need an object target).
+@MainActor final class DropChoice: NSObject {
+    static let shared = DropChoice()
+    @objc func pick(_ i: NSMenuItem) { (i.representedObject as? () -> Void)?() }
+}

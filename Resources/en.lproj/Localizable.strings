@@ -540,6 +540,9 @@
 "rail.network" = "NETWORK";
 "rail.volumes" = "VOLUMES";
 "rail.eject" = "Eject";
+"rail.addHere" = "Add the current folder";
+"rail.addServer" = "Connect to Server…";
+"rail.saveServer" = "Save to Network";
 "volumes.button" = "Volumes";
 "volumes.none" = "No volumes";
 "menu.volumesLeft" = "Volumes of Left Pane";

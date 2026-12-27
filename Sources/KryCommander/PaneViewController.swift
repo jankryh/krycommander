@@ -538,6 +538,7 @@ final class PaneTableView: NSTableView {
         let same = (try? vols.volume(of: urls[0])) == (try? vols.volume(of: state.folder))
         let kind = DropRules.operation(from: fromPane ? .otherPane : .finder, sameVolume: same,
                                        command: flags.contains(.command), option: flags.contains(.option))
+        if flags.contains(.shift) { DispatchQueue.main.async { self.askDropKind(urls, default: kind) }; return true }   // Shift: ask Copy or Move
         onDrop?(urls, kind)
         return true
     }
