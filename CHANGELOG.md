@@ -4,7 +4,7 @@
 
 - **iCloud symbol.** Cloud-only, downloading and uploading items show an outlined cloud right after the name in every view (Full, Brief, Thumbnails), in the app accent colour, instead of a small text glyph.
 - **Accent changes apply everywhere at once.** The pane's accent line, the active tabs and the Settings controls follow a new accent without a relaunch.
-- **Git column** can be resized like the other extra columns and its header fits.
+- **Git column** can be resized like the other extra columns and its header fits; View → Git Column shows a checkmark, and the status bar says that the column appears only inside a git repository.
 - **Calmer chrome.** Only the focused pane shows the accent on its active tab and view switcher; the cursor is an outline, so it no longer looks like a selection (marked items keep the tint, and a check in Thumbnails); column lines stop at the last row; the function-key bar has no outlines (a fill on hover); the filter field is rounded with a magnifier; lighter separators in light mode.
 - **Thumbnails** show Finder tag dots and `..` as an up arrow. **Favourites** in the side rail have icons like Network and Volumes.
 

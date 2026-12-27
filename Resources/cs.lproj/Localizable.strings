@@ -596,6 +596,8 @@
 "cmd.gitColumn" = "Sloupec Git";
 "menu.findDuplicates" = "Najít duplicity…";
 "menu.gitColumn" = "Sloupec Git";
+"git.column.on" = "Sloupec Git zapnut: zobrazí se ve složkách uvnitř git repozitáře";
+"git.column.off" = "Sloupec Git vypnut";
 "col.git" = "Git";
 "git.state.conflict" = "Git: konflikt";
 "git.state.modified" = "Git: změněno";

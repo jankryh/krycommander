@@ -23,5 +23,7 @@ extension MainWindowController {
         workspace.gitColumn.toggle()
         for p in [left, right] { p.refreshGit() }
         persist()
+        // the column only appears inside a git repository: say so, otherwise the click looks like it did nothing
+        active.footerLabel.stringValue = L(workspace.gitColumn ? "git.column.on" : "git.column.off")
     }
 }
