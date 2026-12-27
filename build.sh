@@ -28,6 +28,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>$VERSION</string>
 <key>CFBundleVersion</key><string>$BUILD</string>
+<key>NSHumanReadableCopyright</key><string>© 2026 Jan Kryhut. Open source under the MIT License.</string>
 <key>KryCommanderCommit</key><string>$COMMIT</string>
 <key>KryCommanderBuildDate</key><string>$DATE</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>

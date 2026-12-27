@@ -10,9 +10,13 @@ final class PaneTableView: NSTableView {
     }
     override func mouseDown(with event: NSEvent) {
         let row = row(at: convert(event.locationInWindow, from: nil))
-        if pane?.handleMouseDown(event, row: row) == true { return }
+        if pane?.handleMouseDown(event, row: row) == true { if event.modifierFlags.contains(.shift) { super.mouseDown(with: event) }; return }   // Shift-drag still drags
         super.mouseDown(with: event)
         if row >= 0, pane?.zip == nil, event.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty { pane?.state.click(row: row) }
+    }
+    override func rightMouseDown(with e: NSEvent) {
+        let r = row(at: convert(e.locationInWindow, from: nil))
+        if r < 0 || pane?.zip != nil || !RightDrag.track(e, in: self, urls: { pane?.dragURLs(index: r) ?? [] }, frame: rect(ofRow: r)) { super.rightMouseDown(with: e) }
     }
     override func keyDown(with event: NSEvent) {
         if pane?.handleKey(event) != true { pane?.reportUnhandled(event); super.keyDown(with: event) }
@@ -538,13 +542,13 @@ final class PaneTableView: NSTableView {
         let same = (try? vols.volume(of: urls[0])) == (try? vols.volume(of: state.folder))
         let kind = DropRules.operation(from: fromPane ? .otherPane : .finder, sameVolume: same,
                                        command: flags.contains(.command), option: flags.contains(.option))
-        if flags.contains(.shift) { DispatchQueue.main.async { self.askDropKind(urls, default: kind) }; return true }   // Shift: ask Copy or Move
+        if flags.contains(.shift) || RightDrag.active { RightDrag.active = false; DispatchQueue.main.async { self.askDropKind(urls, default: kind) }; return true }   // Shift or right-drag: ask
         onDrop?(urls, kind)
         return true
     }
 
     func tableView(_ tableView: NSTableView, draggingSession s: NSDraggingSession, endedAt p: NSPoint,
-                   operation: NSDragOperation) { reload() }
+                   operation: NSDragOperation) { RightDrag.active = false; reload() }
 
     // MARK: pasteboard
 

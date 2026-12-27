@@ -123,7 +123,11 @@ struct CanvasItem {
     }
 
     func draggingSession(_ s: NSDraggingSession, sourceOperationMaskFor c: NSDraggingContext) -> NSDragOperation { [.copy, .move] }
-    func draggingSession(_ s: NSDraggingSession, endedAt p: NSPoint, operation: NSDragOperation) { pane?.reload() }
+    func draggingSession(_ s: NSDraggingSession, endedAt p: NSPoint, operation: NSDragOperation) { RightDrag.active = false; pane?.reload() }
+    override func rightMouseDown(with e: NSEvent) {
+        guard let i = index(at: convert(e.locationInWindow, from: nil)), pane?.isTree == false,
+              RightDrag.track(e, in: self, urls: { pane?.dragURLs(index: i) ?? [] }, frame: rect(of: i)) else { return super.rightMouseDown(with: e) }
+    }
     override func draggingEntered(_ info: any NSDraggingInfo) -> NSDragOperation {
         info.draggingSourceOperationMask.contains(.copy) || info.draggingSourceOperationMask.contains(.move) ? .copy : []
     }
