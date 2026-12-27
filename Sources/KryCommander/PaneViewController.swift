@@ -119,7 +119,7 @@ final class PaneTableView: NSTableView {
     /// Snapshot for persistence.
     func snapshot() -> PaneTabs { syncTab(); return tabs }
 
-    private func updateTabBar() {
+    func updateTabBar() {
         tabStack.arrangedSubviews.forEach { tabStack.removeArrangedSubview($0); $0.removeFromSuperview() }
         tabBarHeight?.constant = 24          // always visible, also with one tab
         let labels = tabs.labels
@@ -305,7 +305,7 @@ final class PaneTableView: NSTableView {
     func updateChrome() {
         pathLabel.show(remote.map { URL(fileURLWithPath: $0.path.path, isDirectory: true) } ?? state.folder)   // crumbs of the server path; a click maps back to RemotePath
         if filterField.stringValue != state.filter { filterField.stringValue = state.filter }
-        accentBar.isHidden = !isActive
+        accentBar.isHidden = !isActive; accentBar.fill = Theme.accent   // re-read: the accent can change in Settings
         titleLabel.textColor = isActive ? Theme.accent : Theme.muted
         modeControl.selectedSegmentBezelColor = Theme.accent   // app accent (orange by default), not the system blue
         // The volume the folder lives on, named, with a chevron so it reads as a popup.
