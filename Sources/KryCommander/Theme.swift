@@ -114,6 +114,7 @@ final class ThemedRowView: NSTableRowView {
     var index = 0 { didSet { needsDisplay = true } }
     var marked = false { didSet { needsDisplay = true } }
     var paneActive = false { didSet { needsDisplay = true } }
+    override var isSelected: Bool { didSet { needsDisplay = true } }   // the table's single selection is the cursor
     override var interiorBackgroundStyle: NSView.BackgroundStyle { .normal }   // keep our text colors on the cursor row
     override func drawBackground(in dirtyRect: NSRect) {
         (index % 2 == 0 ? Theme.paneBg : Theme.stripe).setFill(); bounds.fill()
@@ -121,10 +122,11 @@ final class ThemedRowView: NSTableRowView {
         guard let t = superview as? NSTableView, t.numberOfColumns > 2 else { return }   // faint column lines, rows only (skip glyph column and last edge)
         Theme.border.withAlphaComponent(0.5).setFill()
         for i in 1..<(t.numberOfColumns - 1) { NSRect(x: t.rect(ofColumn: i).maxX - 1, y: 0, width: 1, height: bounds.height).fill() }
+        if isSelected { Theme.drawCursor(in: bounds, active: paneActive) }
     }
     /// The cursor is an outline, so it never reads as a selection (marked rows carry the tint): 1.5 pt accent in the
     /// active pane, 1 pt grey otherwise.
-    override func drawSelection(in dirtyRect: NSRect) { Theme.drawCursor(in: bounds, active: paneActive) }
+    override func drawSelection(in dirtyRect: NSRect) {}   // the cursor is drawn in drawBackground: also when the window is not key
 }
 
 final class ThemedHeaderCell: NSTableHeaderCell {
