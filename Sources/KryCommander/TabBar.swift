@@ -9,15 +9,15 @@ final class TabItemView: NSStackView {
     private let title = NSButton(), close = NSButton()
     private let canClose: Bool, isActive: Bool
 
-    init(label: String, active: Bool, canClose: Bool) {
+    init(label: String, active: Bool, canClose: Bool, paneActive: Bool = true) {
         self.canClose = canClose; isActive = active
         super.init(frame: .zero)
         spacing = 0
         for b in [title, close] { b.isBordered = false; b.focusRingType = .none; b.refusesFirstResponder = true }
         title.target = self; title.action = #selector(select)
         title.attributedTitle = NSAttributedString(string: " \(label) ", attributes: [
-            .font: active ? Theme.monoBold : Theme.mono, .foregroundColor: active ? Theme.accent : Theme.muted,
-            .underlineStyle: active ? NSUnderlineStyle.thick.rawValue : 0, .underlineColor: Theme.accent])
+            .font: active ? Theme.monoBold : Theme.mono, .foregroundColor: active ? (paneActive ? Theme.accent : Theme.secondary) : Theme.muted,
+            .underlineStyle: active ? NSUnderlineStyle.thick.rawValue : 0, .underlineColor: paneActive ? Theme.accent : Theme.muted])   // accent only in the focused pane
         close.target = self; close.action = #selector(closeClicked)
         close.attributedTitle = NSAttributedString(string: "× ", attributes: [.font: Theme.mono, .foregroundColor: Theme.secondary])
         close.toolTip = L("tab.closeHelp"); close.setAccessibilityLabel(L("tab.closeHelp"))

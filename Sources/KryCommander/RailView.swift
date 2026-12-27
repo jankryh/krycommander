@@ -68,6 +68,19 @@ struct RailView: View {
         .contentShape(Rectangle()).onTapGesture { open(v.url) }
     }
 
+    /// Finder-like symbol per favourite, so Favourites match Network and Volumes (which already carry icons).
+    static func symbol(for url: URL) -> String {
+        let home = FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.path, p = url.standardizedFileURL.path
+        switch p {
+        case home: return "house"
+        case home + "/Desktop": return "menubar.dock.rectangle"
+        case home + "/Documents": return "doc"
+        case home + "/Downloads": return "arrow.down.circle"
+        case "/Applications": return "square.grid.2x2"
+        default: return p.contains("com~apple~CloudDocs") ? "icloud" : "folder"
+        }
+    }
+
     var body: some View {
         List(selection: $selected) {
             Section { if expanded(.places).wrappedValue {
@@ -78,7 +91,7 @@ struct RailView: View {
                         if renaming == p.id {
                             TextField("", text: $newName).onSubmit { rename(p.id, newName); renaming = nil }
                         } else {
-                            Text(Self.displayName(p)).lineLimit(1)
+                            Label { Text(Self.displayName(p)).lineLimit(1) } icon: { Image(systemName: Self.symbol(for: p.url)).frame(width: 16) }
                         }
                         Spacer()
                         if i < 9 { Text("\(i + 1)").font(.system(size: 9)).foregroundStyle(.tertiary).help("⌃\(i + 1)") }   // Ctrl+1...9

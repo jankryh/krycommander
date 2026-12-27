@@ -62,7 +62,7 @@ extension PaneViewController {
             // items depend on rows, marks, badges and colour rules; `stamp` is cleared where badges or rules change (V16-AC-23)
             if c.stamp != state.revision || c.items.count != state.visible.count {
                 c.items = state.visible.map { e in
-                    CanvasItem(name: e.name, url: e.url, isFolder: e.kind == .directory, isPackage: e.isPackage, marked: state.selection.contains(e.id), badge: gitBadge(e), cloud: cloudStates[e.url] ?? .local, tint: tint(for: e.name, folder: e.kind == .directory))
+                    CanvasItem(name: e.name, url: e.url, isFolder: e.kind == .directory, isPackage: e.isPackage, marked: state.selection.contains(e.id), badge: gitBadge(e), cloud: cloudStates[e.url] ?? .local, tags: c is ThumbCanvas ? TagStore.colors(for: e.url) : [], tint: tint(for: e.name, folder: e.kind == .directory))
                 }
                 c.stamp = state.revision
                 c.cursor = state.cursor

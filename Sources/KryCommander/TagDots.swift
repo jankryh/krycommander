@@ -15,6 +15,7 @@ extension TagColor {
     static func names(_ url: URL) -> [String] { (try? url.resourceValues(forKeys: [.tagNamesKey]).tagNames) ?? [] }
 
     /// At most 3 coloured dots, then "+" (V12-AC-28).
+    static func colors(for url: URL) -> [NSColor] { FinderTags.colors(of: names(url)).map(\.nsColor) }
     static func dots(for url: URL, font: NSFont) -> NSAttributedString {
         let colors = FinderTags.colors(of: names(url))
         let out = NSMutableAttributedString()
