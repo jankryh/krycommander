@@ -388,11 +388,7 @@ final class PaneTableView: NSTableView {
         default:
             let color = marked ? Theme.accent : Theme.ruleColor(host?.workspace.colorRules.match(name: e.name, isDirectory: e.kind == .directory)) ?? Theme.text   // cursor/selection > marked > colour rule
             let s = NSMutableAttributedString(string: e.name, attributes: [.font: Theme.paneFont, .foregroundColor: color])
-            if !isUp, let img = Cloud.symbol(cloudStates[e.url] ?? .local, pointSize: Theme.paneFont.pointSize + 2) {
-                let a = NSTextAttachment(); a.image = img
-                a.bounds = NSRect(x: 0, y: Theme.paneFont.descender, width: img.size.width, height: img.size.height)
-                s.append(NSAttributedString(string: "  ", attributes: [.font: Theme.paneFont])); s.append(NSAttributedString(attachment: a))
-            }
+            if !isUp { Cloud.appendSymbol(cloudStates[e.url] ?? .local, to: s) }
             if e.kind == .symlink {
                 let target = remote != nil ? "" : (try? FileManager.default.destinationOfSymbolicLink(atPath: e.url.path)) ?? "?"   // a server link's target is not read
                 s.append(NSAttributedString(string: " → " + target, attributes: [.font: Theme.paneFont, .foregroundColor: Theme.muted]))
