@@ -10,7 +10,10 @@ final class PaneTableView: NSTableView {
     }
     override func mouseDown(with event: NSEvent) {
         let row = row(at: convert(event.locationInWindow, from: nil))
-        if pane?.handleMouseDown(event, row: row) == true { return }
+        if pane?.handleMouseDown(event, row: row) == true {
+            if event.modifierFlags.contains(.shift) { super.mouseDown(with: event) }   // Shift-click marks, Shift-drag still drags (drop asks Copy/Move)
+            return
+        }
         super.mouseDown(with: event)
         if row >= 0, pane?.zip == nil, event.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty { pane?.state.click(row: row) }
     }

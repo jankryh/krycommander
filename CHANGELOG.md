@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.2 (2026-12-27)
+
+- **Shift-drag works in the list view.** Shift-click still marks a range, and a Shift-drag now starts and asks Copy or Move on drop (in 1.6.1 it worked only in Thumbnails and Brief).
+
 ## 1.6.1 (2026-12-27)
 
 - **iCloud symbol.** Cloud-only, downloading and uploading items show an outlined cloud right after the name in every view (Full, Brief, Thumbnails), in the app accent colour, instead of a small text glyph.
