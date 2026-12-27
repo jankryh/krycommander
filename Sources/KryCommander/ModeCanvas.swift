@@ -7,7 +7,7 @@ struct CanvasItem {
     let name: String, url: URL
     var isFolder = false, isPackage = false, marked = false, badge = ""
     var cloud: CloudState = .local
-    var label: String { name + Cloud.badge(cloud) + badge }
+    var label: String { name + badge }
     var depth = 0, expanded: Bool?
     /// Colour rule for the name (nil = none); marked items keep the accent colour.
     var tint: NSColor?
@@ -80,6 +80,16 @@ struct CanvasItem {
         (s as NSString).draw(in: NSRect(x: r.minX, y: r.midY - h / 2, width: r.width, height: h),
                              withAttributes: [.font: font, .foregroundColor: color, .paragraphStyle: p])
     }
+    /// The name with the iCloud symbol right after it (Finder style, same in every view); centred names stay centred as a whole.
+    static func label(_ it: CanvasItem, in r: NSRect, color: NSColor, font: NSFont = Theme.paneFont, align: NSTextAlignment = .left) {
+        guard let img = Cloud.symbol(it.cloud, pointSize: font.pointSize + 1) else { return text(it.label, in: r, color: color, font: font, align: align) }
+        let gap: CGFloat = 4, iw = img.size.width
+        let tw = min(ceil((it.label as NSString).size(withAttributes: [.font: font]).width) + 1, max(r.width - iw - gap, 10))
+        let x = align == .center ? r.midX - (tw + gap + iw) / 2 : r.minX
+        text(it.label, in: NSRect(x: x, y: r.minY, width: tw, height: r.height), color: color, font: font)
+        img.draw(in: NSRect(x: x + tw + gap, y: r.midY - img.size.height / 2, width: iw, height: img.size.height),
+                 from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+    }
     func nameColor(_ it: CanvasItem) -> NSColor { it.marked ? Theme.accent : it.tint ?? (it.isFolder ? Theme.accent : Theme.text) }
 
     // MARK: mouse, keys, menus: decisions are the pane's (same rules as the table)
@@ -145,7 +155,7 @@ struct CanvasItem {
     }
     override func drawItem(_ i: Int, in r: NSRect) {
         let it = items[i]
-        Self.text(it.label, in: r.insetBy(dx: 6, dy: 0), color: nameColor(it))
+        Self.label(it, in: r.insetBy(dx: 6, dy: 0), color: nameColor(it))
     }
 }
 
@@ -212,12 +222,7 @@ struct CanvasItem {
         let d = NSSize(width: s.width * k, height: s.height * k)
         img.draw(in: NSRect(x: box.midX - d.width / 2, y: box.midY - d.height / 2, width: d.width, height: d.height),
                  from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-        if let c = Cloud.symbol(it.cloud, pointSize: max(14, cell / 6)) {   // corner badge like Finder, not a tiny glyph in the name
-            let p = NSRect(x: tile.maxX - c.size.width - 6, y: tile.maxY - c.size.height - 6, width: c.size.width, height: c.size.height)
-            Theme.paneBg.withAlphaComponent(0.85).setFill(); NSBezierPath(ovalIn: p.insetBy(dx: -4, dy: -4)).fill()
-            c.draw(in: p, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-        }
-        Self.text(it.name + it.badge, in: NSRect(x: r.minX, y: r.minY + cell, width: cell, height: CGFloat(Self.spacing)), color: nameColor(it),
+        Self.label(it, in: NSRect(x: r.minX, y: r.minY + cell, width: cell, height: CGFloat(Self.spacing)), color: nameColor(it),
                   font: NSFont.systemFont(ofSize: 11), align: .center)
     }
 

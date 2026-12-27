@@ -22,10 +22,7 @@ enum Cloud {
     /// THE guard every reader gets (search, compare, hex, checksums, preview): true = never open this item.
     nonisolated static let isPlaceholder: @Sendable (URL) -> Bool = CloudPlaceholder.isPlaceholder(facts)
 
-    static func badge(_ s: CloudState) -> String {
-        switch s { case .notDownloaded: " ☁"; case .downloading: " ⇣"; case .uploading: " ⇡"; default: "" }
-    }
-    /// Finder-like symbol for the Full and Thumbnails views (the text badge above stays for Brief, where rows are plain text).
+    /// Finder-like symbol drawn right after the name in every view.
     static func symbol(_ s: CloudState, pointSize: CGFloat, color: NSColor = .systemBlue) -> NSImage? {   // outlined cloud like the Finder sidebar, blue on request
         let name: String
         switch s { case .notDownloaded: name = "icloud"; case .downloading: name = "icloud.and.arrow.down"; case .uploading: name = "icloud.and.arrow.up"; default: return nil }
