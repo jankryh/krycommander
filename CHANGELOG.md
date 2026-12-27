@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.6.0 (unreleased)
+## 1.6.0 (2026-12-27)
 
 Polish: command line, large folders, one look.
 
