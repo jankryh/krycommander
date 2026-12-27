@@ -3,6 +3,7 @@
 ## 1.6.2 (2026-12-27)
 
 - **Shift-drag works in the list view.** Shift-click still marks a range, and a Shift-drag now starts and asks Copy or Move on drop (in 1.6.1 it worked only in Thumbnails and Brief).
+- **Right-button drag** between panes always asks Copy or Move on drop; a right click without moving still opens the context menu.
 
 ## 1.6.1 (2026-12-27)
 
