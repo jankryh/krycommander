@@ -6,7 +6,8 @@ import KryCommanderCore
 struct CanvasItem {
     let name: String, url: URL
     var isFolder = false, isPackage = false, marked = false, badge = ""
-    var label: String { name + badge }
+    var cloud: CloudState = .local
+    var label: String { name + Cloud.badge(cloud) + badge }
     var depth = 0, expanded: Bool?
     /// Colour rule for the name (nil = none); marked items keep the accent colour.
     var tint: NSColor?
@@ -211,7 +212,12 @@ struct CanvasItem {
         let d = NSSize(width: s.width * k, height: s.height * k)
         img.draw(in: NSRect(x: box.midX - d.width / 2, y: box.midY - d.height / 2, width: d.width, height: d.height),
                  from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-        Self.text(it.label, in: NSRect(x: r.minX, y: r.minY + cell, width: cell, height: CGFloat(Self.spacing)), color: nameColor(it),
+        if let c = Cloud.symbol(it.cloud, pointSize: max(14, cell / 6)) {   // corner badge like Finder, not a tiny glyph in the name
+            let p = NSRect(x: tile.maxX - c.size.width - 6, y: tile.maxY - c.size.height - 6, width: c.size.width, height: c.size.height)
+            Theme.paneBg.withAlphaComponent(0.85).setFill(); NSBezierPath(ovalIn: p.insetBy(dx: -4, dy: -4)).fill()
+            c.draw(in: p, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        }
+        Self.text(it.name + it.badge, in: NSRect(x: r.minX, y: r.minY + cell, width: cell, height: CGFloat(Self.spacing)), color: nameColor(it),
                   font: NSFont.systemFont(ofSize: 11), align: .center)
     }
 

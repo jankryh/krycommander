@@ -25,6 +25,13 @@ enum Cloud {
     static func badge(_ s: CloudState) -> String {
         switch s { case .notDownloaded: " ☁"; case .downloading: " ⇣"; case .uploading: " ⇡"; default: "" }
     }
+    /// Finder-like symbol for the Full and Thumbnails views (the text badge above stays for Brief, where rows are plain text).
+    static func symbol(_ s: CloudState, pointSize: CGFloat, color: NSColor = .systemBlue) -> NSImage? {   // outlined cloud like the Finder sidebar, blue on request
+        let name: String
+        switch s { case .notDownloaded: name = "icloud"; case .downloading: name = "icloud.and.arrow.down"; case .uploading: name = "icloud.and.arrow.up"; default: return nil }
+        let cfg = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .medium).applying(.init(paletteColors: [color]))
+        return NSImage(systemSymbolName: name, accessibilityDescription: label(s))?.withSymbolConfiguration(cfg)
+    }
     static func label(_ s: CloudState) -> String? { s == .local ? nil : L("cloud.state." + s.rawValue) }
     static func isTransferring(_ s: CloudState) -> Bool { s == .downloading || s == .uploading }
 
