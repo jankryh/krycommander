@@ -1,6 +1,6 @@
 # KryCommander
 
-A keyboard-first, two-pane file manager for macOS, inspired by Total Commander.
+A keyboard-first, two-pane file manager for macOS, inspired by Total Commander. Free and open source ([MIT](LICENSE)).
 
 <p align="center"><img src="docs/images/icon.png" width="160" alt="KryCommander icon"></p>
 
@@ -200,4 +200,4 @@ Bug reports and pull requests are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md
 
 ## License
 
-[MIT](LICENSE) © Jan Kryhut
+KryCommander is free and open source under the [MIT License](LICENSE) © Jan Kryhut: you may use, copy, modify and redistribute it, also commercially, as long as the copyright and license notice stay with it. It is provided as is, without warranty.
