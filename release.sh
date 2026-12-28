@@ -6,6 +6,20 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 VERSION=$(cat VERSION)
+
+# BUMP_CASK=1 (after the release exists) only points the Homebrew cask (jankryh/homebrew-tap) at the published DMG and
+# exits: the hash comes from the downloaded release asset, because a rebuild makes a new DMG with a different hash.
+# The cask must declare `auto_updates true` so `brew upgrade` does not fight the in-app updater.
+if [ "${BUMP_CASK:-0}" = 1 ]; then
+    TAP="${TAP_DIR:-$HOME/Projects/homebrew-tap}"
+    SHA256=$(curl -fsSL "https://github.com/jankryh/krycommander/releases/download/v$VERSION/KryCommander-$VERSION.dmg" | shasum -a 256 | cut -d' ' -f1)
+    [ "$SHA256" != "$(printf '' | shasum -a 256 | cut -d' ' -f1)" ] || { echo "Release asset v$VERSION not found" >&2; exit 1; }
+    git -C "$TAP" pull -q --ff-only
+    sed -i '' -E "s/^  version \".*\"/  version \"$VERSION\"/; s/^  sha256 \".*\"/  sha256 \"$SHA256\"/" "$TAP/Casks/krycommander.rb"
+    git -C "$TAP" commit -qam "krycommander $VERSION" && git -C "$TAP" push -q && echo "Homebrew cask bumped to $VERSION ($SHA256)"
+    exit 0
+fi
+
 NOTARY_PROFILE="${NOTARY_PROFILE:-krycommander-notary}"
 APP=build/KryCommander.app
 DMG="build/KryCommander-$VERSION.dmg"
@@ -51,13 +65,4 @@ swift Tools/sign_update.swift verify "$DMG"
 # UPLOAD=1 uploads the DMG and its signature to the existing GitHub release v$VERSION.
 if [ "${UPLOAD:-0}" = 1 ]; then
     gh release upload "v$VERSION" "$DMG" "$DMG.sig" --clobber
-fi
-
-# After `gh release create v$VERSION "$DMG" "$DMG.sig"` (or UPLOAD=1), run with BUMP_CASK=1 to update the Homebrew cask
-# (jankryh/homebrew-tap) to this version; it only bumps when the release asset exists.
-# The cask must declare `auto_updates true` so `brew upgrade` does not fight the in-app updater.
-TAP="${TAP_DIR:-$HOME/Projects/homebrew-tap}"
-if [ "${BUMP_CASK:-0}" = 1 ] && [ -f "$TAP/Casks/krycommander.rb" ]; then
-    sed -i '' -E "s/^  version \".*\"/  version \"$VERSION\"/; s/^  sha256 \".*\"/  sha256 \"$SHA256\"/" "$TAP/Casks/krycommander.rb"
-    git -C "$TAP" commit -qam "krycommander $VERSION" && git -C "$TAP" push -q && echo "Homebrew cask bumped to $VERSION"
 fi
