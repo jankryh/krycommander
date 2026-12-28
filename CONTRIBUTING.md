@@ -39,7 +39,7 @@ These are hard rules; a pull request that breaks one will not be merged.
 1. Fork and create a branch from `main`.
 2. Keep the change focused; one topic per pull request.
 3. Add or update tests in `Tests/KryCommanderCoreTests` for any Core change (Swift Testing: `@Test`, `#expect`).
-4. Run `swift test`, and on a Mac also `./build.sh`, before opening the pull request.
+4. Run `bash scripts/gate.sh` (credential scan, Core build and tests; on Linux inside the Swift image, see the script header), and on a Mac also `./build.sh`, before opening the pull request. Read [`docs/LESSONS.md`](docs/LESSONS.md) first: it lists defects that keep coming back.
 5. User-visible text goes through `L("key")` with the key added to both `Resources/en.lproj` and `Resources/cs.lproj`. If you don't speak Czech, add the English text in both and say so in the pull request.
 6. Describe what you changed and what you tested. If something could only be checked on one platform, say so.
 
