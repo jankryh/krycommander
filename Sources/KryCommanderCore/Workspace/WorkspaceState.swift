@@ -146,6 +146,8 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
     /// Command line (1.6): typed lines (max 100) and whether the bar is shown.
     public var commandHistory = CommandHistory()
     public var commandLineVisible = true
+    /// Button bar (1.7, ADR 0015): items and visibility. A 1.6 file has none and gets the default bar.
+    public var buttonBar = ButtonBar.defaults
     /// False only in files saved before seeding existed: places are then seeded once on restore.
     /// A seeded list the user emptied stays empty.
     public private(set) var placesSeeded = true
@@ -158,7 +160,7 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
         places = .defaults(home: home)
     }
 
-    private enum CodingKeys: String, CodingKey { case left, right, places, recent, mode, accent, zoom, renameInline, railVisible, railWidth, railCollapsed, placesSeeded, favoritesMigrated, updates, multiRename, network, thumbnailSize, shortcuts, userCommands, gitColumn, colorRules, commandHistory, commandLineVisible }
+    private enum CodingKeys: String, CodingKey { case left, right, places, recent, mode, accent, zoom, renameInline, railVisible, railWidth, railCollapsed, placesSeeded, favoritesMigrated, updates, multiRename, network, thumbnailSize, shortcuts, userCommands, gitColumn, colorRules, commandHistory, commandLineVisible, buttonBar }
     public init(from d: any Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         left = try c.decode(PaneTabs.self, forKey: .left); right = try c.decode(PaneTabs.self, forKey: .right)
@@ -178,6 +180,7 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
         colorRules = (try? c.decodeIfPresent(ColorRules.self, forKey: .colorRules)) ?? ColorRules()
         commandHistory = (try? c.decodeIfPresent(CommandHistory.self, forKey: .commandHistory)) ?? CommandHistory()
         commandLineVisible = (try? c.decodeIfPresent(Bool.self, forKey: .commandLineVisible)) ?? true
+        buttonBar = (try? c.decodeIfPresent(ButtonBar.self, forKey: .buttonBar)) ?? .defaults
         // tolerant: a bad entry is dropped, the rest of the workspace survives
         userCommands = (try? c.decodeIfPresent([Lossy<UserCommand>].self, forKey: .userCommands))?.compactMap(\.value) ?? []
         let raw = (try? c.decodeIfPresent([String: String].self, forKey: .shortcuts)) ?? [:]
@@ -188,6 +191,7 @@ public struct WorkspaceState: Sendable, Codable, Equatable {
     public mutating func removeUserCommand(id: UUID) {
         userCommands.removeAll { $0.id == id }
         shortcuts["user.\(id.uuidString)"] = nil
+        buttonBar.removeCommand("user.\(id.uuidString)")
     }
 
     public func encoded() throws -> Data {
