@@ -17,7 +17,7 @@ import KryCommanderCore
 @MainActor final class MainWindowController: NSWindowController, NSWindowDelegate {
     let left: PaneViewController, right: PaneViewController
     let ops = OperationsController()
-    let ql = QuickLookController(), commandBar = CommandLineBar()
+    let ql = QuickLookController(), commandBar = CommandLineBar(), buttonBar = ButtonBarView()
     let status = themedLabel("", color: Theme.secondary)
     private let freeSpace = themedLabel(color: Theme.muted)
     let jobsButton = NSButton(title: "", target: nil, action: nil)
@@ -74,18 +74,18 @@ import KryCommanderCore
         let bar = BoxView(); bar.fill = Theme.headerBg; bar.edges = [.top]; bar.translatesAutoresizingMaskIntoConstraints = false
         bar.addSubview(status); bar.addSubview(freeSpace); bar.addSubview(jobsButton); setupJobsButton()
         let titleBand = TitleBarBand(); titleBand.translatesAutoresizingMaskIntoConstraints = false
-        for v in [titleBand, split, actions, bar, railHost] { root.addSubview(v) }; installCommandLine(in: root, above: actions)
+        for v in [titleBand, split, actions, bar, railHost] { root.addSubview(v) }; installCommandLine(in: root, above: actions); installButtonBar(in: root)
         NSLayoutConstraint.activate([titleBand.topAnchor.constraint(equalTo: root.topAnchor), titleBand.heightAnchor.constraint(equalToConstant: 28),
                                      titleBand.leadingAnchor.constraint(equalTo: root.leadingAnchor), titleBand.trailingAnchor.constraint(equalTo: root.trailingAnchor)])
         railHost.translatesAutoresizingMaskIntoConstraints = false
         railWidthConstraint = railHost.widthAnchor.constraint(equalToConstant: 0)
         railHost.addSubview(railBox); railBox.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            railHost.topAnchor.constraint(equalTo: root.topAnchor, constant: 28), railHost.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            railHost.topAnchor.constraint(equalTo: buttonBar.bottomAnchor), railHost.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             railHost.bottomAnchor.constraint(equalTo: actions.topAnchor), railWidthConstraint!,
             railBox.topAnchor.constraint(equalTo: railHost.topAnchor), railBox.bottomAnchor.constraint(equalTo: railHost.bottomAnchor),
             railBox.leadingAnchor.constraint(equalTo: railHost.leadingAnchor), railBox.trailingAnchor.constraint(equalTo: railHost.trailingAnchor),
-            split.topAnchor.constraint(equalTo: root.topAnchor, constant: 28), split.leadingAnchor.constraint(equalTo: railHost.trailingAnchor),
+            split.topAnchor.constraint(equalTo: buttonBar.bottomAnchor), split.leadingAnchor.constraint(equalTo: railHost.trailingAnchor),
             split.trailingAnchor.constraint(equalTo: root.trailingAnchor), split.bottomAnchor.constraint(equalTo: commandBar.topAnchor),
             actions.leadingAnchor.constraint(equalTo: root.leadingAnchor), actions.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             actions.bottomAnchor.constraint(equalTo: bar.topAnchor),
@@ -119,7 +119,7 @@ import KryCommanderCore
             p.onZipDrop = { [weak self] urls, archive in self?.reviewInsert(urls, into: archive) }
             p.onOpenFile = { [weak self] url in self?.workspace.recent.touchFile(url); self?.persist() }
         }
-        Theme.applyZoom(workspace.zoom); Theme.applyAccent(workspace.accent)
+        Theme.applyZoom(workspace.zoom); Theme.applyAccent(workspace.accent); buttonBar.refreshAccent()
         applyAppearance(); for p in [left, right] { p.applyZoom() }
         applyRail(); installRailControls()
         watchVolumes()
@@ -265,7 +265,7 @@ import KryCommanderCore
         case .light: NSApp.appearance = NSAppearance(named: .aqua)
         case .dark: NSApp.appearance = NSAppearance(named: .darkAqua)
         }
-        Theme.applyAccent(workspace.accent)
+        Theme.applyAccent(workspace.accent); buttonBar.refreshAccent()
         for p in [left, right] { p.table.reloadData(); p.updateChrome(); p.updateTabBar() }; updateCommandLinePrompt()
     }
 
@@ -274,7 +274,7 @@ import KryCommanderCore
             SettingsView(initial: workspace, usage: usage, ai: ai, exportReport: { [weak self] in self?.exportUsage() },
                          openShortcuts: { [weak self] in close(); DispatchQueue.main.async { self?.showShortcutsSettings() } },
                          openCommands: { [weak self] in close(); DispatchQueue.main.async { self?.showCommandsSettings() } },
-                         openColors: { [weak self] in close(); DispatchQueue.main.async { self?.showColorRules() } }, change: { [weak self] s in
+                         openColors: { [weak self] in close(); DispatchQueue.main.async { self?.showColorRules() } }, openToolbar: { [weak self] in close(); DispatchQueue.main.async { self?.showToolbarSettings() } }, change: { [weak self] s in
                 guard let self else { return }
                 let zoomChanged = s.zoom != self.workspace.zoom
                 self.workspace.mode = s.mode; self.workspace.accent = s.accent; self.workspace.renameInline = s.renameInline
@@ -320,8 +320,8 @@ import KryCommanderCore
     }
 
     /// One entry point for the palette and `/slash` commands; every case calls the same action as its menu item.
-    func run(command id: String, argument arg: String) {
-        usage.log(.command(id: id, via: .palette))
+    func run(command id: String, argument arg: String, via: CommandVia = .palette) {
+        usage.log(.command(id: id, via: via))
         if active.remote != nil, Self.notOnSFTPIDs.contains(id) || id.hasPrefix("user.") { sftpBlocked(); return }
         switch id {
         case "copy": copyToOther()
