@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.0 (2026-12-29)
+
+- **Button bar.** A thin row of buttons above the panes, like the Total Commander button bar. A button runs any command (including your user commands), opens an app with the selected files, opens a file, or switches the active pane to a folder. Drop an app, file or folder on the bar to add it; right-click a button to edit or remove it; Settings → Toolbar… to reorder and pick icons. View → Button Bar turns it off. Default set: Refresh, Compare folders, Folder sizes, Terminal, Find.
+- **Direction arrow.** While you drag between the panes, or while the Copy/Move review for a pane-to-pane operation is open, an arrow in the app accent crosses the divider from the source to the target pane with "Copy 3 → Documents"; a move is dashed. Not shown for Finder drops, server uploads or archives; no animation with Reduce Motion.
+- **Sorting fixes (known limits of 1.6).** A header click is no longer lost when the reload it waited for fails, and a size sort no longer runs on the main thread.
+- **Small app icon.** The 16 and 32 px icon has a bolder arrow and no thin stripes, so it reads in lists and menus.
+
 ## 1.6.2 (2026-12-27)
 
 - **Shift-drag works in the list view.** Shift-click still marks a range, and a Shift-drag now starts and asks Copy or Move on drop (in 1.6.1 it worked only in Thumbnails and Brief).
