@@ -251,6 +251,7 @@ extension MainWindowController {
 extension MainWindowController: NSMenuItemValidation {
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(toggleCommandLine) { item.state = workspace.commandLineVisible ? .on : .off }
+        if item.action == #selector(toggleButtonBar) { item.state = workspace.buttonBar.visible ? .on : .off }
         if item.action == #selector(toggleGitColumn) { item.state = workspace.gitColumn ? .on : .off }
         if item.action == #selector(toggleHidden) { item.state = showHidden ? .on : .off }
         // field focused: item-acting keys are text edits (forwarded by commandLineVeto) or off; ⌘⌫ never trashes files

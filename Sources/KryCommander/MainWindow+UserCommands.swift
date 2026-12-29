@@ -90,7 +90,7 @@ extension MainWindowController {
             workspace.userCommands = c
         }
         if let s = shortcuts { workspace.shortcuts = s }
-        (NSApp.delegate as? AppDelegate)?.rebuildMenu()
+        (NSApp.delegate as? AppDelegate)?.rebuildMenu(); rebuildButtonBar()
         persist()
     }
 
@@ -134,6 +134,7 @@ extension MainWindowController {
         case "palette": palette()
         case "commandLine": focusCommandLine()
         case "toggleCommandLine": toggleCommandLine()
+        case "toggleButtonBar": toggleButtonBar()
         case "insertName": insertName()
         default: if id.hasPrefix("user.") { runUserCommand(id: id) }
         }

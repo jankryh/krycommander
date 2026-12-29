@@ -123,14 +123,17 @@ struct CanvasItem {
     }
 
     func draggingSession(_ s: NSDraggingSession, sourceOperationMaskFor c: NSDraggingContext) -> NSDragOperation { [.copy, .move] }
-    func draggingSession(_ s: NSDraggingSession, endedAt p: NSPoint, operation: NSDragOperation) { RightDrag.active = false; pane?.reload() }
+    func draggingSession(_ s: NSDraggingSession, endedAt p: NSPoint, operation: NSDragOperation) { RightDrag.active = false; pane?.reload(); pane?.host?.dragEnded() }
     override func rightMouseDown(with e: NSEvent) {
         guard let i = index(at: convert(e.locationInWindow, from: nil)), pane?.isTree == false,
               RightDrag.track(e, in: self, urls: { pane?.dragURLs(index: i) ?? [] }, frame: rect(of: i)) else { return super.rightMouseDown(with: e) }
     }
     override func draggingEntered(_ info: any NSDraggingInfo) -> NSDragOperation {
-        info.draggingSourceOperationMask.contains(.copy) || info.draggingSourceOperationMask.contains(.move) ? .copy : []
+        if let p = pane { p.host?.dragOver(p, info) }
+        return info.draggingSourceOperationMask.contains(.copy) || info.draggingSourceOperationMask.contains(.move) ? .copy : []
     }
+    override func draggingUpdated(_ info: any NSDraggingInfo) -> NSDragOperation { draggingEntered(info) }
+    override func draggingExited(_ info: (any NSDraggingInfo)?) { pane?.host?.dragEnded() }
     override func performDragOperation(_ info: any NSDraggingInfo) -> Bool { pane?.performDrop(info) ?? false }
 }
 

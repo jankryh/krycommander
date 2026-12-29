@@ -26,6 +26,7 @@ extension PaneViewController {
                     let s = try await sizer.size(of: e.url)
                     guard let self, !Task.isCancelled else { return }
                     self.state.folderSizes[e.name] = s.bytes
+                    if let t = self.sync.sizesChanged(self.state) { self.prepareAndSettle(t) }
                     if s.partial { self.partialSizes.insert(e.name) }
                 } catch { break }       // cancelled (or unreadable): leave the row without a size
                 self?.sizing.remove(e.name)

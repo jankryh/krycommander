@@ -72,6 +72,7 @@ public struct CommandRegistry: Sendable {
         .init("cloudDownload", slash: "download"), .init("cloudEvict", slash: "evict"),
         .init("commandLine", slash: "cmdline", shortcut: "⌥⌘K"), .init("toggleCommandLine", slash: "cmdbar"),   // 1.6
         .init("insertName", slash: "insertname", shortcut: "⌘↩"),   // 1.6: Total Commander's Ctrl+Enter
+        .init("toggleButtonBar", slash: "buttonbar"),   // 1.7: no default chord
     ]
 
     /// Built-ins followed by the user's commands (ADR 0012).

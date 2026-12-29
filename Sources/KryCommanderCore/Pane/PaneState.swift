@@ -11,7 +11,9 @@ public struct PaneState: Sendable {
     public var filter: String = "" { didSet { refilter() } }
     public var sort: SortSpec { didSet { if sort != oldValue && !adopting { resort() } } }
     /// Computed folder sizes by name (M2-AC-23); used by size sorting only.
-    public var folderSizes: [String: Int64] = [:] { didSet { if sort.key == .size { resort() } } }
+    public var folderSizes: [String: Int64] = [:]       // never re-sorts here: `ListingSync.sizesChanged` asks for an off-main sort (V17-AC-16)
+    /// Bumped whenever `all` is replaced (`enter`, `load`); a sort only reorders (V17-AC-14).
+    public private(set) var rowsEpoch = 0
     /// Finder kind text of an entry, injected by the app; read only when sorting by Kind (1.4).
     public var kindName: @Sendable (Entry) -> String = { _ in "" } { didSet { if sort.key == .kind { resort() } } }
     public private(set) var selection: Set<String> = [] { didSet { revision &+= 1 } }     // names
@@ -57,6 +59,7 @@ public struct PaneState: Sendable {
 
     /// O(n), no sort and no fold when `p` was prepared for the current sort (otherwise the sort changed while it was being built: re-sort once).
     public mutating func load(_ p: PreparedListing) {
+        rowsEpoch &+= 1
         if isCurrent(p) {
             all = p.entries; allFolded = p.folded
         } else {
@@ -208,7 +211,7 @@ public struct PaneState: Sendable {
 
     /// Entering a folder resets filter, selection and entries (caller then `load`s).
     public mutating func enter(_ folder: URL) {
-        self.folder = folder
+        self.folder = folder; rowsEpoch &+= 1
         all = []; allFolded = []; visible = []; visibleIndex = [:]; cursorName = nil; anchor = nil; selection = []; filter = ""; folderSizes = [:]
     }
 
