@@ -89,7 +89,12 @@ import Foundation
         #expect(sorted(es, by: spec).map(\.name) == ["a", "b", "c"])    // unknown sizes: name order
         #expect(sorted(es, by: spec, folderSizes: ["a": 5, "b": 50, "c": 20]).map(\.name) == ["b", "c", "a"])
         var p = PaneState(folder: URL(fileURLWithPath: "/"), sort: spec)
+        var sync = ListingSync(sort: spec)
         p.load(es); p.folderSizes = ["a": 1, "c": 9]       // b unknown = 0
+        let ticket = sync.sizesChanged(p)                   // the setter no longer sorts (V17-AC-16): the ticket does
+        let t = ticket!
+        var l = sync.land(sync.input(p).prepare(p.unfilteredEntries), t, into: &p)
+        if case .reprepare(let i) = l { l = sync.land(i.prepare(p.unfilteredEntries), t, into: &p) }
         #expect(p.visible.map(\.name) == ["c", "a", "b"])
     }
 }

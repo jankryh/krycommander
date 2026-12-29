@@ -30,7 +30,7 @@ import Foundation
     var tag: String { state.unfilteredEntries.first { $0.name.hasPrefix("mark-") }.map { String($0.name.dropFirst(5)) } ?? "" }
 
     func load(_ tag: String) -> Job { let t = sync.loadStarted(); return Job(p: sync.input(state).prepare(Self.rows(tag, n)), t: t) }
-    func click(_ k: SortKey) -> Job { let t = sync.sortChanged(to: sync.want.toggled(k)); return Job(p: sync.input(state).prepare(state.unfilteredEntries), t: t) }
+    func click(_ k: SortKey) -> Job { let t = sync.sortChanged(to: sync.want.toggled(k), state); return Job(p: sync.input(state).prepare(state.unfilteredEntries), t: t) }
     func newTab(sort: SortSpec) { state = PaneState(folder: Self.folder, sort: sort); sync.reset(sort: sort) }
 
     func landOnce(_ p: PreparedListing, _ t: ListingSync.Ticket) -> ListingSync.Landing {
@@ -78,7 +78,7 @@ struct Order: Sendable, CustomTestStringConvertible {
             var l1 = s.load("B"), j1 = s.click(.ext)
             s.land(&l1); s.land(&j1); s.land(&l1)
         },
-        Order("O3 R3-W", rows: "B", sort: .ext, adopts: ["B·ext"], repreps: 0, run: r3w),
+        Order("O3 R3-W", rows: "B", sort: .ext, adopts: ["A·ext", "B·ext"], repreps: 0, run: r3w),
         Order("O3b R3-W, L1 first", rows: "B", sort: .ext, adopts: ["B·ext"], repreps: 0) { s in
             var j1 = s.click(.ext), l1 = s.load("B")
             s.land(&l1); s.land(&j1)
@@ -89,7 +89,7 @@ struct Order: Sendable, CustomTestStringConvertible {
             var j2 = s.click(.size), j3 = s.click(.date)
             s.land(&l1); s.land(&j1); s.land(&j2); s.land(&j3); s.land(&l1)
         },
-        Order("O5 load during a re-prepare", rows: "C", sort: .ext, adopts: ["C·ext"], repreps: 1) { s in
+        Order("O5 load during a re-prepare", rows: "C", sort: .ext, adopts: ["A·ext", "C·ext"], repreps: 1) { s in
             var l1 = s.load("B"), j1 = s.click(.ext)
             s.land(&l1)
             var l2 = s.load("C")

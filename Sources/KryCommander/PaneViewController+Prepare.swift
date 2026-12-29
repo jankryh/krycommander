@@ -15,8 +15,10 @@ extension PaneViewController {
     func sort(_ k: SortKey) { sortTo(sync.want.toggled(k)) }
 
     /// A sort change prepares the rows in `Task.detached` and shows them once ready (V16-AC-18).
-    func sortTo(_ s: SortSpec) {
-        let t = sync.sortChanged(to: s), rows = state.unfilteredEntries, prep = prepareInput
+    func sortTo(_ s: SortSpec) { prepareAndSettle(sync.sortChanged(to: s, state)) }
+
+    func prepareAndSettle(_ t: ListingSync.Ticket) {
+        let rows = state.unfilteredEntries, prep = prepareInput
         Task { [weak self] in
             let p = await Task.detached { prep.prepare(rows) }.value
             guard let self, await self.settle(p, t) else { return }
