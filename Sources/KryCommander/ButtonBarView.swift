@@ -45,12 +45,12 @@ import KryCommanderCore
 
     override func menu(for event: NSEvent) -> NSMenu? {
         let m = NSMenu()
-        let e = NSMenuItem(title: L("bar.edit"), action: #selector(edit), keyEquivalent: ""), r = NSMenuItem(title: L("bar.remove"), action: #selector(remove), keyEquivalent: "")
+        let e = NSMenuItem(title: L("bar.edit"), action: #selector(editItem), keyEquivalent: ""), r = NSMenuItem(title: L("bar.remove"), action: #selector(removeItem), keyEquivalent: "")
         for i in [e, r] { i.target = self; m.addItem(i) }
         return m
     }
-    @objc private func edit() { onEdit?() }
-    @objc private func remove() { onRemove?() }
+    @objc private func editItem() { onEdit?() }
+    @objc private func removeItem() { onRemove?() }
 }
 
 /// The button bar row (ADR 0015): draws the buttons and reports clicks and drops through closures. No editing UI,

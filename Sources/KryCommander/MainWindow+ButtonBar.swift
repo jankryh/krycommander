@@ -56,8 +56,8 @@ extension MainWindowController {
             case .file: NSWorkspace.shared.open(targets.first ?? url)
             case .app:
                 let cfg = NSWorkspace.OpenConfiguration()
-                if targets.isEmpty { NSWorkspace.shared.openApplication(at: url, configuration: cfg) }
-                else { NSWorkspace.shared.open(targets, withApplicationAt: url, configuration: cfg) }
+                if targets.isEmpty { NSWorkspace.shared.openApplication(at: url, configuration: cfg, completionHandler: nil) }
+                else { NSWorkspace.shared.open(targets, withApplicationAt: url, configuration: cfg, completionHandler: nil) }
             }
         }
     }

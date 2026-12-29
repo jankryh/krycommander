@@ -31,7 +31,7 @@ import KryCommanderCore
         guard !isHidden else { return }
         if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { alphaValue = 0; isHidden = true; return }
         NSAnimationContext.runAnimationGroup({ $0.duration = 0.15; animator().alphaValue = 0 },
-                                             completionHandler: { [weak self] in if self?.arrow == nil { self?.isHidden = true } })
+                                             completionHandler: { [weak self] in MainActor.assumeIsolated { if self?.arrow == nil { self?.isHidden = true } } })
     }
 
     // MARK: drag glue (called by the target pane while a drag is over it)

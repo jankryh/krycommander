@@ -8,6 +8,9 @@ public enum ArrowKind: Sendable { case copy, move, ask }
 /// No drawing and no AppKit: `TransferArrowView` draws what this says.
 public struct TransferArrow: Sendable, Equatable {
     public let from: PaneSide, kind: ArrowKind, count: Int, targetFolder: URL
+    public init(from: PaneSide, kind: ArrowKind, count: Int, targetFolder: URL) {
+        self.from = from; self.kind = kind; self.count = count; self.targetFolder = targetFolder
+    }
     public var pointsRight: Bool { from == .left }
     public var dashed: Bool { kind == .move }
 
