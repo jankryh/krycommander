@@ -894,3 +894,6 @@
 "bar.edit" = "Edit…";
 "bar.remove" = "Remove";
 "bar.unknown" = "Unknown command";
+"arrow.copy" = "Copy %1$d → %2$@";
+"arrow.move" = "Move %1$d → %2$@";
+"arrow.ask" = "Copy or Move %1$d → %2$@";

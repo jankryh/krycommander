@@ -894,3 +894,6 @@
 "bar.edit" = "Upravit…";
 "bar.remove" = "Odebrat";
 "bar.unknown" = "Neznámý příkaz";
+"arrow.copy" = "Kopírovat %1$d → %2$@";
+"arrow.move" = "Přesunout %1$d → %2$@";
+"arrow.ask" = "Kopírovat nebo přesunout %1$d → %2$@";

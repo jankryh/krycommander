@@ -17,7 +17,7 @@ import KryCommanderCore
 @MainActor final class MainWindowController: NSWindowController, NSWindowDelegate {
     let left: PaneViewController, right: PaneViewController
     let ops = OperationsController()
-    let ql = QuickLookController(), commandBar = CommandLineBar(), buttonBar = ButtonBarView()
+    let ql = QuickLookController(), commandBar = CommandLineBar(), buttonBar = ButtonBarView(), arrowLayer = TransferArrowView()
     let status = themedLabel("", color: Theme.secondary)
     private let freeSpace = themedLabel(color: Theme.muted)
     let jobsButton = NSButton(title: "", target: nil, action: nil)
@@ -74,7 +74,7 @@ import KryCommanderCore
         let bar = BoxView(); bar.fill = Theme.headerBg; bar.edges = [.top]; bar.translatesAutoresizingMaskIntoConstraints = false
         bar.addSubview(status); bar.addSubview(freeSpace); bar.addSubview(jobsButton); setupJobsButton()
         let titleBand = TitleBarBand(); titleBand.translatesAutoresizingMaskIntoConstraints = false
-        for v in [titleBand, split, actions, bar, railHost] { root.addSubview(v) }; installCommandLine(in: root, above: actions); installButtonBar(in: root)
+        for v in [titleBand, split, actions, bar, railHost] { root.addSubview(v) }; installCommandLine(in: root, above: actions); installButtonBar(in: root); installArrow(in: root)
         NSLayoutConstraint.activate([titleBand.topAnchor.constraint(equalTo: root.topAnchor), titleBand.heightAnchor.constraint(equalToConstant: 28),
                                      titleBand.leadingAnchor.constraint(equalTo: root.leadingAnchor), titleBand.trailingAnchor.constraint(equalTo: root.trailingAnchor)])
         railHost.translatesAutoresizingMaskIntoConstraints = false
@@ -177,9 +177,9 @@ import KryCommanderCore
                                    do throws(CoreError) { return try planner.replan(plan, policy: policy) }
                                    catch { self?.alert(message(for: error)); return nil }   // never a silent no-op
                                },
-                               confirm: { [weak self] p in self?.window?.endSheet(sheet!); self?.ops.run(p) },
-                               cancel: { [weak self] in self?.window?.endSheet(sheet!) })
-        let host = NSHostingController(rootView: view.appTint())
+                               confirm: { [weak self] p in self?.window?.endSheet(sheet!); self?.ops.run(p); self?.arrowLayer.hide() },
+                               cancel: { [weak self] in self?.window?.endSheet(sheet!); self?.arrowLayer.hide() })
+        let host = NSHostingController(rootView: view.appTint()); arrowLayer.show(arrowLayer.takePending()?.matching(plan))
         sheet = NSWindow(contentViewController: host)
         window?.beginSheet(sheet!)
     }
@@ -193,7 +193,7 @@ import KryCommanderCore
         let urls = urls ?? active.targetEntries.map(\.url)
         if let z = other.zip { reviewInsert(urls, into: z.archive); return }
         if let z = active.zip { reviewExtract(z.archive, members: active.zipMemberTargets(), into: other.state.folder); return }
-        review(kind, urls, into: other.state.folder)
+        arrowLayer.pending = arrowForTransfer(kind, urls.count); review(kind, urls, into: other.state.folder)
     }
     @objc func paste() {
         if active.remote != nil { remoteUpload(active.pasteboardURLs(), to: active); return }

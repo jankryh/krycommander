@@ -521,7 +521,7 @@ final class PaneTableView: NSTableView {
 
     func tableView(_ tableView: NSTableView, validateDrop info: any NSDraggingInfo, proposedRow row: Int,
                    proposedDropOperation op: NSTableView.DropOperation) -> NSDragOperation {
-        tableView.setDropRow(-1, dropOperation: .on)
+        tableView.setDropRow(-1, dropOperation: .on); host?.dragOver(self, info)
         return info.draggingSourceOperationMask.contains(.copy) || info.draggingSourceOperationMask.contains(.move) ? .copy : []
     }
 
@@ -538,7 +538,7 @@ final class PaneTableView: NSTableView {
     /// Shared by the table and the canvases: same rules (DropRules), always ends in the review sheet.
     func acceptDropped(_ urls: [URL], fromPane: Bool) -> Bool {
         let flags = NSEvent.modifierFlags
-        let vols = DeviceVolumeResolver()
+        let vols = DeviceVolumeResolver(); host?.dragEnded()
         let same = (try? vols.volume(of: urls[0])) == (try? vols.volume(of: state.folder))
         let kind = DropRules.operation(from: fromPane ? .otherPane : .finder, sameVolume: same,
                                        command: flags.contains(.command), option: flags.contains(.option))
@@ -548,7 +548,7 @@ final class PaneTableView: NSTableView {
     }
 
     func tableView(_ tableView: NSTableView, draggingSession s: NSDraggingSession, endedAt p: NSPoint,
-                   operation: NSDragOperation) { RightDrag.active = false; reload() }
+                   operation: NSDragOperation) { RightDrag.active = false; reload(); host?.dragEnded() }
 
     // MARK: pasteboard
 
