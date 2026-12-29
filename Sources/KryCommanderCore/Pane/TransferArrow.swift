@@ -29,7 +29,7 @@ public struct TransferArrow: Sendable, Equatable {
     /// The arrow for a review sheet: only a copy or move into this arrow's target folder; it takes the plan's kind and item count.
     public func matching(_ plan: OperationPlan) -> TransferArrow? {
         guard plan.kind == .copy || plan.kind == .move, let d = plan.destinationFolder,
-              d.standardizedFileURL == targetFolder.standardizedFileURL else { return nil }
+              d.standardizedFileURL.path == targetFolder.standardizedFileURL.path else { return nil }
         return TransferArrow(from: from, kind: plan.kind == .move ? .move : .copy, count: plan.topLevel.count, targetFolder: targetFolder)
     }
 }
