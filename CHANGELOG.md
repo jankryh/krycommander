@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.1 (2026-12-30)
+
+- **Crash after wake fixed.** The app could quit right after the Mac woke from sleep with two displays attached (an AppKit assertion about the title-bar sidebar button). The button now lives in the window's own title band; the window title text is hidden because the button would sit on it (the Window menu still shows the name).
+
 ## 1.7.0 (2026-12-29)
 
 - **Button bar.** A thin row of buttons above the panes, like the Total Commander button bar. A button runs any command (including your user commands), opens an app with the selected files, opens a file, or switches the active pane to a folder. Drop an app, file or folder on the bar to add it; right-click a button to edit or remove it; Settings → Toolbar… to reorder and pick icons. View → Button Bar turns it off. Default set: Refresh, Compare folders, Folder sizes, Terminal, Find.
