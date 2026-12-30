@@ -58,9 +58,14 @@ extension MainWindowController {
         let b = NSButton(image: NSImage(systemSymbolName: "sidebar.left", accessibilityDescription: L("rail.toggle")) ?? NSImage(),
                          target: self, action: #selector(toggleRail))
         b.isBordered = false; b.toolTip = L("rail.toggle"); b.setAccessibilityLabel(L("rail.toggle")); b.refusesFirstResponder = true
-        let acc = NSTitlebarAccessoryViewController()
-        acc.view = b; acc.layoutAttribute = .leading
-        window?.addTitlebarAccessoryViewController(acc)
+        // In the content view's title band, not an NSTitlebarAccessoryViewController: AppKit's accessory frame assertion
+        // fired on wake with two displays and killed the app. The window has a full-size content view, so this sits in the bar.
+        b.translatesAutoresizingMaskIntoConstraints = false
+        if let root = window?.contentView {
+            root.addSubview(b); window?.titleVisibility = .hidden   // the title text would sit under the button (Window menu and Mission Control keep it)
+            NSLayoutConstraint.activate([b.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 80),
+                                         b.centerYAnchor.constraint(equalTo: root.topAnchor, constant: 14)])
+        }
 
         let h = RailResizeHandle(); h.translatesAutoresizingMaskIntoConstraints = false
         railBox.addSubview(h)
